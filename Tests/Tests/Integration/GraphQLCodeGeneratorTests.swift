@@ -1170,6 +1170,18 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func preservesReferencesToOtherGeneratedScalarsWithoutAModule() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { url imageURL }",
+            schema: "scalar URL scalar ImageURL type Query { url: URL! imageURL: ImageURL! }",
+            scalars: .scalars(scalarMapping: ["ImageURL": .scalar(typeName: "URL")]),
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias URL = String"))
+        #expect(output.contains("typealias ImageURL = URL"))
+    }
+
+    @Test
     func skipsAliasesForPassThroughSwiftScalars() async throws {
         let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
         let document = "query Viewer { score amount flag choice }"

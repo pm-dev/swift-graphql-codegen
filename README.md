@@ -203,10 +203,11 @@ The `graphql-codegen` executable accepts the same `graphql-codegen.json` configu
 swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --output-directory /path/to/generated
 ```
 
-When a generated type shadows a Swift or Foundation type, codegen qualifies references to
-the library type. For example, a schema enum named `Bool` keeps its name, and GraphQL
-`Boolean` fields use `Swift.Bool`. If the schema generates a `URL` type, HTTP requests use
-`Foundation.URL`. Names without a collision stay unqualified.
+If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
+Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
+HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
+Codegen leaves `String` and `Int` unqualified. If an object field or alias such as
+`string` or `int` creates a nested type that shadows one of them, choose a different alias.
 
 If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
 directly. For example, mapping `Double` to `.scalar(typeName: "Double")` lets both `Double`

@@ -15,7 +15,6 @@ struct SchemaWriter {
         }
     }
 
-    var configuration: Configuration
     let typePlans: [TypePlan]
     let passThroughScalars: Set<String>
 
@@ -28,13 +27,12 @@ struct SchemaWriter {
         }
     }
 
-    init(configuration: Configuration, schema: Schema, resolvedDocuments: ResolvedDocuments) {
-        self.configuration = configuration
+    init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
         var passThroughScalars: Set<String> = []
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                let mapping = configuration.output.schema.scalars.scalarMapping[name]
+                let mapping = scalars.scalarMapping[name]
                 if mapping?.passesThroughSwiftType(named: name) == true {
                     passThroughScalars.insert(name)
                     return nil
@@ -49,7 +47,7 @@ struct SchemaWriter {
         self.passThroughScalars = passThroughScalars
     }
 
-    func write(using fileOutput: FileOutput) throws {
+    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
         let schemaConfiguration = configuration.output.schema
         let schemaDirectory = schemaConfiguration.directory
         fileOutput.createDirectory(at: schemaDirectory)

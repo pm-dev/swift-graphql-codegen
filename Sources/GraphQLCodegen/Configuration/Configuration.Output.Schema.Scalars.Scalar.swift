@@ -21,8 +21,10 @@ extension Configuration.Output.Schema.Scalars {
             return typeName == name && StandardLibraryType(rawValue: name)?.module != "Foundation"
         }
 
-        func qualifiedTypeName(using types: SwiftTypeNames) -> String {
-            guard let module else { return types.qualifiedName(typeName) }
+        func qualifiedTypeName(for scalarName: String, using types: SwiftTypeNames) -> String {
+            guard let module else {
+                return typeName == scalarName ? types.qualifiedName(typeName) : typeName
+            }
             let isStandardType = module.name == "Swift" || module.name == "Foundation"
             guard module.prefix || (isStandardType && types.shadowed.contains(typeName)) else { return typeName }
             return "\(module.name).\(typeName)"
