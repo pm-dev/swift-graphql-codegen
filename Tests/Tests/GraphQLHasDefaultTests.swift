@@ -4,6 +4,13 @@ import Testing
 
 struct GraphQLHasDefaultTests {
     @Test
+    func encodesDeprecatedInputUsingItsGraphQLName() throws {
+        let data = try JSONEncoder().encode(DefaultsInput(optional: .value(7)))
+
+        #expect(String(data: data, encoding: .utf8) == #"{"optional":7}"#)
+    }
+
+    @Test
     func useDefaultOmitsValues() throws {
         let data = try JSONEncoder().encode(DefaultsQuery().variables)
         let json = try #require(String(data: data, encoding: .utf8))

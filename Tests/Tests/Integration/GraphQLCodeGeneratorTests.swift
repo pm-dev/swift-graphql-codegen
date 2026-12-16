@@ -152,7 +152,10 @@ struct GraphQLCodeGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
-                        enums: .enums(caseConversion: .conversion(from: .macro, to: .lowerCamel))
+                        enums: .enums(
+                            conformances: ["Encodable", "Sendable", "CaseIterable"],
+                            caseConversion: .conversion(from: .macro, to: .lowerCamel)
+                        )
                     ),
                     documents: .documents(
                         directory: .directory(
