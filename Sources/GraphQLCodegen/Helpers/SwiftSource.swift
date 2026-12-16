@@ -10,6 +10,8 @@ struct SwiftSource {
     }
 
     var multilineStringLiteral: String {
+        // Swift normalizes carriage returns in multiline literals, changing the persisted operation hash.
+        if value.utf8.contains(0x0D) { return singleLineStringLiteral }
         var delimiterCount = 1
         while true {
             let hashes = String(repeating: "#", count: delimiterCount)
