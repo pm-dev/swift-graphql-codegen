@@ -205,6 +205,18 @@ September 2026 introspection. When exporting introspection JSON, request `direct
 By default, codegen warns when an operation uses a deprecated directive or argument. Set `input.deprecationPolicy` to
 `"exclude"` to fail generation on use of any deprecated schema member.
 
+### Conditional selections
+
+When selections of the same object merge, fields contributed only by a conditional branch
+can be absent. Fields selected on every path remain required when the schema requires them.
+For a typed fragment whose fulfillment depends on a concrete type, select an unconditional,
+unaliased `__typename` on the object that determines the type. Codegen rejects missing
+discriminators and reserves `__typename` for the actual meta-field. It never rewrites operations.
+
+The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
+If a custom decoder handles a variable-dependent fragment, pass the operation's
+`responseDecodingContext` in `decoder.userInfo[.graphQLResponseDecodingContext]`.
+
 ## Configuration
 
 [Configuration](Sources/GraphQLCodegen/Configuration/Configuration.swift) supports:

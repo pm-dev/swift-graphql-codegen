@@ -21,3 +21,10 @@ query Friends($hide: Boolean!) {
   viewer @skip(if: $hide) { friends { id name } }
   viewer { friends { id } }
 }
+
+query Details($show: Boolean! = true) {
+  viewer {
+    id @skip(if: false)
+    ...CompanionDetails @include(if: $show)
+  }
+}

@@ -3,6 +3,24 @@ import OrderedCollections
 enum SelectionSetError: Error {
     case fragmentSpreadNeedsTypename(fragmentSpread: String)
     case selectionSetNeedsTypename(field: String, fragmentSpread: String)
+
+    func diagnostic(in document: Document, definition: String) -> Codegen.Error {
+        let location: String
+        let fragment: String
+        switch self {
+        case .fragmentSpreadNeedsTypename(let spread):
+            location = "on \(definition)"
+            fragment = spread
+        case .selectionSetNeedsTypename(let field, let spread):
+            location = "in selection set under the '\(field)' field"
+            fragment = spread
+        }
+        return Codegen.Error(description: """
+        \(document.url)
+        '__typename' needed \(location).
+        Select an unconditional, unaliased '__typename' here to resolve '...\(fragment)'.
+        """)
+    }
 }
 
 extension SwiftStructBuilder {

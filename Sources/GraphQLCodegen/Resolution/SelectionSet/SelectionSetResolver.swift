@@ -44,6 +44,9 @@ struct SelectionSetResolver {
             )
             switch selection {
             case .field(let field):
+                guard field.alias?.value != "__typename" else {
+                    throw Codegen.Error(description: "The response key '__typename' is reserved for the __typename field.")
+                }
                 let resolvedField = field.name.value == "__typename" ? ResolvedField(
                     type: .scalar(typeName: "String", isEnum: false),
                     deprecation: nil,

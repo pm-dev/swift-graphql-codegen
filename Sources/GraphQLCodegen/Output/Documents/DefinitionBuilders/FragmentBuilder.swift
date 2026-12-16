@@ -12,10 +12,7 @@ struct FragmentBuilder {
     }
 
     private var isPublic: Bool {
-        switch configuration.output.documents.accessLevel {
-        case .internal: false
-        case .public: true
-        }
+        configuration.output.documents.accessLevel == .public
     }
 
     func buildable() throws -> SwiftTypeBuildable {
@@ -40,24 +37,8 @@ struct FragmentBuilder {
                 conformances: OrderedSet(configuration.output.documents.fragments.conformances),
                 configuration: configuration
             )
-        } catch {
-            switch error as? SelectionSetError {
-            case .fragmentSpreadNeedsTypename(let fragmentSpread):
-                throw Codegen.Error(description: """
-                \(document.url)
-                '__typename' needed on fragment '\(fragment.ast.name.value)'.
-                In order to resolve the fragment spread '...\(fragmentSpread)', '__typename' is needed at the top level.
-                Codegen never modifies your GraphQL documents, so please add '__typename' for this case.
-                """)
-            case .selectionSetNeedsTypename(let field, let fragmentSpread):
-                throw Codegen.Error(description: """
-                \(document.url)
-                '__typename' needed in selection set under the '\(field)' field.
-                In order to resolve the fragment spread '...\(fragmentSpread)', '__typename' is needed at the same level.
-                Codegen never modifies your GraphQL documents, so please add '__typename' for this case.
-                """)
-            case .none: throw error
-            }
+        } catch let error as SelectionSetError {
+            throw error.diagnostic(in: document, definition: "fragment '\(fragment.ast.name.value)'")
         }
     }
 }

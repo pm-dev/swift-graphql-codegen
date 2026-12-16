@@ -4,6 +4,22 @@ import Testing
 
 struct MergedSelectionTests {
     @Test
+    func decodesFragmentsUsingEffectiveOperationVariables() throws {
+        let decode = GraphQLRequest<DetailsQuery>.defaultDecoder
+        let basic = Data(#"{"data":{"viewer":{"id":"1"}}}"#.utf8)
+        let full = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"}}}"#.utf8)
+        guard case .executionResult(let hidden) = try decode(DetailsQuery(show: .value(false)), basic),
+              case .executionResult(let visible) = try decode(DetailsQuery(), full) else {
+            Issue.record("Expected execution results")
+            return
+        }
+        let id: String = try #require(hidden.data).viewer.id
+        #expect(id == "1")
+        #expect(hidden.data?.viewer.__CompanionDetails == nil)
+        #expect(visible.data?.viewer.__CompanionDetails?.name == "Leia")
+    }
+
+    @Test
     func decodesConditionalSubfieldsOfARequiredObject() throws {
         let decoder = JSONDecoder()
         let basic = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
