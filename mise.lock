@@ -52,10 +52,6 @@ url_api = "https://api.github.com/repos/pre-commit/pre-commit/releases/assets/63
 version = "0.64.8"
 backend = "github:nicklockwood/SwiftFormat"
 
-[[tools.swiftformat]]
-version = "0.64.8"
-backend = "github:nicklockwood/SwiftFormat"
-
 [tools.swiftformat.options]
 no_app = "true"
 
