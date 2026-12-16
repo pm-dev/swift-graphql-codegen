@@ -72,14 +72,8 @@ struct GraphQLJS {
         try stringResult(function: "canonicalizeDocument", arguments: [sourceText])
     }
 
-    func convertSDLSchema(
-        _ sourceText: String,
-        introspectionQuery: String
-    ) throws -> (data: Data, text: String) {
-        let text = try stringResult(
-            function: "convertSDLSchema",
-            arguments: [sourceText, introspectionQuery]
-        )
+    func convertSDLSchema(_ sourceText: String) throws -> (data: Data, text: String) {
+        let text = try stringResult(function: "convertSDLSchema", arguments: [sourceText])
         return (Data(text.utf8), text)
     }
 

@@ -1,10 +1,11 @@
 import {
   parse,
   validate,
+  validateSchema,
   buildClientSchema,
-  buildASTSchema,
+  buildSchema,
   GraphQLError,
-  graphqlSync,
+  introspectionFromSchema,
   NoDeprecatedCustomRule,
   stripIgnoredCharacters,
 } from 'graphql';
@@ -66,15 +67,14 @@ export function findDeprecatedUsages(
   });
 }
 
-export function convertSDLSchema(SDLSchemaString, introspectionQueryString) {
+export function convertSDLSchema(source) {
   return execute(() => {
-    const ast = parse(SDLSchemaString);
-    const schema = buildASTSchema(ast);
-    const result = graphqlSync({ schema, source: introspectionQueryString });
-    if (result.errors?.length) {
-      throw new Error(result.errors.map((error) => String(error)).join('\n'));
+    const schema = buildSchema(source);
+    const errors = validateSchema(schema);
+    if (errors.length) {
+      throw new Error(errors.map(String).join('\n'));
     }
-    return JSON.stringify(result.data);
+    return JSON.stringify(introspectionFromSchema(schema));
   });
 }
 
