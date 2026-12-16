@@ -27,27 +27,6 @@ struct DocumentsValidator {
         }
     }
 
-    private struct GraphQLError: Decodable {
-        struct Location: Decodable {
-            let line: Int
-            let column: Int
-
-            var description: String {
-                "line: \(line), column: \(column)"
-            }
-        }
-
-        let message: String
-        let locations: [Location]
-
-        var description: String {
-            """
-            \(message)
-            \(locations.map(\.description).joined(separator: "\n"))
-            """
-        }
-    }
-
     let schemaJSON: String
     let documents: Documents
     let graphQLJS: GraphQLJS
@@ -66,7 +45,7 @@ struct DocumentsValidator {
             operations.map(\.canonicalText),
             schemaJSON: schemaJSON
         )
-        let validationErrors = try JSONDecoder().decode([[GraphQLError]].self, from: errorsJSON)
+        let validationErrors = try JSONDecoder().decode([[GraphQLIssue]].self, from: errorsJSON)
 
         var documentErrors: [DocumentError] = []
         var validationIndex = 0
