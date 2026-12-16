@@ -25,6 +25,23 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func respectsParentDirectiveWhenAnotherFragmentSelectsTheSameObject() throws {
+        let decode = GraphQLRequest<ViewerWithDetailsQuery>.defaultDecoder
+        let basic = Data(#"{"data":{"viewer":{"id":"1"},"other":{"id":"1"}}}"#.utf8)
+        let full = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"},"other":{"id":"1","name":"Leia"}}}"#.utf8)
+        guard case .executionResult(let hidden) = try decode(ViewerWithDetailsQuery(details: false), basic),
+              case .executionResult(let visible) = try decode(ViewerWithDetailsQuery(details: true), full) else {
+            Issue.record("Expected execution results")
+            return
+        }
+        #expect(hidden.data?.__BasicViewer.viewer.id == "1")
+        #expect(hidden.data?.viewer?.__CompanionDetails == nil)
+        #expect(hidden.data?.other?.__CompanionDetails == nil)
+        #expect(visible.data?.viewer?.__CompanionDetails?.name == "Leia")
+        #expect(visible.data?.other?.__CompanionDetails?.name == "Leia")
+    }
+
+    @Test
     func decodesConditionalSubfieldsOfARequiredObject() throws {
         let decoder = JSONDecoder()
         let basic = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))

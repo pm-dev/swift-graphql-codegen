@@ -3,6 +3,18 @@ query MergedViewer($details: Boolean!) {
   viewer @include(if: $details) { name }
 }
 
+query ViewerWithDetails($details: Boolean!, $extra: Boolean! = false) {
+  ...BasicViewer
+  viewer @include(if: $details) { ...CompanionDetails }
+  other: viewer @include(if: $details) { ...CompanionDetails }
+  other: viewer @include(if: $extra) { ...CompanionDetails }
+}
+
+fragment BasicViewer on Query {
+  viewer { id }
+  other: viewer { id }
+}
+
 query Companions {
   heroes {
     __typename

@@ -19,6 +19,7 @@ struct SelectionSetResolver {
     let selectionSet: GraphQLAST.SelectionSet
     let schema: Schema
     let documents: Documents
+    var inheritedDirectives: SelectionCondition?
 
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
     /// https://spec.graphql.org/September2025/#sec-Field-Collection
@@ -42,6 +43,8 @@ struct SelectionSetResolver {
             let directives = SelectionCondition.all(
                 [directiveCondition, self.directiveCondition(for: selection)].compactMap { $0 }
             )
+            // A separate named fragment can supply the same object even when this path is skipped.
+            let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives].compactMap { $0 })
             switch selection {
             case .field(let field):
                 guard field.alias?.value != "__typename" else {
@@ -56,7 +59,8 @@ struct SelectionSetResolver {
                     fieldSchema: onType.field(field),
                     schema: schema,
                     schemaCoordinate: .member(type: onType.name, member: field.name.value),
-                    documents: documents
+                    documents: documents,
+                    fragmentDirectives: fragmentDirectives
                 ).resolve()
                 let condition = SelectionCondition.all([typeCondition.condition, directives].compactMap { $0 })
                 try resolvedSelectionSet.addSelection(
@@ -74,19 +78,12 @@ struct SelectionSetResolver {
                     onType: onType
                 )
                 switch fragmentTypeCondition {
-                case .always:
-                    try resolvedSelectionSet.addSelection(
-                        .fragmentSpread(fragmentName, condition: directives),
-                        responseKey: fragmentResponseKey
+                case .always, .typename:
+                    let condition = SelectionCondition.all(
+                        [fragmentTypeCondition.condition, fragmentDirectives].compactMap { $0 }
                     )
-                case .typename(let typename):
                     try resolvedSelectionSet.addSelection(
-                        .fragmentSpread(
-                            fragmentName,
-                            condition: SelectionCondition.all(
-                                [.typename(typename), directives].compactMap { $0 }
-                            )
-                        ),
+                        .fragmentSpread(fragmentName, condition: condition),
                         responseKey: fragmentResponseKey
                     )
                 case .abstract:

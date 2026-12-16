@@ -3,7 +3,7 @@ import OrderedCollections
 typealias ResolvedSelectionSet = OrderedDictionary<String, ResolvedSelection>
 
 /// Describes when a field or named fragment is selected relative to its enclosing object.
-indirect enum SelectionCondition: Equatable, Sendable {
+indirect enum SelectionCondition: Hashable, Sendable {
     case literal(Bool)
     case typename(String)
     case ancestorTypename(String, levelsUp: Int)
@@ -18,11 +18,11 @@ indirect enum SelectionCondition: Equatable, Sendable {
             return [condition]
         }
         if conditions.contains(.literal(false)) { return .literal(false) }
-        let effectiveConditions = conditions.filter { $0 != .literal(true) }
+        let effectiveConditions = OrderedSet(conditions.filter { $0 != .literal(true) })
         switch effectiveConditions.count {
         case 0: return nil
         case 1: return effectiveConditions[0]
-        default: return .and(effectiveConditions)
+        default: return .and(effectiveConditions.elements)
         }
     }
 
@@ -147,7 +147,10 @@ struct SelectionMergeConditions {
         var children = first.mapValues { $0.conditioned(by: left) }
         try children.merge(second.mapValues { $0.conditioned(by: right) }) { lhs, rhs in
             let child = try lhs.merging(with: rhs)
-            // A child selected on every path to its parent needs no additional condition.
+            // A separate fragment can contribute the parent even when all these directives are false.
+            if case .fragmentSpread = child, child.condition?.dependsOnDirectiveVariables == true {
+                return child
+            }
             return child.condition == parent ? child.withCondition(nil) : child
         }
         return children
