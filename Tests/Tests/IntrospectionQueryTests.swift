@@ -4,19 +4,20 @@ import Testing
 
 struct IntrospectionQueryTests {
     @Test
-    func includesDeprecatedMembersFromEverySupportedCollection() {
-        let query = IntrospectionQuery().query
+    func includesDeprecatedMembersFromEverySupportedCollection() throws {
+        let query = try GraphQLJS().introspectionQuery()
 
-        #expect(query.contains("fields(includeDeprecated: true)"))
-        #expect(query.contains("args(includeDeprecated: true)"))
-        #expect(query.contains("inputFields(includeDeprecated: true)"))
-        #expect(query.contains("enumValues(includeDeprecated: true)"))
-        #expect(query.components(separatedBy: "args(includeDeprecated: true)").count == 3)
+        #expect(query.contains("directives(includeDeprecated:true)"))
+        #expect(query.contains("fields(includeDeprecated:true)"))
+        #expect(query.contains("args(includeDeprecated:true)"))
+        #expect(query.contains("inputFields(includeDeprecated:true)"))
+        #expect(query.contains("enumValues(includeDeprecated:true)"))
+        #expect(query.components(separatedBy: "args(includeDeprecated:true)").count == 3)
     }
 
     @Test
     func requestsAndDecodesSeptember2025IntrospectionFields() throws {
-        let query = IntrospectionQuery().query
+        let query = try GraphQLJS().introspectionQuery()
         let inputObjectData = Data(
             #"{"description":null,"name":"Choice","inputFields":[],"isOneOf":true}"#.utf8
         )
