@@ -28,8 +28,7 @@ struct ExecutableConfigurationFileTests {
         }
         do {
             _ = try configuration(
-                from:
-                """
+                from: """
                 {
                   "input": {
                     "schemaSource": "schema.graphqls",
@@ -49,8 +48,7 @@ struct ExecutableConfigurationFileTests {
 
         do {
             _ = try configuration(
-                from:
-                """
+                from: """
                 {
                   "input": {
                     "schemaSource": "schema.graphqls",
@@ -72,8 +70,7 @@ struct ExecutableConfigurationFileTests {
     @Test
     func decodesScalarMappingsWithModuleDefaults() throws {
         let configuration = try configuration(
-            from:
-            """
+            from: """
             {
               "input": {
                 "schemaSource": "schema.graphqls",
@@ -139,8 +136,7 @@ struct ExecutableConfigurationFileTests {
     @Test
     func decodesIntrospectionEndpointsWithoutBuildPluginRestrictions() throws {
         let configuration = try configuration(
-            from:
-            """
+            from: """
             {
               "input": {
                 "schemaSource": "https://example.com/graphql",
@@ -166,8 +162,7 @@ struct ExecutableConfigurationFileTests {
     @Test
     func decodesExecutableConfigurationOptions() throws {
         let configuration = try configuration(
-            from:
-            """
+            from: """
             {
               "input": {
                 "schemaSource": "schema.graphqls",
@@ -234,8 +229,7 @@ struct ExecutableConfigurationFileTests {
         let support = hasConfiguredDirectories ? #"{"directory":"Support"}"# : "{}"
         let outputDirectory = URL(fileURLWithPath: "/tmp/GraphQLProject/Generated")
         let configuration = try configuration(
-            from:
-            """
+            from: """
             {
               "input": {
                 "schemaSource": "schema.graphqls",
@@ -281,8 +275,7 @@ struct ExecutableConfigurationFileTests {
         let supportOutput = parameter == "output.support.directory" ? value : "Support"
         do {
             _ = try configuration(
-                from:
-                """
+                from: """
                 {
                   "input": {
                     "schemaSource": "\(schemaSource)",
@@ -304,8 +297,7 @@ struct ExecutableConfigurationFileTests {
 
     private func configuration(httpSupport json: String) throws -> Configuration {
         try configuration(
-            from:
-            """
+            from: """
             {
               "input": {
                 "schemaSource": "schema.graphqls",
