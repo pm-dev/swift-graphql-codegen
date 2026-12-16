@@ -24,7 +24,7 @@ struct GraphQLOperationWriter: SupportOutput {
     var source: String {
         """
         /// A `GraphQLOperation` represents a GraphQL document containing a single operation.
-        \(accessLevel)protocol GraphQLOperation: Sendable {
+        \(accessLevel)protocol GraphQLOperation: \(types["Sendable"]) {
 
             /// The optional name of the operation.
             /// https://spec.graphql.org/September2025/#sel-FAFTDCFABAADFCBAAD-zM
@@ -46,8 +46,8 @@ struct GraphQLOperationWriter: SupportOutput {
             /// Metadata associated with the operation to include in the request.
             var extensions: [String: AnyEncodable]? { get }
 
-            associatedtype Variables: Encodable, Sendable
-            associatedtype Data: Decodable, Sendable
+            associatedtype Variables: \(types["Encodable"]), \(types["Sendable"])
+            associatedtype Data: \(types["Decodable"]), \(types["Sendable"])
         }
 
         extension GraphQLOperation {
@@ -57,7 +57,7 @@ struct GraphQLOperationWriter: SupportOutput {
             }\(defaultResponseDecodingContext())
         }
 
-        extension GraphQLOperation where Variables == Never? {
+        extension GraphQLOperation where Variables == \(types["Never"])? {
             \(accessLevel)var requestVariables: AnyEncodable? { nil }
         }
 

@@ -31,8 +31,10 @@ extension SwiftStructBuilder {
         conformances: OrderedSet<String>,
         configuration: Configuration
     ) throws {
-        let scalars = configuration.output.scalarNames
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
+        var configuration = configuration
+        configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
+        let types = configuration.output.typeNames
         let selectionSet = try selectionSet.withSwiftPropertyNames()
 
         var hasNonnilTypenameField = false
@@ -49,7 +51,7 @@ extension SwiftStructBuilder {
                     immutable: immutable,
                     name: responseKey,
                     value: .unassigned(
-                        type: conditionalField.sourceTypeName(responseKey: responseKey, scalars: scalars).formatted(),
+                        type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
                         initialized: configuration.output.documents.memberwiseInitializer ?
                             .direct(defaultValue: nil) : nil
                     )
@@ -113,7 +115,7 @@ extension SwiftStructBuilder {
                 description: nil,
                 isPublic: isPublic,
                 name: SwiftTypeIdentifier(capitalizing: responseKey).source,
-                conformances: conformances.elements
+                conformances: conformances.map(configuration.output.typeNames.conformance)
             )
             do {
                 try nestedStruct.addSelectionSet(
@@ -152,7 +154,7 @@ extension SwiftStructBuilder {
         hasNonnilTypenameField: Bool,
         configuration: Configuration
     ) throws {
-        let scalars = configuration.output.scalarNames
+        let types = configuration.output.typeNames
         let currentTypenameFragment = ancestorTypenameFragment(in: selectionSet, levelsUp: 0)
         if let currentTypenameFragment, !hasNonnilTypenameField {
             throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: currentTypenameFragment)
@@ -168,7 +170,7 @@ extension SwiftStructBuilder {
             description: nil,
             isPublic: false,
             name: SwiftTypeIdentifier.codingKeys.source,
-            conformances: ["CodingKey"]
+            conformances: [types["CodingKey"]]
         ) : nil
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
@@ -184,10 +186,10 @@ extension SwiftStructBuilder {
                 let typename: String
                 if condition != nil {
                     decode.append("decodeIfPresent(")
-                    typename = field.asNonOptional().sourceTypeName(responseKey: responseKey, scalars: scalars).formatted()
+                    typename = field.asNonOptional().sourceTypeName(responseKey: responseKey, types: types).formatted()
                 } else {
                     decode.append("decode(")
-                    typename = field.sourceTypeName(responseKey: responseKey, scalars: scalars).formatted()
+                    typename = field.sourceTypeName(responseKey: responseKey, types: types).formatted()
                 }
                 decode.append("\(typename).self, forKey: .\(responseKey))")
                 if let nestedSelectionSet = field.type.unwrappedMap(),
@@ -212,7 +214,7 @@ extension SwiftStructBuilder {
             initializerBody.append(contentsOf: [
                 "guard let fragmentDecodingContext = " +
                     "decoder.userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext else {",
-                "\(indentation)throw DecodingError.dataCorrupted(DecodingError.Context(",
+                "\(indentation)throw \(types["DecodingError"]).dataCorrupted(\(types["DecodingError"]).Context(",
                 "\(indentation)\(indentation)codingPath: decoder.codingPath,",
                 "\(indentation)\(indentation)debugDescription: \"Conditional fragments require operation directive variables.\"",
                 "\(indentation)))",
@@ -242,7 +244,7 @@ extension SwiftStructBuilder {
         }
         addInitializer(
             arguments: [
-                "from decoder: Decoder",
+                "from decoder: \(types["Decoder"])",
             ],
             body: initializerBody,
             isThrowing: true

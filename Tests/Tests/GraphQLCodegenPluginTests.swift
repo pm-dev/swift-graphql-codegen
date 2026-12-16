@@ -1,4 +1,7 @@
-import Foundation
+import struct Foundation.Data
+import class Foundation.JSONDecoder
+import enum Swift.DecodingError
+import typealias Swift.Void
 import Testing
 @testable import PluginFixtures
 

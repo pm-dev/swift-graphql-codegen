@@ -15,7 +15,7 @@ struct SchemaWriter {
         }
     }
 
-    let configuration: Configuration
+    var configuration: Configuration
     let typePlans: [TypePlan]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {

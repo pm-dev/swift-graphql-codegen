@@ -11,8 +11,20 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
+        var documentsWriter = try DocumentsWriter(
+            configuration: configuration,
+            resolvedDocuments: resolvedDocuments
+        )
+        var schemaWriter = SchemaWriter(
+            configuration: configuration,
+            schema: schema,
+            resolvedDocuments: resolvedDocuments
+        )
+        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
         var configuration = configuration
-        configuration.output.scalarNames = SwiftScalarNames(usedTypes: resolvedDocuments.usedTypes)
+        configuration.output.typeNames = SwiftTypeNames(shadowed: Set(declarations.map(\.name.unescaped)))
+        documentsWriter.configuration = configuration
+        schemaWriter.configuration = configuration
         let supportWriter = SupportWriter(
             configuration: configuration,
             hasMutation: resolvedDocuments.hasMutation,
@@ -20,22 +32,11 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
         )
-        let documentsWriter = try DocumentsWriter(
-            configuration: configuration,
-            resolvedDocuments: resolvedDocuments
-        )
-        let schemaWriter = SchemaWriter(
-            configuration: configuration,
-            schema: schema,
-            resolvedDocuments: resolvedDocuments
-        )
-        let topLevelDeclarations = supportWriter.topLevelDeclarations +
-            documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
         self.supportWriter = supportWriter
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = topLevelDeclarations
+        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
 
         try GeneratedTypeNameValidator(outputPlan: self).validate()
     }

@@ -10,8 +10,7 @@
           "UUID": {
             "typeName": "UUID",
             "module": {
-              "name": "Foundation",
-              "prefix": true
+              "name": "Foundation"
             }
           }
         }
@@ -19,6 +18,8 @@
     },
     "support": {
       "httpSupport": {
+        "enableGETQueries": true,
+        "subscriptionSupport": true,
         "persistedOperations": {
           "strategy": "registered",
           "allowUnregisteredOperations": true

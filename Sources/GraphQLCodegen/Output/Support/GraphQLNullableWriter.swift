@@ -7,11 +7,11 @@ struct GraphQLNullableWriter: SupportOutput {
     var source: String {
         let indirectCase = requiresIndirectNullable ? "indirect " : ""
         return """
-        \(accessLevel)enum GraphQLNullable<T>: Encodable, Hashable, Sendable where T: Encodable & Hashable & Sendable {
+        \(accessLevel)enum GraphQLNullable<T>: \(types["Encodable"]), \(types["Hashable"]), \(types["Sendable"]) where T: \(types["Encodable"]) & \(types["Hashable"]) & \(types["Sendable"]) {
             case null
             \(indirectCase)case value(T)
 
-            \(accessLevel)func encode(to encoder: Encoder) throws {
+            \(accessLevel)func encode(to encoder: \(types["Encoder"])) throws {
                 var container = encoder.singleValueContainer()
                 switch self {
                 case .null: try container.encodeNil()

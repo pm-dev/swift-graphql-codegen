@@ -21,7 +21,7 @@ struct DocumentsWriter {
         let definitions: [DefinitionPlan]
     }
 
-    let configuration: Configuration
+    var configuration: Configuration
     let documentPlans: [DocumentPlan]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {

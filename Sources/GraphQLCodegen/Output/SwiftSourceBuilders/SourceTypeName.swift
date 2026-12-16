@@ -20,11 +20,11 @@ extension SourceTypeName {
         }
     }
 
-    func inputTypeName(using scalars: SwiftScalarNames, hasDefaultValue: Bool) -> String {
+    func inputTypeName(using types: SwiftTypeNames, hasDefaultValue: Bool) -> String {
         let typeName = switch self {
-        case .name(let name): scalars.nativeType(for: name) ?? SwiftTypeIdentifier(swiftName: name).source
-        case .optional(let inner): "GraphQLNullable<\(inner.inputTypeName(using: scalars, hasDefaultValue: false))>?"
-        case .list(let inner): "[\(inner.inputTypeName(using: scalars, hasDefaultValue: false))]"
+        case .name(let name): types.nativeType(for: name) ?? SwiftTypeIdentifier(swiftName: name).source
+        case .optional(let inner): "GraphQLNullable<\(inner.inputTypeName(using: types, hasDefaultValue: false))>?"
+        case .list(let inner): "[\(inner.inputTypeName(using: types, hasDefaultValue: false))]"
         }
         guard hasDefaultValue else { return typeName }
         switch self {
@@ -33,10 +33,10 @@ extension SourceTypeName {
         }
     }
 
-    func requiredInputTypeName(using scalars: SwiftScalarNames) -> String {
+    func requiredInputTypeName(using types: SwiftTypeNames) -> String {
         switch self {
-        case .optional(let inner): inner.inputTypeName(using: scalars, hasDefaultValue: false)
-        case .list, .name: inputTypeName(using: scalars, hasDefaultValue: false)
+        case .optional(let inner): inner.inputTypeName(using: types, hasDefaultValue: false)
+        case .list, .name: inputTypeName(using: types, hasDefaultValue: false)
         }
     }
 

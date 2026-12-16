@@ -5,16 +5,16 @@ struct GraphQLHasDefaultWriter: SupportOutput {
 
     var source: String {
         """
-        \(accessLevel)enum GraphQLHasDefault<T>: Encodable, Hashable, Sendable where T: Encodable & Hashable & Sendable {
+        \(accessLevel)enum GraphQLHasDefault<T>: \(types["Encodable"]), \(types["Hashable"]), \(types["Sendable"]) where T: \(types["Encodable"]) & \(types["Hashable"]) & \(types["Sendable"]) {
             case useDefault
             case value(T)
 
-            \(accessLevel)func encode(to encoder: Encoder) throws {
+            \(accessLevel)func encode(to encoder: \(types["Encoder"])) throws {
                 switch self {
                 case .useDefault:
-                    throw EncodingError.invalidValue(
+                    throw \(types["EncodingError"]).invalidValue(
                         self,
-                        EncodingError.Context(
+                        \(types["EncodingError"]).Context(
                             codingPath: encoder.codingPath,
                             debugDescription: "GraphQLHasDefault.useDefault must be encoded from a keyed container."
                         )
@@ -26,11 +26,11 @@ struct GraphQLHasDefaultWriter: SupportOutput {
             }
         }
 
-        extension KeyedEncodingContainer {
+        extension \(types["KeyedEncodingContainer"]) {
             \(accessLevel)mutating func encode<T>(
                 _ value: GraphQLHasDefault<T>,
                 forKey key: Key
-            ) throws where T: Encodable & Hashable & Sendable {
+            ) throws where T: \(types["Encodable"]) & \(types["Hashable"]) & \(types["Sendable"]) {
                 switch value {
                 case .useDefault: break
                 case .value(let value): try encode(value, forKey: key)

@@ -28,7 +28,7 @@ struct OperationBuilder {
     }
 
     private func makeOperationStruct() -> SwiftStructBuilder {
-        var conformances = configuration.output.documents.operations.conformances
+        var conformances = configuration.output.documents.operations.conformances.map(configuration.output.typeNames.conformance)
         if configuration.output.support.HTTPSupport != nil {
             switch operation.ast.operation {
             case .query: conformances.append("GraphQLQuery")
@@ -130,7 +130,7 @@ struct OperationBuilder {
         let indentation = configuration.output.indentation.string
         var lines = [
             "GraphQLResponseDecodingContext(directiveVariables: {",
-            "\(indentation)var directiveVariables: [String: \(configuration.output.scalarNames.bool)] = [:]",
+            "\(indentation)var directiveVariables: [String: \(configuration.output.typeNames["Bool"])] = [:]",
         ]
         for variable in directiveVariables {
             let name = variable.variable.name.value
@@ -176,7 +176,7 @@ struct OperationBuilder {
                 name: "variables",
                 value: .assigned(
                     "nil",
-                    type: "Never?"
+                    type: "\(configuration.output.typeNames["Never"])?"
                 )
             )
             return
@@ -194,7 +194,7 @@ struct OperationBuilder {
                     variableDefinitions.map { variableDefinition in
                         .init(
                             name: variableDefinition.variable.name.value,
-                            type: variableDefinition.typeName(using: configuration.output.scalarNames),
+                            type: variableDefinition.typeName(using: configuration.output.typeNames),
                             description: variableDefinition.description?.value,
                             defaultValue: variableDefinition.type.typeName.inputDefaultValue(
                                 variableDefinition.defaultValue?.description
@@ -215,6 +215,7 @@ struct OperationBuilder {
             isPublic: isPublic,
             name: SwiftTypeIdentifier.variables.source,
             conformances: configuration.output.documents.operations.variables.conformances
+                .map(configuration.output.typeNames.conformance)
         )
         for variableDefinition in variableDefinitions {
             variablesStruct.addProperty(
@@ -224,7 +225,7 @@ struct OperationBuilder {
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
                 name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName(using: configuration.output.scalarNames), initialized: nil)
+                value: .unassigned(type: variableDefinition.typeName(using: configuration.output.typeNames), initialized: nil)
             )
         }
         operationStruct.addNestedType(variablesStruct)
@@ -236,6 +237,7 @@ struct OperationBuilder {
             isPublic: isPublic,
             name: SwiftTypeIdentifier.data.source,
             conformances: configuration.output.documents.operations.responseData.conformances
+                .map(configuration.output.typeNames.conformance)
         )
         do {
             try structBuilder.addSelectionSet(
@@ -253,7 +255,7 @@ struct OperationBuilder {
 }
 
 extension GraphQLAST.VariableDefinition {
-    fileprivate func typeName(using scalars: SwiftScalarNames) -> String {
-        type.typeName.inputTypeName(using: scalars, hasDefaultValue: defaultValue != nil)
+    fileprivate func typeName(using types: SwiftTypeNames) -> String {
+        type.typeName.inputTypeName(using: types, hasDefaultValue: defaultValue != nil)
     }
 }

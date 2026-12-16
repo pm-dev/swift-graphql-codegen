@@ -13,3 +13,7 @@ query ScalarNames($enabled: Boolean!, $input: Scores!) {
   score
   amount
 }
+
+subscription ScoreUpdates {
+  score
+}

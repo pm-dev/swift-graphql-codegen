@@ -817,15 +817,32 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func qualifiesOnlyShadowedTypesInResponseModels() async throws {
+        let output = try await runCodegen(
+            document: """
+            query Viewer {
+              codingKey
+              decoder: viewer { id ...Details }
+            }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            scalar CodingKey
+            type Query { codingKey: CodingKey! viewer: Viewer! }
+            type Viewer { id: ID! name: String! }
+            """
+        )
+
+        #expect(output.contains("let codingKey: CodingKey"))
+        #expect(output.contains("enum CodingKeys: Swift.CodingKey"))
+        #expect(output.contains("init(from decoder: Swift.Decoder)"))
+        #expect(!output.contains("Swift.String"))
+        #expect(!output.contains("Swift.Decodable"))
+    }
+
+    @Test
     func rejectsSchemaTypesShadowedByFixedOperationTypes() async {
         let collisions = [
-            (
-                document: "query Viewer { codingKey }",
-                schema: """
-                scalar CodingKey
-                type Query { codingKey: CodingKey! }
-                """
-            ),
             (
                 document: "query Viewer { data }",
                 schema: """
@@ -1135,6 +1152,21 @@ struct GraphQLCodeGeneratorTests {
         let both = try await runCodegen(document: "query Viewer { flag choice }", schema: schema)
         #expect(both.contains("let flag: Swift.Bool"))
         #expect(both.contains("let choice: GraphQLEnum<Bool>"))
+    }
+
+    @Test
+    func qualifiesOnlyShadowedScalarMappings() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { date label name }",
+            schema: "scalar Date scalar Label type Query { date: Date! label: Label! name: String! }",
+            scalars: .scalars(scalarMapping: [
+                "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
+                "Label": .scalar(typeName: "String", module: .module(name: "Swift")),
+            ]),
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias Date = Foundation.Date"))
+        #expect(output.contains("typealias Label = String"))
     }
 
     @Test

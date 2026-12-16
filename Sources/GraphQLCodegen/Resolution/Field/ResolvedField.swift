@@ -57,21 +57,21 @@ struct ResolvedField {
         }
     }
 
-    func sourceTypeName(responseKey: String, scalars: SwiftScalarNames) -> SourceTypeName {
-        type.sourceTypeName(responseKey: responseKey, scalars: scalars)
+    func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
+        type.sourceTypeName(responseKey: responseKey, types: types)
     }
 }
 
 extension ResolvedFieldType {
-    fileprivate func sourceTypeName(responseKey: String, scalars: SwiftScalarNames) -> SourceTypeName {
+    fileprivate func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
         switch self {
         case .scalar(let name, let isEnum):
             let typeName = SwiftTypeIdentifier(swiftName: name).source
             if isEnum { return .name("GraphQLEnum<\(typeName)>") }
-            return .name(scalars.nativeType(for: name) ?? typeName)
+            return .name(types.nativeType(for: name) ?? typeName)
         case .map: return .name(SwiftTypeIdentifier(capitalizing: responseKey).source)
-        case .list(let inner): return .list(inner.sourceTypeName(responseKey: responseKey, scalars: scalars))
-        case .optional(let inner): return .optional(inner.sourceTypeName(responseKey: responseKey, scalars: scalars))
+        case .list(let inner): return .list(inner.sourceTypeName(responseKey: responseKey, types: types))
+        case .optional(let inner): return .optional(inner.sourceTypeName(responseKey: responseKey, types: types))
         }
     }
 }

@@ -26,7 +26,7 @@ extension Configuration {
             )
         }
 
-        var scalarNames = SwiftScalarNames()
+        var typeNames = SwiftTypeNames()
 
         public var indentation: Indentation
         public var schema: Schema

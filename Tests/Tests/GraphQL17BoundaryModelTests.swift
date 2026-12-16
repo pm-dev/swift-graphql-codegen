@@ -11,7 +11,7 @@ struct GraphQL17BoundaryModelTests {
 
     @Test
     func mapsBuiltInIDToTheCustomizableGeneratedAlias() {
-        #expect(SwiftScalarNames().nativeType(for: "ID") == "ID")
+        #expect(SwiftTypeNames().nativeType(for: "ID") == "ID")
     }
 
     @Test

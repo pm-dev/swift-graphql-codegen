@@ -20,7 +20,8 @@ struct FragmentBuilder {
             description: fragment.ast.description?.value,
             isPublic: isPublic,
             name: typeName.source,
-            conformances: includesSelectionSet ? configuration.output.documents.fragments.conformances : []
+            conformances: includesSelectionSet ? configuration.output.documents.fragments.conformances
+                .map(configuration.output.typeNames.conformance) : []
         )
         if includesSelectionSet {
             try addSelectionSet(to: &fragmentStruct)
