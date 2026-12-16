@@ -14,10 +14,4 @@ run = "swiftlint lint --strict"
 
 [tasks.periphery]
 description = "Scan for unused Swift code using the existing debug index store"
-run = """
-index_store=.build/out
-if [ -d .build/debug/index/store ]; then
-  index_store=.build/debug/index/store
-fi
-periphery scan --skip-build --index-store-path "$index_store" --strict --no-superfluous-ignore-comments --disable-update-check
-"""
+run = "periphery scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments --disable-update-check"
