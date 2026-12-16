@@ -32,7 +32,6 @@ extension SwiftStructBuilder {
         configuration: Configuration
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
-        reservePropertyNames(selectionSet.map { responseKey, _ in responseKey })
 
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
@@ -177,7 +176,7 @@ extension SwiftStructBuilder {
         for (responseKey, selection) in decodingSelections {
             switch selection {
             case .field(let field, let condition):
-                var assignment = "\(storageName(forProperty: responseKey)) = "
+                var assignment = "self.\(identifier(responseKey)) = "
                 var decode = "try container."
                 let typename: String
                 if condition != nil {
@@ -222,7 +221,7 @@ extension SwiftStructBuilder {
             case .field: break
             case .fragmentSpread(let fragmentSpreadName, let condition):
                 let fragmentTypeName = SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source
-                var assignment = "\(identifier(responseKey)) = "
+                var assignment = "self.\(identifier(responseKey)) = "
                 if let condition {
                     if condition.requiresCurrentTypename, !hasNonnilTypenameField {
                         throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: fragmentSpreadName)

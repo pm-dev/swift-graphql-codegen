@@ -44,9 +44,9 @@ struct NodeQuery: GraphQLQuery {
                     case __typename
                 }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
-                __typename = try container.decode(String.self, forKey: .__typename)
-                __person = __typename == "Person" ? try Person(from: decoder) : nil
-                __service = __typename == "Service" ? try Service(from: decoder) : nil
+                self.__typename = try container.decode(String.self, forKey: .__typename)
+                self.__person = __typename == "Person" ? try Person(from: decoder) : nil
+                self.__service = __typename == "Service" ? try Service(from: decoder) : nil
             }
         }
     }
@@ -63,8 +63,8 @@ struct Person: Decodable, Sendable, Hashable {
             case email
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        email = try container.decode(String.self, forKey: .email)
-        __entityFields = try EntityFields(from: decoder)
+        self.email = try container.decode(String.self, forKey: .email)
+        self.__entityFields = try EntityFields(from: decoder)
     }
 }
 
@@ -82,9 +82,9 @@ struct Service: Decodable, Sendable, Hashable {
             case owner
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        purpose = try container.decode(String?.self, forKey: .purpose)
-        owner = try container.decode(String?.self, forKey: .owner)
-        __entityFields = try EntityFields(from: decoder)
+        self.purpose = try container.decode(String?.self, forKey: .purpose)
+        self.owner = try container.decode(String?.self, forKey: .owner)
+        self.__entityFields = try EntityFields(from: decoder)
     }
 }
 

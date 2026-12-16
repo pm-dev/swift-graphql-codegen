@@ -15,12 +15,18 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         var parameterDocumentation: [ParameterDocumentation] = []
     }
 
+    let isPublic: Bool
+
     private let declaration: [String]
-    private let isPublic: Bool
+    private var hasDeprecatedMembers = false
     private var propertyInitializer = Initializer()
     private var initializers: [Initializer] = []
     private var contents: [String] = []
     private var nestedTypes: [SwiftTypeBuildable] = []
+
+    var deprecationSuppression: String? {
+        hasDeprecatedMembers ? "@diagnose(DeprecatedDeclaration, as: ignored)" : nil
+    }
 
     init(
         description: String?,
@@ -86,13 +92,10 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     }
 
     mutating func addDeprecation(_ deprecationReason: String) {
+        hasDeprecatedMembers = true
         contents.append(
             "@available(*, deprecated, message: \(SwiftSource(value: deprecationReason).singleLineStringLiteral))"
         )
-    }
-
-    mutating func addDeprecationDocumentation(_ deprecationReason: String) {
-        addComment("- Deprecated: \(deprecationReason)")
     }
 
     mutating func addLine(_ line: String) {
@@ -144,6 +147,9 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
                     }
                 }
             }
+        }
+        if let deprecationSuppression {
+            lines.append(indentation + deprecationSuppression)
         }
         if initializer.arguments.count > 1 {
             lines.append(indentation + (isPublic ? "public " : "") + "init(")

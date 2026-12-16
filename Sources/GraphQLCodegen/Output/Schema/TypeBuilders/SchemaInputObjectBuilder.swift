@@ -25,7 +25,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 builder.addComment(description)
             }
             if let deprecation = inputField.deprecation {
-                builder.addDeprecationDocumentation(deprecation.reason)
+                builder.addDeprecation(deprecation.reason)
             }
             let indirect = switch inputField.type {
             case .INPUT_OBJECT: "indirect "
@@ -72,6 +72,9 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         indentation: String
     ) {
         builder.addEmptyLine()
+        if let suppression = builder.deprecationSuppression {
+            builder.addLine(suppression)
+        }
         builder.addLine("\(accessLevel)init(from decoder: Decoder) throws {")
         builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __CodingKeys.self)")
         builder.addLine("\(indentation)let keys = container.allKeys")

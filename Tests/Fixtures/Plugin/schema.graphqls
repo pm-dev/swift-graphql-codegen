@@ -2,6 +2,7 @@ scalar UUID
 
 type Query {
   value: UUID!
+  oldValue: String @deprecated(reason: "Use value.")
   viewer: Viewer!
   heroes: [Character!]!
 }

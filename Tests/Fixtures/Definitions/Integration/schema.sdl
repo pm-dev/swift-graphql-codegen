@@ -30,6 +30,7 @@ type Service implements Entity {
 
 enum State {
   READY
+  IN_PROGRESS @deprecated(reason: "Use RUNNING.")
   RUNNING
   STOPPED
 }

@@ -3,7 +3,7 @@
     <img src="https://img.shields.io/badge/license-MIT-lightgrey.svg?maxAge=2592000" alt="MIT license">
   </a>
   <a href="https://github.com/apple/swift">
-    <img src="https://img.shields.io/badge/Swift-6.3-orange.svg" alt="Swift 6.3 supported">
+    <img src="https://img.shields.io/badge/Swift-6.4-orange.svg" alt="Swift 6.4 supported">
   </a>
   <a href="https://swift.org/package-manager/">
     <img src="https://img.shields.io/badge/Swift_Package_Manager-compatible-orange?style=flat-square" alt="Swift Package Manager compatible">
@@ -91,7 +91,7 @@ Swift GraphQL Codegen supports three integration options:
 Add `GraphQLCodegen` as a dependency of an executable target:
 
 ```swift
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
@@ -202,8 +202,10 @@ The standalone CLI also supports remote introspection endpoints and custom reque
 September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with
 `isDeprecated` and `deprecationReason` so codegen can recognize deprecated directives.
 
-By default, codegen warns when an operation uses a deprecated directive or argument. Set `input.deprecationPolicy` to
-`"exclude"` to fail generation on use of any deprecated schema member.
+By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
+deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
+deprecated cases in declaration order. Set `input.deprecationPolicy` to `"exclude"` to omit deprecated members from
+generated code and fail generation when an operation uses one.
 
 ### Conditional selections
 
@@ -242,7 +244,7 @@ Contributions, documentation improvements, bug reports, and feature requests are
 
 ## Requirements
 
-- Swift 6.3
+- Swift 6.4
 - macOS 26 or later to run the generator
 - iOS 15, macOS 12, tvOS 15, watchOS 8, or visionOS 1 or later for generated HTTP support
 - macOS 26, iOS 26, tvOS 26, watchOS 26, or visionOS 26 or later for generated subscription support
