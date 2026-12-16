@@ -163,11 +163,7 @@ struct SchemaLoader {
 
     private func loadSchemaFromSDLFile(_ schemaFile: URL) throws -> LoadedIntrospection {
         let sdlSchemaString = try String(contentsOf: schemaFile, encoding: .utf8)
-        let introspectionQuery = IntrospectionQuery().query
-        let jsonSchema = try graphQLJS.convertSDLSchema(
-            sdlSchemaString,
-            introspectionQuery: introspectionQuery
-        )
+        let jsonSchema = try graphQLJS.convertSDLSchema(sdlSchemaString)
         let __schema = try JSONDecoder().decode(IntrospectionResponse.Data.self, from: jsonSchema.data).__schema
         return LoadedIntrospection(
             schema: __schema,

@@ -119,10 +119,7 @@ struct DeprecationSupportTests {
         let fixture = try makeFixture(document: #"query Search { search(old: "value") }"#)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let graphQLJS = try GraphQLJS()
-        let introspection = try graphQLJS.convertSDLSchema(
-            schema,
-            introspectionQuery: IntrospectionQuery().query
-        )
+        let introspection = try graphQLJS.convertSDLSchema(schema)
         let schemaJSONURL = fixture.directory.appending(path: "schema.json", directoryHint: .notDirectory)
         let schemaJSON = isGraphQLResponse ? "{\"data\":\(introspection.text)}" : introspection.text
         try schemaJSON.write(to: schemaJSONURL, atomically: true, encoding: .utf8)
