@@ -1,5 +1,6 @@
 struct SwiftTypeNames: Sendable {
     var shadowed: Set<String> = []
+    var passThroughScalars: Set<String> = []
 
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
@@ -17,10 +18,12 @@ struct SwiftTypeNames: Sendable {
 
     func nativeType(for name: String) -> String? {
         switch name {
-        case "Boolean": self[.bool]
-        case "Float": self[.double]
-        case "String", "Int", "ID": name
-        default: nil
+        case "Boolean": return self[.bool]
+        case "Float": return self[.double]
+        case "String", "Int", "ID": return name
+        default:
+            guard passThroughScalars.contains(name) else { return nil }
+            return shadowed.contains(name) ? "Swift.\(name)" : name
         }
     }
 }

@@ -17,6 +17,7 @@ struct SchemaWriter {
 
     var configuration: Configuration
     let typePlans: [TypePlan]
+    let passThroughScalars: Set<String>
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {
         typePlans.map { type in
@@ -29,15 +30,23 @@ struct SchemaWriter {
 
     init(configuration: Configuration, schema: Schema, resolvedDocuments: ResolvedDocuments) {
         self.configuration = configuration
+        var passThroughScalars: Set<String> = []
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
-                return scalar.ast.requiresGeneratedTypeDefinition ? .scalar(scalar) : nil
+                guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
+                let mapping = configuration.output.schema.scalars.scalarMapping[name]
+                if mapping?.passesThroughSwiftType(named: name) == true {
+                    passThroughScalars.insert(name)
+                    return nil
+                }
+                return .scalar(scalar)
             }
             if let `enum` = schema.typeCache.enums[name] {
                 return `enum`.ast.isSystemType ? nil : .enum(`enum`)
             }
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
+        self.passThroughScalars = passThroughScalars
     }
 
     func write(using fileOutput: FileOutput) throws {

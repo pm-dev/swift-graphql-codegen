@@ -1170,21 +1170,55 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
-    func allowsAnExplicitMappingToTheSameNativeScalar() async throws {
-        let schema = "scalar Double type Query { score: Float! amount: Double! }"
-        let document = "query Viewer { score amount }"
-        let output = try await runCodegen(
+    func skipsAliasesForPassThroughSwiftScalars() async throws {
+        let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
+        let document = "query Viewer { score amount flag choice }"
+        let scalars = Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
+            "Double": .scalar(typeName: "Double"),
+            "Bool": .scalar(typeName: "Bool", module: .module(name: "Swift", prefix: true)),
+        ])
+        let definitions = try await runCodegen(
             document: document,
             schema: schema,
-            scalars: .scalars(scalarMapping: [
-                "Double": .scalar(typeName: "Double", module: .module(name: "Swift", prefix: true)),
-            ]),
+            scalars: scalars,
             outputRelativePath: "SchemaTypes/Schema.swift"
         )
-        #expect(output.contains("typealias Double = Swift.Double"))
-        let fields = try await runCodegen(document: document, schema: schema)
-        #expect(fields.contains("let score: Swift.Double"))
+        #expect(!definitions.contains("typealias Double"))
+        #expect(!definitions.contains("typealias Bool"))
+
+        let fields = try await runCodegen(document: document, schema: schema, scalars: scalars)
+        #expect(fields.contains("let score: Double"))
         #expect(fields.contains("let amount: Double"))
+        #expect(fields.contains("let flag: Bool"))
+        #expect(fields.contains("let choice: Bool"))
+
+        let support = try await runCodegen(
+            document: document,
+            schema: schema,
+            scalars: scalars,
+            outputRelativePath: "Support/Support.swift"
+        )
+        #expect(support.contains("case number(Double)"))
+        #expect(support.contains("case boolean(Bool)"))
+
+        let unmapped = try await runCodegen(document: document, schema: schema)
+        #expect(unmapped.contains("let score: Swift.Double"))
+        #expect(unmapped.contains("let amount: Double"))
+    }
+
+    @Test
+    func qualifiesPassThroughScalarsShadowedByNestedTypes() async throws {
+        let fields = try await runCodegen(
+            document: "query Viewer { double: viewer { name } score amount }",
+            schema: """
+            scalar Double
+            type Query { viewer: Viewer! score: Float! amount: Double! }
+            type Viewer { name: String! }
+            """,
+            scalars: .scalars(scalarMapping: ["Double": .scalar(typeName: "Double")])
+        )
+        #expect(fields.contains("let score: Swift.Double"))
+        #expect(fields.contains("let amount: Swift.Double"))
     }
 
     @Test

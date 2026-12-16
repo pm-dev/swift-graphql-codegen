@@ -208,6 +208,11 @@ the library type. For example, a schema enum named `Bool` keeps its name, and Gr
 `Boolean` fields use `Swift.Bool`. If the schema generates a `URL` type, HTTP requests use
 `Foundation.URL`. Names without a collision stay unqualified.
 
+If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
+directly. For example, mapping `Double` to `.scalar(typeName: "Double")` lets both `Double`
+and `Float` fields use Swift’s `Double` without generating a typealias. Mappings that import
+Foundation or another external module keep their typealiases.
+
 Fragment names must be unique across all input files.
 
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.

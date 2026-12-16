@@ -22,7 +22,10 @@ struct CodegenOutputPlan {
         )
         let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
         var configuration = configuration
-        configuration.output.typeNames = SwiftTypeNames(shadowed: Set(declarations.map(\.name.unescaped)))
+        configuration.output.typeNames = SwiftTypeNames(
+            shadowed: Set(declarations.map(\.name.unescaped)),
+            passThroughScalars: schemaWriter.passThroughScalars
+        )
         documentsWriter.configuration = configuration
         schemaWriter.configuration = configuration
         let supportWriter = SupportWriter(
