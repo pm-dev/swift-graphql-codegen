@@ -69,7 +69,7 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
             func encode<Query: GraphQLQuery>(
                 query: Query,
-                useRegisteredOperation: \(types["Bool"])
+                useRegisteredOperation: \(types[.bool])
             ) throws -> [URLEncodedQueryItem]\(subscriptionSupportWithRegisteredPersistedOperations())
         }
 
@@ -99,7 +99,7 @@ struct EncodersWriter: SupportOutput {
     private func urlEncodedQueryItem() -> String {
         """
         /// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
-        \(accessLevel)struct URLEncodedQueryItem: \(types["Sendable"]) {
+        \(accessLevel)struct URLEncodedQueryItem: \(types[.sendable]) {
             /// The unencoded parameter name.
             \(accessLevel)let name: String
 
@@ -112,7 +112,7 @@ struct EncodersWriter: SupportOutput {
             }
 
             var percentEncoded: String {
-                let allowedCharacters = \(types["CharacterSet"])(
+                let allowedCharacters = \(types[.characterSet])(
                     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._"
                 )
                 let name = name.addingPercentEncoding(withAllowedCharacters: allowedCharacters)!
@@ -142,7 +142,7 @@ struct EncodersWriter: SupportOutput {
             func encode<Operation: GraphQLOperation>(
                 operation: Operation,
                 automaticPersistedOperationPhase: AutomaticPersistedOperationPhase?
-            ) throws -> \(types["Data"])
+            ) throws -> \(types[.data])
         }
 
         /// Indicates which phase of Automatic Persisted Operations the request is for.
@@ -175,8 +175,8 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: The encoded data to be set as the HTTP body of the POST request.
             func encode<Operation: GraphQLOperation>(
                 operation: Operation,
-                useRegisteredOperation: \(types["Bool"])
-            ) throws -> \(types["Data"])
+                useRegisteredOperation: \(types[.bool])
+            ) throws -> \(types[.data])
         }
         """
     }
@@ -194,7 +194,7 @@ struct EncodersWriter: SupportOutput {
             /// - Parameters:
             ///   operation: The GraphQL operation to encode.
             /// - Returns: The encoded data to be set as the HTTP body of the POST request.
-            func encode<Operation: GraphQLOperation>(operation: Operation) throws -> \(types["Data"])
+            func encode<Operation: GraphQLOperation>(operation: Operation) throws -> \(types[.data])
         }
         """
     }
@@ -211,7 +211,7 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
             func encode<Subscription: GraphQLSubscription>(
                 subscription: Subscription,
-                useRegisteredOperation: \(types["Bool"])
+                useRegisteredOperation: \(types[.bool])
             ) throws -> [URLEncodedQueryItem]
         """
     }

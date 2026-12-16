@@ -170,7 +170,7 @@ extension SwiftStructBuilder {
             description: nil,
             isPublic: false,
             name: SwiftTypeIdentifier.codingKeys.source,
-            conformances: [types["CodingKey"]]
+            conformances: [types[.codingKey]]
         ) : nil
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
@@ -214,7 +214,7 @@ extension SwiftStructBuilder {
             initializerBody.append(contentsOf: [
                 "guard let fragmentDecodingContext = " +
                     "decoder.userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext else {",
-                "\(indentation)throw \(types["DecodingError"]).dataCorrupted(\(types["DecodingError"]).Context(",
+                "\(indentation)throw \(types[.decodingError]).dataCorrupted(\(types[.decodingError]).Context(",
                 "\(indentation)\(indentation)codingPath: decoder.codingPath,",
                 "\(indentation)\(indentation)debugDescription: \"Conditional fragments require operation directive variables.\"",
                 "\(indentation)))",
@@ -244,7 +244,7 @@ extension SwiftStructBuilder {
         }
         addInitializer(
             arguments: [
-                "from decoder: \(types["Decoder"])",
+                "from decoder: \(types[.decoder])",
             ],
             body: initializerBody,
             isThrowing: true

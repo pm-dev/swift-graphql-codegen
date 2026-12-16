@@ -26,8 +26,8 @@ struct DefaultEncodersWriter: SupportOutput {
     private var persistedOperationHashSource: String {
         """
         private func persistedOperationHash(_ document: String) -> String {
-            let digits = \(types["Array"])("0123456789abcdef")
-            let characters = SHA256.hash(data: \(types["Data"])(document.utf8)).flatMap { byte in
+            let digits = \(types[.array])("0123456789abcdef")
+            let characters = SHA256.hash(data: \(types[.data])(document.utf8)).flatMap { byte in
                 [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
             }
             return String(characters)
@@ -54,7 +54,7 @@ struct DefaultEncodersWriter: SupportOutput {
 
         return """
         private extension [URLEncodedQueryItem] {
-            static func from(_ body: Body, jsonEncoder: \(types["JSONEncoder"])) throws -> Self {
+            static func from(_ body: Body, jsonEncoder: \(types[.jsonEncoder])) throws -> Self {
                 var items = [URLEncodedQueryItem]()
                 if let operationName = body.operationName {
                     items.append(URLEncodedQueryItem(name: "operationName", value: operationName))
@@ -63,7 +63,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     items.append(
                         URLEncodedQueryItem(
                             name: "variables",
-                            value: String(decoding: try jsonEncoder.encode(variables), as: \(types["UTF8"]).self)
+                            value: String(decoding: try jsonEncoder.encode(variables), as: \(types[.utf8]).self)
                         )
                     )
                 }
@@ -71,7 +71,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     items.append(
                         URLEncodedQueryItem(
                             name: "extensions",
-                            value: String(decoding: try jsonEncoder.encode(extensions), as: \(types["UTF8"]).self)
+                            value: String(decoding: try jsonEncoder.encode(extensions), as: \(types[.utf8]).self)
                         )
                     )
                 }
@@ -83,7 +83,7 @@ struct DefaultEncodersWriter: SupportOutput {
 
     private var registeredOperationParameter: String {
         guard plan.allowsUnregisteredOperations else { return "" }
-        return ",\n        useRegisteredOperation: \(types["Bool"])"
+        return ",\n        useRegisteredOperation: \(types[.bool])"
     }
 
     private var registeredOperationArgument: String {
@@ -97,9 +97,9 @@ struct DefaultEncodersWriter: SupportOutput {
         /// using the spec described at:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-GET
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
@@ -129,9 +129,9 @@ struct DefaultEncodersWriter: SupportOutput {
         /// using the spec described at:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-GET
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
@@ -154,9 +154,9 @@ struct DefaultEncodersWriter: SupportOutput {
         /// using the spec described at:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-GET
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
@@ -177,9 +177,9 @@ struct DefaultEncodersWriter: SupportOutput {
         /// as specified by the spec:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-POST
         \(accessLevel)struct JSONBodyEncoder: HTTPBodyEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
@@ -187,7 +187,7 @@ struct DefaultEncodersWriter: SupportOutput {
             \(accessLevel)func encode<Operation: GraphQLOperation>(
                 operation: Operation,
                 automaticPersistedOperationPhase: AutomaticPersistedOperationPhase?
-            ) throws -> \(types["Data"]) {
+            ) throws -> \(types[.data]) {
                 try jsonEncoder.encode(
                     Body(
                         operation: operation,
@@ -197,7 +197,7 @@ struct DefaultEncodersWriter: SupportOutput {
             }
         }
 
-        private struct Body: \(types["Encodable"]) {
+        private struct Body: \(types[.encodable]) {
             let operationName: String?
             let query: String?
             let variables: AnyEncodable?
@@ -233,16 +233,16 @@ struct DefaultEncodersWriter: SupportOutput {
         /// as specified by the spec:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-POST
         \(accessLevel)struct JSONBodyEncoder: HTTPBodyEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
             \(accessLevel)let contentType = "application/json"
             \(accessLevel)func encode<Operation: GraphQLOperation>(
                 operation: Operation\(registeredOperationParameter)
-            ) throws -> \(types["Data"]) {
+            ) throws -> \(types[.data]) {
                 try jsonEncoder.encode(
                     Body(operation: operation\(registeredOperationArgument))
                 )
@@ -258,7 +258,7 @@ struct DefaultEncodersWriter: SupportOutput {
     private func registeredOperationBody() -> String {
         guard plan.allowsUnregisteredOperations else {
             return """
-            private struct Body: \(types["Encodable"]) {
+            private struct Body: \(types[.encodable]) {
                 let operationName: String?
                 let variables: AnyEncodable?
                 let extensions: [String: AnyEncodable]?
@@ -277,7 +277,7 @@ struct DefaultEncodersWriter: SupportOutput {
             """
         }
         return """
-        private struct Body: \(types["Encodable"]) {
+        private struct Body: \(types[.encodable]) {
             let operationName: String?
             let query: String?
             let variables: AnyEncodable?
@@ -285,7 +285,7 @@ struct DefaultEncodersWriter: SupportOutput {
 
             init<Operation: GraphQLOperation>(
                 operation: Operation,
-                useRegisteredOperation: \(types["Bool"])
+                useRegisteredOperation: \(types[.bool])
             ) {
                 var extensions = operation.extensions
                 if useRegisteredOperation {
@@ -311,19 +311,19 @@ struct DefaultEncodersWriter: SupportOutput {
         /// as specified by the spec:
         /// https://graphql.github.io/graphql-over-http/draft/#sec-POST
         \(accessLevel)struct JSONBodyEncoder: HTTPBodyEncoder {
-            private let jsonEncoder: \(types["JSONEncoder"])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
-            \(accessLevel)init(jsonEncoder: \(types["JSONEncoder"]) = \(types["JSONEncoder"])()) {
+            \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
             }
 
             \(accessLevel)let contentType = "application/json"
-            \(accessLevel)func encode<Operation: GraphQLOperation>(operation: Operation) throws -> \(types["Data"]) {
+            \(accessLevel)func encode<Operation: GraphQLOperation>(operation: Operation) throws -> \(types[.data]) {
                 try jsonEncoder.encode(Body(operation: operation))
             }
         }
 
-        private struct Body: \(types["Encodable"]) {
+        private struct Body: \(types[.encodable]) {
             let operationName: String?
             let query: String
             let variables: AnyEncodable?

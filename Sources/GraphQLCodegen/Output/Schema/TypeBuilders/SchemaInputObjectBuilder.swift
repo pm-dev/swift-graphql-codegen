@@ -49,7 +49,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         }
 
         builder.addEmptyLine()
-        builder.addLine("\(accessLevel)func encode(to encoder: \(types["Encoder"])) throws {")
+        builder.addLine("\(accessLevel)func encode(to encoder: \(types[.encoder])) throws {")
         builder.addLine("\(indentation)var container = encoder.container(keyedBy: __CodingKeys.self)")
         builder.addLine("\(indentation)switch self {")
         for inputField in inputObject.ast.inputFields {
@@ -61,7 +61,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("}")
 
         builder.addEmptyLine()
-        builder.addLine("private enum __CodingKeys: String, \(types["CodingKey"]) {")
+        builder.addLine("private enum __CodingKeys: String, \(types[.codingKey]) {")
         for inputField in inputObject.ast.inputFields {
             builder.addLine("\(indentation)case \(identifier(inputField.name))")
         }
@@ -79,12 +79,12 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         if let suppression = builder.deprecationSuppression {
             builder.addLine(suppression)
         }
-        builder.addLine("\(accessLevel)init(from decoder: \(types["Decoder"])) throws {")
+        builder.addLine("\(accessLevel)init(from decoder: \(types[.decoder])) throws {")
         builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __CodingKeys.self)")
         builder.addLine("\(indentation)let keys = container.allKeys")
         builder.addLine("\(indentation)guard keys.count == 1, let key = keys.first else {")
-        builder.addLine("\(indentation)\(indentation)throw \(types["DecodingError"]).dataCorrupted(")
-        builder.addLine("\(indentation)\(indentation)\(indentation)\(types["DecodingError"]).Context(")
+        builder.addLine("\(indentation)\(indentation)throw \(types[.decodingError]).dataCorrupted(")
+        builder.addLine("\(indentation)\(indentation)\(indentation)\(types[.decodingError]).Context(")
         builder.addLine("\(indentation)\(indentation)\(indentation)\(indentation)codingPath: decoder.codingPath,")
         builder.addLine(
             "\(indentation)\(indentation)\(indentation)\(indentation)debugDescription: " +

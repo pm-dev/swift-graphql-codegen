@@ -130,7 +130,7 @@ struct OperationBuilder {
         let indentation = configuration.output.indentation.string
         var lines = [
             "GraphQLResponseDecodingContext(directiveVariables: {",
-            "\(indentation)var directiveVariables: [String: \(configuration.output.typeNames["Bool"])] = [:]",
+            "\(indentation)var directiveVariables: [String: \(configuration.output.typeNames[.bool])] = [:]",
         ]
         for variable in directiveVariables {
             let name = variable.variable.name.value
@@ -176,7 +176,7 @@ struct OperationBuilder {
                 name: "variables",
                 value: .assigned(
                     "nil",
-                    type: "\(configuration.output.typeNames["Never"])?"
+                    type: "\(configuration.output.typeNames[.never])?"
                 )
             )
             return

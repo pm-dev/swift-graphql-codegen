@@ -8,11 +8,11 @@ struct URLSessionWriter: SupportOutput {
     var source: String {
         """
         /// Defaults conform to https://graphql.github.io/graphql-over-http/draft/
-        extension \(types["URLSession"]) {
-            \(accessLevel)enum HTTPError: \(types["Error"]) {
-                case invalidType(\(types["URLResponse"]))
+        extension \(types[.urlSession]) {
+            \(accessLevel)enum HTTPError: \(types[.error]) {
+                case invalidType(\(types[.urlResponse]))
                 case invalidContentType(String?)
-                case badResponse(\(types["HTTPURLResponse"]), \(types["Data"])?)
+                case badResponse(\(types[.httpURLResponse]), \(types[.data])?)
             }
 
             /// Executes a single-response GraphQL operation.
@@ -21,10 +21,10 @@ struct URLSessionWriter: SupportOutput {
             ///   - decoder: The function used to decode response data for the operation.
             \(accessLevel)func request<Operation: GraphQLSingleResponseOperation>(
                 _ request: GraphQLRequest<Operation>,
-                decoder: (Operation, \(types["Data"])) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
+                decoder: (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
             ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {
                 let (data, response) = try await data(for: request.urlRequest)
-                guard let httpResponse = response as? \(types["HTTPURLResponse"]) else {
+                guard let httpResponse = response as? \(types[.httpURLResponse]) else {
                     throw HTTPError.invalidType(response)
                 }
                 let contentType = httpResponse.value(forHTTPHeaderField: \"content-type\")
@@ -84,7 +84,7 @@ struct URLSessionWriter: SupportOutput {
         return """
 
 
-            \(accessLevel)enum SubscriptionError: \(types["Error"]) {
+            \(accessLevel)enum SubscriptionError: \(types[.error]) {
                 case eventTooLarge(maximumByteCount: Int)
                 case invalidContentType(String?)
                 case invalidMaximumBufferedResultCount(Int)
@@ -112,11 +112,11 @@ struct URLSessionWriter: SupportOutput {
             ///   - maximumBufferedResultCount: The number of decoded results that may wait for the stream consumer.
             \(accessLevel)func subscribe<Subscription: GraphQLSubscription>(
                 _ request: GraphQLRequest<Subscription>,
-                decoder: @escaping @Sendable (Subscription, \(types["Data"])) throws -> GraphQLResponse<Subscription.Data> = GraphQLRequest<Subscription>.defaultDecoder,
+                decoder: @escaping @Sendable (Subscription, \(types[.data])) throws -> GraphQLResponse<Subscription.Data> = GraphQLRequest<Subscription>.defaultDecoder,
                 maximumEventByteCount: Int = 1_048_576,
                 maximumLineByteCount: Int = 1_052_672,
                 maximumBufferedResultCount: Int = 16
-            ) async throws -> \(types["AsyncThrowingStream"])<GraphQLResponse<Subscription.Data>.ExecutionResult, \(types["Error"])> {
+            ) async throws -> \(types[.asyncThrowingStream])<GraphQLResponse<Subscription.Data>.ExecutionResult, \(types[.error])> {
                 guard maximumEventByteCount > 0 else {
                     throw SubscriptionError.invalidMaximumEventByteCount(maximumEventByteCount)
                 }
@@ -127,7 +127,7 @@ struct URLSessionWriter: SupportOutput {
                     throw SubscriptionError.invalidMaximumBufferedResultCount(maximumBufferedResultCount)
                 }
                 let (asyncBytes, response) = try await bytes(for: request.urlRequest)
-                guard let httpResponse = response as? \(types["HTTPURLResponse"]) else {
+                guard let httpResponse = response as? \(types[.httpURLResponse]) else {
                     throw HTTPError.invalidType(response)
                 }
                 guard (200..<300).contains(httpResponse.statusCode) else {
@@ -137,10 +137,10 @@ struct URLSessionWriter: SupportOutput {
                     throw SubscriptionError.invalidContentType(response.mimeType)
                 }
                 let operation = request.operation
-                return \(types["AsyncThrowingStream"])(
+                return \(types[.asyncThrowingStream])(
                     bufferingPolicy: .bufferingOldest(maximumBufferedResultCount)
                 ) { continuation in
-                    let task = \(types["Task"]) {
+                    let task = \(types[.task]) {
                         do {
                             var accumulator = ServerSentEventAccumulator()
                             var lineBuffer = ServerSentEventLineBuffer(
@@ -188,7 +188,7 @@ struct URLSessionWriter: SupportOutput {
             }
 
             private struct ServerSentEvent {
-                let data: \(types["Data"])
+                let data: \(types[.data])
                 let name: ServerSentEventName
             }
 
@@ -199,16 +199,16 @@ struct URLSessionWriter: SupportOutput {
             }
 
             private struct ServerSentEventAccumulator {
-                private let colon: \(types["UInt8"]) = 0x3A
-                private let dataFieldSeparator: \(types["UInt8"]) = 0x0A
-                private let space: \(types["UInt8"]) = 0x20
-                private var data = \(types["Data"])()
+                private let colon: \(types[.uint8]) = 0x3A
+                private let dataFieldSeparator: \(types[.uint8]) = 0x0A
+                private let space: \(types[.uint8]) = 0x20
+                private var data = \(types[.data])()
                 private var hasDataField = false
                 private var isFirstLine = true
                 private var name = ServerSentEventName.other
 
                 mutating func consume(
-                    _ line: \(types["UTF8Span"]),
+                    _ line: \(types[.utf8Span]),
                     maximumByteCount: Int
                 ) throws -> ServerSentEvent? {
                     var bytes = line.span
@@ -225,8 +225,8 @@ struct URLSessionWriter: SupportOutput {
                     }
                     guard bytes[0] != colon else { return nil }
 
-                    let field: \(types["Span"])<\(types["UInt8"])>
-                    let value: \(types["Span"])<\(types["UInt8"])>
+                    let field: \(types[.span])<\(types[.uint8])>
+                    let value: \(types[.span])<\(types[.uint8])>
                     if let colonIndex = bytes.indices.first(where: { bytes[$0] == colon }) {
                         field = bytes.extracting(0..<colonIndex)
                         var valueStartIndex = colonIndex + 1
@@ -268,9 +268,9 @@ struct URLSessionWriter: SupportOutput {
                 }
 
                 private func matches(
-                    _ bytes: \(types["Span"])<\(types["UInt8"])>,
+                    _ bytes: \(types[.span])<\(types[.uint8])>,
                     _ expected: String.UTF8View
-                ) -> \(types["Bool"]) {
+                ) -> \(types[.bool]) {
                     bytes.withUnsafeBufferPointer { buffer in
                         buffer.elementsEqual(expected)
                     }
@@ -282,7 +282,7 @@ struct URLSessionWriter: SupportOutput {
                     name = .other
                 }
 
-                private func startsWithByteOrderMark(_ bytes: \(types["Span"])<\(types["UInt8"])>) -> \(types["Bool"]) {
+                private func startsWithByteOrderMark(_ bytes: \(types[.span])<\(types[.uint8])>) -> \(types[.bool]) {
                     bytes.count >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
                 }
             }
@@ -290,17 +290,17 @@ struct URLSessionWriter: SupportOutput {
             /// Preserves empty lines because Foundation's `AsyncLineSequence` omits them and SSE uses them as event
             /// delimiters.
             private struct ServerSentEventLineBuffer {
-                private let carriageReturn: \(types["UInt8"]) = 0x0D
-                private let lineFeed: \(types["UInt8"]) = 0x0A
+                private let carriageReturn: \(types[.uint8]) = 0x0D
+                private let lineFeed: \(types[.uint8]) = 0x0A
                 private let maximumByteCount: Int
-                private var buffer: [\(types["UInt8"])] = []
+                private var buffer: [\(types[.uint8])] = []
                 private var previousByteWasCarriageReturn = false
 
                 init(maximumByteCount: Int) {
                     self.maximumByteCount = maximumByteCount
                 }
 
-                mutating func append(_ byte: \(types["UInt8"])) throws -> \(types["Bool"]) {
+                mutating func append(_ byte: \(types[.uint8])) throws -> \(types[.bool]) {
                     if byte == lineFeed {
                         if previousByteWasCarriageReturn {
                             previousByteWasCarriageReturn = false
@@ -321,12 +321,12 @@ struct URLSessionWriter: SupportOutput {
                 }
 
                 mutating func consumeLine<Result>(
-                    _ body: (\(types["UTF8Span"])) throws -> Result
+                    _ body: (\(types[.utf8Span])) throws -> Result
                 ) throws -> Result {
                     defer { buffer.removeAll(keepingCapacity: true) }
-                    let line: \(types["UTF8Span"])
+                    let line: \(types[.utf8Span])
                     do {
-                        line = try \(types["UTF8Span"])(validating: buffer.span)
+                        line = try \(types[.utf8Span])(validating: buffer.span)
                     } catch {
                         throw SubscriptionError.invalidUTF8
                     }

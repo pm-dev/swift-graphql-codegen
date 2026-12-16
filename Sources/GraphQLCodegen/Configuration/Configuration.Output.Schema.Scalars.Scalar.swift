@@ -14,7 +14,7 @@ extension Configuration.Output.Schema.Scalars {
         public var module: Module?
 
         func qualifiedTypeName(using types: SwiftTypeNames) -> String {
-            guard let module else { return types[typeName] }
+            guard let module else { return types.qualifiedName(typeName) }
             let isStandardType = module.name == "Swift" || module.name == "Foundation"
             guard module.prefix || (isStandardType && types.shadowed.contains(typeName)) else { return typeName }
             return "\(module.name).\(typeName)"

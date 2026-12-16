@@ -1,30 +1,24 @@
 struct SwiftTypeNames: Sendable {
     var shadowed: Set<String> = []
 
-    subscript(name: String) -> String {
-        guard shadowed.contains(name) else { return name }
-        switch name {
-        case "CharacterSet", "Data", "HTTPURLResponse", "JSONDecoder", "JSONEncoder",
-             "URL", "URLComponents", "URLRequest", "URLResponse", "URLSession":
-            return "Foundation.\(name)"
-        case "Array", "AsyncThrowingStream", "Bool", "CaseIterable", "Codable", "CodingKey",
-             "CodingUserInfoKey", "Decodable", "Decoder", "DecodingError", "Double", "Encodable",
-             "Encoder", "EncodingError", "Equatable", "Error", "Hashable", "KeyedEncodingContainer",
-             "Never", "RawRepresentable", "Sendable", "Span", "Task", "TaskLocal", "UInt8", "UTF8", "UTF8Span", "Void":
-            return "Swift.\(name)"
-        default:
-            return name
-        }
+    subscript(type: StandardLibraryType) -> String {
+        let name = type.rawValue
+        return shadowed.contains(name) ? "\(type.module).\(name)" : name
+    }
+
+    func qualifiedName(_ name: String) -> String {
+        guard let type = StandardLibraryType(rawValue: name) else { return name }
+        return self[type]
     }
 
     func conformance(_ name: String) -> String {
-        name == "@unchecked Sendable" ? "@unchecked \(self["Sendable"])" : self[name]
+        name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
     }
 
     func nativeType(for name: String) -> String? {
         switch name {
-        case "Boolean": self["Bool"]
-        case "Float": self["Double"]
+        case "Boolean": self[.bool]
+        case "Float": self[.double]
         case "String", "Int", "ID": name
         default: nil
         }
