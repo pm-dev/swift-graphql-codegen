@@ -226,6 +226,13 @@ generated code and fail generation when an operation uses one.
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
 
+### Document output ownership
+
+Every document directory must be readable. Generation stops if discovery fails. A successful run
+removes obsolete `.graphql.swift` files recursively from the document output directory, or from
+the document directories when generating beside definitions. Reserve that suffix for this generator.
+Documents sharing an output directory must have unique filenames, even in different subdirectories.
+
 ## Contributing
 
 Contributions, documentation improvements, bug reports, and feature requests are welcome through pull requests and GitHub issues.
