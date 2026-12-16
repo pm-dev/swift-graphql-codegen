@@ -2,26 +2,8 @@ import Foundation
 
 struct DeprecationUsageValidator {
     struct Diagnostic: CustomStringConvertible {
-        struct Issue: CustomStringConvertible {
-            struct Location: CustomStringConvertible {
-                let line: Int
-                let column: Int
-
-                var description: String {
-                    "line: \(line), column: \(column)"
-                }
-            }
-
-            let message: String
-            let locations: [Location]
-
-            var description: String {
-                "\(message)\n\(locations.map(\.description).joined(separator: "\n"))"
-            }
-        }
-
         let documentURL: URL
-        let issues: [Issue]
+        let issues: [GraphQLIssue]
 
         var description: String {
             """
@@ -44,16 +26,6 @@ struct DeprecationUsageValidator {
         }
     }
 
-    private struct GraphQLIssue: Decodable {
-        struct Location: Decodable {
-            let line: Int
-            let column: Int
-        }
-
-        let message: String
-        let locations: [Location]
-    }
-
     let documents: Documents
     let graphQLJS: GraphQLJS
     let policy: Configuration.Input.DeprecationPolicy
@@ -68,23 +40,9 @@ struct DeprecationUsageValidator {
             excludeDeprecated: policy == .exclude
         )
         let issuesByDocument = try JSONDecoder().decode([[GraphQLIssue]].self, from: issuesJSON)
-        let diagnostics = zip(documents.documents, issuesByDocument).compactMap { pair -> Diagnostic? in
-            let (document, graphQLIssues) = pair
-            guard !graphQLIssues.isEmpty else { return nil }
-            return Diagnostic(
-                documentURL: document.url,
-                issues: graphQLIssues.map { issue in
-                    Diagnostic.Issue(
-                        message: issue.message,
-                        locations: issue.locations.map { location in
-                            Diagnostic.Issue.Location(
-                                line: location.line,
-                                column: location.column
-                            )
-                        }
-                    )
-                }
-            )
+        let diagnostics = zip(documents.documents, issuesByDocument).compactMap { document, issues -> Diagnostic? in
+            guard !issues.isEmpty else { return nil }
+            return Diagnostic(documentURL: document.url, issues: issues)
         }
 
         if case .exclude = policy, !diagnostics.isEmpty {
