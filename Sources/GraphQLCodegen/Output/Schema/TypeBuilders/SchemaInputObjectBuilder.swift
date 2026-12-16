@@ -11,6 +11,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
 
     private func buildOneOf(configuration: Configuration) -> [String] {
         let isPublic = configuration.output.schema.accessLevel == .public
+        let scalars = configuration.output.scalarNames
         let accessLevel = isPublic ? "public " : ""
         let indentation = configuration.output.indentation.string
         var builder = SwiftTypeBuilder(
@@ -31,7 +32,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             case .INPUT_OBJECT: "indirect "
             default: ""
             }
-            builder.addLine("\(indirect)case \(identifier(inputField.name))(\(inputField.oneOfTypeName))")
+            let typeName = inputField.type.typeName.requiredInputTypeName(using: scalars)
+            builder.addLine("\(indirect)case \(identifier(inputField.name))(\(typeName))")
         }
 
         let includesDecodable = configuration.output.schema.inputObjects.conformances.contains { conformance in
@@ -41,7 +43,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             addDecodableInitializer(
                 to: &builder,
                 accessLevel: accessLevel,
-                indentation: indentation
+                indentation: indentation,
+                scalars: scalars
             )
         }
 
@@ -69,7 +72,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
     private func addDecodableInitializer(
         to builder: inout SwiftTypeBuilder,
         accessLevel: String,
-        indentation: String
+        indentation: String,
+        scalars: SwiftScalarNames
     ) {
         builder.addEmptyLine()
         if let suppression = builder.deprecationSuppression {
@@ -91,11 +95,12 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)}")
         builder.addLine("\(indentation)switch key {")
         for inputField in inputObject.ast.inputFields {
+            let typeName = inputField.type.typeName.requiredInputTypeName(using: scalars)
             let caseName = identifier(inputField.name)
             builder.addLine("\(indentation)case .\(caseName):")
             builder.addLine(
                 "\(indentation)\(indentation)self = .\(caseName)(" +
-                    "try container.decode(\(inputField.oneOfTypeName).self, forKey: .\(caseName)))"
+                    "try container.decode(\(typeName).self, forKey: .\(caseName)))"
             )
         }
         builder.addLine("\(indentation)}")
@@ -119,21 +124,14 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 immutable: configuration.output.schema.inputObjects.immutable,
                 name: inputField.name,
                 value: .unassigned(
-                    type: inputField.typeName,
-                    initialized: .direct(defaultValue: inputField.type.swiftName.inputDefaultValue(inputField.defaultValue))
+                    type: inputField.type.typeName.inputTypeName(
+                        using: configuration.output.scalarNames,
+                        hasDefaultValue: inputField.defaultValue != nil
+                    ),
+                    initialized: .direct(defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue))
                 )
             )
         }
         return builder.build(configuration: configuration)
-    }
-}
-
-extension __Schema.__InputValue {
-    var typeName: String {
-        type.swiftName.inputTypeName(hasDefaultValue: defaultValue != nil)
-    }
-
-    var oneOfTypeName: String {
-        type.swiftName.requiredInputTypeName()
     }
 }

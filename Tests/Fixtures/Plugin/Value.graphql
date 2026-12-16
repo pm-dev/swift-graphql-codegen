@@ -6,3 +6,10 @@ query Value {
 fragment CurrentValue on Query {
   value
 }
+
+query ScalarNames($enabled: Boolean!, $input: Scores!) {
+  flag(enabled: $enabled, input: $input)
+  choice
+  score
+  amount
+}

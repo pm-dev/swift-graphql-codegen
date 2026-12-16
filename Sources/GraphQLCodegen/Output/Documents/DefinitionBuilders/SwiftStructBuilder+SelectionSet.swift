@@ -31,6 +31,7 @@ extension SwiftStructBuilder {
         conformances: OrderedSet<String>,
         configuration: Configuration
     ) throws {
+        let scalars = configuration.output.scalarNames
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
         let selectionSet = try selectionSet.withSwiftPropertyNames()
 
@@ -48,7 +49,7 @@ extension SwiftStructBuilder {
                     immutable: immutable,
                     name: responseKey,
                     value: .unassigned(
-                        type: conditionalField.sourceTypeName(responseKey: responseKey).formatted(),
+                        type: conditionalField.sourceTypeName(responseKey: responseKey, scalars: scalars).formatted(),
                         initialized: configuration.output.documents.memberwiseInitializer ?
                             .direct(defaultValue: nil) : nil
                     )
@@ -151,6 +152,7 @@ extension SwiftStructBuilder {
         hasNonnilTypenameField: Bool,
         configuration: Configuration
     ) throws {
+        let scalars = configuration.output.scalarNames
         let currentTypenameFragment = ancestorTypenameFragment(in: selectionSet, levelsUp: 0)
         if let currentTypenameFragment, !hasNonnilTypenameField {
             throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: currentTypenameFragment)
@@ -182,10 +184,10 @@ extension SwiftStructBuilder {
                 let typename: String
                 if condition != nil {
                     decode.append("decodeIfPresent(")
-                    typename = field.asNonOptional().sourceTypeName(responseKey: responseKey).formatted()
+                    typename = field.asNonOptional().sourceTypeName(responseKey: responseKey, scalars: scalars).formatted()
                 } else {
                     decode.append("decode(")
-                    typename = field.sourceTypeName(responseKey: responseKey).formatted()
+                    typename = field.sourceTypeName(responseKey: responseKey, scalars: scalars).formatted()
                 }
                 decode.append("\(typename).self, forKey: .\(responseKey))")
                 if let nestedSelectionSet = field.type.unwrappedMap(),

@@ -117,7 +117,7 @@ struct OperationBuilder {
 
     private func responseDecodingContextSource(for directiveVariables: [GraphQLAST.VariableDefinition]) -> String {
         let hasOnlyRequiredVariables = directiveVariables.allSatisfy { variable in
-            guard case .name("Bool") = variable.type.typeName else { return false }
+            guard case .name("Boolean") = variable.type.typeName else { return false }
             return variable.defaultValue == nil
         }
         if hasOnlyRequiredVariables {
@@ -130,14 +130,14 @@ struct OperationBuilder {
         let indentation = configuration.output.indentation.string
         var lines = [
             "GraphQLResponseDecodingContext(directiveVariables: {",
-            "\(indentation)var directiveVariables: [String: Bool] = [:]",
+            "\(indentation)var directiveVariables: [String: \(configuration.output.scalarNames.bool)] = [:]",
         ]
         for variable in directiveVariables {
             let name = variable.variable.name.value
             let key = SwiftSource(value: name).singleLineStringLiteral
             let value = "variables.\(identifier(name))"
             switch variable.type.typeName {
-            case .name("Bool"):
+            case .name("Boolean"):
                 if let defaultValue = variable.defaultValue {
                     lines.append("\(indentation)switch \(value) {")
                     lines.append("\(indentation)case .useDefault: directiveVariables[\(key)] = \(defaultValue.description)")
@@ -146,7 +146,7 @@ struct OperationBuilder {
                 } else {
                     lines.append("\(indentation)directiveVariables[\(key)] = \(value)")
                 }
-            case .optional(.name("Bool")):
+            case .optional(.name("Boolean")):
                 lines.append("\(indentation)switch \(value) {")
                 if case .boolean(let defaultValue)? = variable.defaultValue {
                     lines.append("\(indentation)case .none: directiveVariables[\(key)] = \(defaultValue.value)")
@@ -194,7 +194,7 @@ struct OperationBuilder {
                     variableDefinitions.map { variableDefinition in
                         .init(
                             name: variableDefinition.variable.name.value,
-                            type: variableDefinition.typeName,
+                            type: variableDefinition.typeName(using: configuration.output.scalarNames),
                             description: variableDefinition.description?.value,
                             defaultValue: variableDefinition.type.typeName.inputDefaultValue(
                                 variableDefinition.defaultValue?.description
@@ -224,7 +224,7 @@ struct OperationBuilder {
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
                 name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName, initialized: nil)
+                value: .unassigned(type: variableDefinition.typeName(using: configuration.output.scalarNames), initialized: nil)
             )
         }
         operationStruct.addNestedType(variablesStruct)
@@ -253,7 +253,7 @@ struct OperationBuilder {
 }
 
 extension GraphQLAST.VariableDefinition {
-    fileprivate var typeName: String {
-        type.typeName.inputTypeName(hasDefaultValue: defaultValue != nil)
+    fileprivate func typeName(using scalars: SwiftScalarNames) -> String {
+        type.typeName.inputTypeName(using: scalars, hasDefaultValue: defaultValue != nil)
     }
 }

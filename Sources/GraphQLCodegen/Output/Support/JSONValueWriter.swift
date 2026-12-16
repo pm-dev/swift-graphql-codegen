@@ -10,8 +10,8 @@ struct JSONValueWriter: SupportOutput {
             case list([JSONValue])
             case null
             case string(String)
-            case number(Double)
-            case boolean(Bool)
+            case number(\(configuration.output.scalarNames.double))
+            case boolean(\(configuration.output.scalarNames.bool))
 
             \(accessLevel)init(from decoder: Decoder) throws {
                 let container = try decoder.singleValueContainer()
@@ -19,9 +19,9 @@ struct JSONValueWriter: SupportOutput {
                     self = .null
                 } else if let stringValue = try? container.decode(String.self) {
                     self = .string(stringValue)
-                } else if let doubleValue = try? container.decode(Double.self) {
+                } else if let doubleValue = try? container.decode(\(configuration.output.scalarNames.double).self) {
                     self = .number(doubleValue)
-                } else if let boolValue = try? container.decode(Bool.self) {
+                } else if let boolValue = try? container.decode(\(configuration.output.scalarNames.bool).self) {
                     self = .boolean(boolValue)
                 } else if let arrayValue = try? container.decode([JSONValue].self) {
                     self = .list(arrayValue)

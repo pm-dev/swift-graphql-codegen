@@ -26,6 +26,8 @@ extension Configuration {
             )
         }
 
+        var scalarNames = SwiftScalarNames()
+
         public var indentation: Indentation
         public var schema: Schema
         public var documents: Documents

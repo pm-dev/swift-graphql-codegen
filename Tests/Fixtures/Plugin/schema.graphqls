@@ -1,6 +1,17 @@
 scalar UUID
 
+enum Bool { YES NO }
+scalar Double
+
+input Scores {
+  values: [Float!]!
+}
+
 type Query {
+  flag(enabled: Boolean!, input: Scores!): Boolean!
+  choice: Bool!
+  score: Float!
+  amount: Double!
   value: UUID!
   oldValue: String @deprecated(reason: "Use value.")
   viewer: Viewer!

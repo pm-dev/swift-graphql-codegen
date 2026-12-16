@@ -192,7 +192,7 @@ struct GraphQLRequestWriter: SupportOutput {
             \(accessLevel)init(
                 operation: Operation,
                 endpoint: URL,
-                automaticPersistedOperations: Bool = true,
+                automaticPersistedOperations: \(configuration.output.scalarNames.bool) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
@@ -220,7 +220,7 @@ struct GraphQLRequestWriter: SupportOutput {
             \(accessLevel)init(
                 operation: Operation,
                 endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                useRegisteredOperation: \(configuration.output.scalarNames.bool) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
@@ -399,7 +399,7 @@ struct GraphQLRequestWriter: SupportOutput {
             \(accessLevel)init(
                 query: Operation,
                 endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                useRegisteredOperation: \(configuration.output.scalarNames.bool) = true,
                 strategy: QueryStrategy = .GET(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
@@ -587,7 +587,7 @@ struct GraphQLRequestWriter: SupportOutput {
             \(accessLevel)init(
                 subscription: Operation,
                 endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                useRegisteredOperation: \(configuration.output.scalarNames.bool) = true,
                 strategy: SubscriptionStrategy = .GET()
             ) throws where Operation: GraphQLSubscription {
                 switch strategy {
@@ -702,7 +702,7 @@ struct GraphQLRequestWriter: SupportOutput {
             \(accessLevel)init(
                 subscription: Operation,
                 endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                useRegisteredOperation: \(configuration.output.scalarNames.bool) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
             ) throws where Operation: GraphQLSubscription {
                 self.urlRequest = URLRequest(url: endpoint)

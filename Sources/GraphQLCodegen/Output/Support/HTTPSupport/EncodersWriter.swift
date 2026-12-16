@@ -69,7 +69,7 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
             func encode<Query: GraphQLQuery>(
                 query: Query,
-                useRegisteredOperation: Bool
+                useRegisteredOperation: \(configuration.output.scalarNames.bool)
             ) throws -> [URLEncodedQueryItem]\(subscriptionSupportWithRegisteredPersistedOperations())
         }
 
@@ -175,7 +175,7 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: The encoded data to be set as the HTTP body of the POST request.
             func encode<Operation: GraphQLOperation>(
                 operation: Operation,
-                useRegisteredOperation: Bool
+                useRegisteredOperation: \(configuration.output.scalarNames.bool)
             ) throws -> Data
         }
         """
@@ -211,7 +211,7 @@ struct EncodersWriter: SupportOutput {
             /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
             func encode<Subscription: GraphQLSubscription>(
                 subscription: Subscription,
-                useRegisteredOperation: Bool
+                useRegisteredOperation: \(configuration.output.scalarNames.bool)
             ) throws -> [URLEncodedQueryItem]
         """
     }

@@ -4,6 +4,23 @@ import Testing
 
 struct GraphQLCodegenPluginTests {
     @Test
+    func decodesBuiltInScalarsAlongsideSchemaTypesWithTheSameSwiftNames() throws {
+        let query = ScalarNamesQuery(enabled: true, input: Scores(values: [1.5]))
+        let json = Data("""
+        {"data":{"flag":true,"choice":"YES","score":2.5,"amount":"3"},"extensions":{"active":true,"rate":1.5}}
+        """.utf8)
+        guard case .executionResult(let result) = try GraphQLRequest<ScalarNamesQuery>.defaultDecoder(query, json) else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        let data = try #require(result.data)
+        #expect(data.flag)
+        #expect(data.choice == .known(.YES))
+        #expect(data.score == 2.5)
+        #expect(data.amount == "3")
+    }
+
+    @Test
     func buildToolPluginGeneratesCompilableSources() {
         #expect(String(describing: PluginFixture().operationType) == "ValueQuery")
     }

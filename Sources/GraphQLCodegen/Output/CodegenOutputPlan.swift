@@ -11,6 +11,8 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
+        var configuration = configuration
+        configuration.output.scalarNames = SwiftScalarNames(usedTypes: resolvedDocuments.usedTypes)
         let supportWriter = SupportWriter(
             configuration: configuration,
             hasMutation: resolvedDocuments.hasMutation,
@@ -35,7 +37,7 @@ struct CodegenOutputPlan {
         self.schemaWriter = schemaWriter
         self.topLevelDeclarations = topLevelDeclarations
 
-        try GeneratedTypeNameValidator(outputPlan: self).validate(usedTypes: resolvedDocuments.usedTypes)
+        try GeneratedTypeNameValidator(outputPlan: self).validate()
     }
 
     func write(using fileOutput: FileOutput) throws {

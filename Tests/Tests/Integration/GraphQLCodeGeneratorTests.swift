@@ -1130,9 +1130,11 @@ struct GraphQLCodeGeneratorTests {
             outputRelativePath: "SchemaTypes/Schema.swift"
         )
         #expect(!output.contains("enum Bool"))
-        await expectCodegenError(containing: "both use Swift") {
-            try await runCodegen(document: "query Viewer { flag choice }", schema: schema)
-        }
+        let flagOnly = try await runCodegen(document: "query Viewer { flag }", schema: schema)
+        #expect(flagOnly.contains("let flag: Bool"))
+        let both = try await runCodegen(document: "query Viewer { flag choice }", schema: schema)
+        #expect(both.contains("let flag: Swift.Bool"))
+        #expect(both.contains("let choice: GraphQLEnum<Bool>"))
     }
 
     @Test
@@ -1148,9 +1150,9 @@ struct GraphQLCodeGeneratorTests {
             outputRelativePath: "SchemaTypes/Schema.swift"
         )
         #expect(output.contains("typealias Double = Swift.Double"))
-        await expectCodegenError(containing: "both use Swift") {
-            try await runCodegen(document: document, schema: schema)
-        }
+        let fields = try await runCodegen(document: document, schema: schema)
+        #expect(fields.contains("let score: Swift.Double"))
+        #expect(fields.contains("let amount: Double"))
     }
 
     @Test

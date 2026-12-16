@@ -79,13 +79,13 @@ struct GraphQLResponseWriter: SupportOutput {
         return """
         /// Carries the effective Boolean operation variables needed to decode conditional fragment spreads.
         \(accessLevel)struct GraphQLResponseDecodingContext: Sendable {
-            \(accessLevel)let directiveVariables: [String: Bool]
+            \(accessLevel)let directiveVariables: [String: \(configuration.output.scalarNames.bool)]
 
             @TaskLocal
             private static var ancestorTypenames: [String?] = []
 
             /// Creates a context from effective directive values, including applied operation defaults.
-            \(accessLevel)init(directiveVariables: [String: Bool]) {
+            \(accessLevel)init(directiveVariables: [String: \(configuration.output.scalarNames.bool)]) {
                 self.directiveVariables = directiveVariables
             }
 

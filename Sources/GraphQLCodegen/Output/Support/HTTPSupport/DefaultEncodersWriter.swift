@@ -89,7 +89,7 @@ struct DefaultEncodersWriter: SupportOutput {
 
     private var registeredOperationParameter: String {
         guard plan.allowsUnregisteredOperations else { return "" }
-        return ",\n        useRegisteredOperation: Bool"
+        return ",\n        useRegisteredOperation: \(configuration.output.scalarNames.bool)"
     }
 
     private var registeredOperationArgument: String {
@@ -291,7 +291,7 @@ struct DefaultEncodersWriter: SupportOutput {
 
             init<Operation: GraphQLOperation>(
                 operation: Operation,
-                useRegisteredOperation: Bool
+                useRegisteredOperation: \(configuration.output.scalarNames.bool)
             ) {
                 var extensions = operation.extensions
                 if useRegisteredOperation {

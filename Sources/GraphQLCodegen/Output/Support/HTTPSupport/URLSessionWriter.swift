@@ -270,7 +270,7 @@ struct URLSessionWriter: SupportOutput {
                 private func matches(
                     _ bytes: Span<UInt8>,
                     _ expected: String.UTF8View
-                ) -> Bool {
+                ) -> \(configuration.output.scalarNames.bool) {
                     bytes.withUnsafeBufferPointer { buffer in
                         buffer.elementsEqual(expected)
                     }
@@ -282,7 +282,7 @@ struct URLSessionWriter: SupportOutput {
                     name = .other
                 }
 
-                private func startsWithByteOrderMark(_ bytes: Span<UInt8>) -> Bool {
+                private func startsWithByteOrderMark(_ bytes: Span<UInt8>) -> \(configuration.output.scalarNames.bool) {
                     bytes.count >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
                 }
             }
@@ -300,7 +300,7 @@ struct URLSessionWriter: SupportOutput {
                     self.maximumByteCount = maximumByteCount
                 }
 
-                mutating func append(_ byte: UInt8) throws -> Bool {
+                mutating func append(_ byte: UInt8) throws -> \(configuration.output.scalarNames.bool) {
                     if byte == lineFeed {
                         if previousByteWasCarriageReturn {
                             previousByteWasCarriageReturn = false
