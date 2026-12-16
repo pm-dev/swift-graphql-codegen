@@ -691,6 +691,26 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func rejectsCollidingFragmentProperties() async {
+        await expectCodegenError(containing: "Swift property '__details'") {
+            try await runCodegen(
+                document: "query Viewer { __details: value ...details } fragment details on Query { value }",
+                schema: "type Query { value: Int }"
+            )
+        }
+        await expectCodegenError(containing: "Swift property '__typenameFragment'") {
+            try await runCodegen(
+                document: """
+                query Viewer { ...typename ...typenameFragment }
+                fragment typename on Query { first: __typename }
+                fragment typenameFragment on Query { second: __typename }
+                """,
+                schema: "type Query { value: Int }"
+            )
+        }
+    }
+
+    @Test
     func acceptsFragmentNamedTypenameAlongsideTypenameField() async throws {
         let output = try await runCodegen(
             document: """

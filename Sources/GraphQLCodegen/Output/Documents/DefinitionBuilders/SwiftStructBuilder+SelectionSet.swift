@@ -14,6 +14,7 @@ extension SwiftStructBuilder {
         configuration: Configuration
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
+        let selectionSet = try selectionSet.withSwiftPropertyNames()
 
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
@@ -264,5 +265,28 @@ extension SwiftStructBuilder {
             }
         }
         return nil
+    }
+}
+
+extension ResolvedSelectionSet {
+    fileprivate func withSwiftPropertyNames() throws -> Self {
+        var names = Set(keys)
+        var properties = Self()
+        for (key, selection) in self {
+            switch selection {
+            case .field:
+                properties[key] = selection
+            case .fragmentSpread(let fragment, _):
+                let name = fragment == "typename" ? "__typenameFragment" : "__" + fragment
+                guard names.insert(name).inserted else {
+                    throw Codegen.Error(description: """
+                    Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
+                    Rename the fragment or change the field alias.
+                    """)
+                }
+                properties[name] = selection
+            }
+        }
+        return properties
     }
 }
