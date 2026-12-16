@@ -17,6 +17,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
 
     private let declaration: [String]
     private let isPublic: Bool
+    private var hasDeprecatedProperties = false
     private var propertyInitializer = Initializer()
     private var initializers: [Initializer] = []
     private var contents: [String] = []
@@ -85,7 +86,8 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         contents.append(contentsOf: comment.documentationCommentLines)
     }
 
-    mutating func addDeprecation(_ deprecationReason: String) {
+    mutating func addPropertyDeprecation(_ deprecationReason: String) {
+        hasDeprecatedProperties = true
         contents.append(
             "@available(*, deprecated, message: \(SwiftSource(value: deprecationReason).singleLineStringLiteral))"
         )
@@ -144,6 +146,9 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
                     }
                 }
             }
+        }
+        if hasDeprecatedProperties {
+            lines.append(indentation + "@diagnose(DeprecatedDeclaration, as: ignored)")
         }
         if initializer.arguments.count > 1 {
             lines.append(indentation + (isPublic ? "public " : "") + "init(")

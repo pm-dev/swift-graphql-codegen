@@ -3,7 +3,7 @@
     <img src="https://img.shields.io/badge/license-MIT-lightgrey.svg?maxAge=2592000" alt="MIT license">
   </a>
   <a href="https://github.com/apple/swift">
-    <img src="https://img.shields.io/badge/Swift-6.3-orange.svg" alt="Swift 6.3 supported">
+    <img src="https://img.shields.io/badge/Swift-6.4-orange.svg" alt="Swift 6.4 supported">
   </a>
   <a href="https://swift.org/package-manager/">
     <img src="https://img.shields.io/badge/Swift_Package_Manager-compatible-orange?style=flat-square" alt="Swift Package Manager compatible">
@@ -91,7 +91,7 @@ Swift GraphQL Codegen supports three integration options:
 Add `GraphQLCodegen` as a dependency of an executable target:
 
 ```swift
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
@@ -230,7 +230,7 @@ Contributions, documentation improvements, bug reports, and feature requests are
 
 ## Requirements
 
-- Swift 6.3
+- Swift 6.4
 - macOS 26 or later to run the generator
 - iOS 15, macOS 12, tvOS 15, watchOS 8, or visionOS 1 or later for generated HTTP support
 - macOS 26, iOS 26, tvOS 26, watchOS 26, or visionOS 26 or later for generated subscription support
