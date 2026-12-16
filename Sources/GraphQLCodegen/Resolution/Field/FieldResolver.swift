@@ -6,7 +6,7 @@ struct FieldResolver {
     let schema: Schema
     let schemaCoordinate: SchemaCoordinate
     let documents: Documents
-    let inheritedFragmentCondition: FragmentFulfillmentCondition?
+    let fragmentDirectives: SelectionCondition?
 
     func resolve() throws -> ResolvedField {
         try ResolvedField(
@@ -53,8 +53,9 @@ struct FieldResolver {
                 onType: type,
                 selectionSet: selectionSet,
                 schema: schema,
-                documents: documents
-            ).resolve(inheritedFragmentCondition: inheritedFragmentCondition)
+                documents: documents,
+                inheritedDirectives: fragmentDirectives
+            ).resolve()
         )
     }
 

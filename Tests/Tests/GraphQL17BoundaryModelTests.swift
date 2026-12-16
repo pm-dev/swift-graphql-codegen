@@ -78,7 +78,7 @@ struct GraphQL17BoundaryModelTests {
         let selection = try #require(operation.selectionSet.selections.first)
 
         #expect(operation.variableDefinitions == nil)
-        #expect(!selection.hasOptionalDirective)
+        #expect(selection.directives.isEmpty)
     }
 
     @Test

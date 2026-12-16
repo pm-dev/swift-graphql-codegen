@@ -3,6 +3,24 @@ import OrderedCollections
 enum SelectionSetError: Error {
     case fragmentSpreadNeedsTypename(fragmentSpread: String)
     case selectionSetNeedsTypename(field: String, fragmentSpread: String)
+
+    func diagnostic(in document: Document, definition: String) -> Codegen.Error {
+        let location: String
+        let fragment: String
+        switch self {
+        case .fragmentSpreadNeedsTypename(let spread):
+            location = "on \(definition)"
+            fragment = spread
+        case .selectionSetNeedsTypename(let field, let spread):
+            location = "in selection set under the '\(field)' field"
+            fragment = spread
+        }
+        return Codegen.Error(description: """
+        \(document.url)
+        '__typename' needed \(location).
+        Select an unconditional, unaliased '__typename' here to resolve '...\(fragment)'.
+        """)
+    }
 }
 
 extension SwiftStructBuilder {
@@ -19,9 +37,9 @@ extension SwiftStructBuilder {
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
             switch selection {
-            case .field(let field, let conditional):
-                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && !conditional)
-                let conditionalField = conditional ? field.asOptional() : field
+            case .field(let field, let condition):
+                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == nil)
+                let conditionalField = condition != nil ? field.asOptional() : field
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
@@ -158,11 +176,11 @@ extension SwiftStructBuilder {
         }
         for (responseKey, selection) in decodingSelections {
             switch selection {
-            case .field(let field, let conditional):
+            case .field(let field, let condition):
                 var assignment = "self.\(identifier(responseKey)) = "
                 var decode = "try container."
                 let typename: String
-                if conditional {
+                if condition != nil {
                     decode.append("decodeIfPresent(")
                     typename = field.asNonOptional().sourceTypeName(responseKey: responseKey).formatted()
                 } else {
@@ -229,7 +247,7 @@ extension SwiftStructBuilder {
         )
     }
 
-    private func fragmentConditionSource(_ condition: FragmentFulfillmentCondition) -> String {
+    private func fragmentConditionSource(_ condition: SelectionCondition) -> String {
         switch condition {
         case .literal(let value): return String(value)
         case .typename(let typename):

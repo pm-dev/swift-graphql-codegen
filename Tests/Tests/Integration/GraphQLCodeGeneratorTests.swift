@@ -263,6 +263,13 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func rejectsAliasesImpersonatingTypename() async {
+        await expectCodegenError(containing: "reserved for the __typename field") {
+            try await runCodegen(document: "query Viewer { __typename: name }", schema: "type Query { name: String! }")
+        }
+    }
+
+    @Test
     func requiresTypenameForNamedFragmentSpreadInsideConditionalType() async {
         await expectCodegenError(containing: "'__typename' needed in selection set under the 'hero' field") {
             try await runCodegen(

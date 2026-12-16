@@ -211,6 +211,18 @@ deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` 
 deprecated cases in declaration order. Set `input.deprecationPolicy` to `"exclude"` to omit deprecated members from
 generated code and fail generation when an operation uses one.
 
+### Conditional selections
+
+When selections of the same object merge, fields contributed only by a conditional branch
+can be absent. Fields selected on every path remain required when the schema requires them.
+For a typed fragment whose fulfillment depends on a concrete type, select an unconditional,
+unaliased `__typename` on the object that determines the type. Codegen rejects missing
+discriminators and reserves `__typename` for the actual meta-field. It never rewrites operations.
+
+The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
+If a custom decoder handles a variable-dependent fragment, pass the operation's
+`responseDecodingContext` in `decoder.userInfo[.graphQLResponseDecodingContext]`.
+
 ## Configuration
 
 [Configuration](Sources/GraphQLCodegen/Configuration/Configuration.swift) supports:

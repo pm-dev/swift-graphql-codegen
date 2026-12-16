@@ -9,7 +9,10 @@ struct ResolvedField {
     let deprecation: Deprecation?
     let description: String?
 
-    func merging(with other: ResolvedField) throws -> ResolvedField {
+    func merging(
+        with other: ResolvedField,
+        conditions: SelectionMergeConditions
+    ) throws -> ResolvedField {
         guard deprecation == other.deprecation
         else {
             throw MergeError.incompatibleFields(self, other)
@@ -22,7 +25,7 @@ struct ResolvedField {
             descriptions.append(otherDescription)
         }
         return try ResolvedField(
-            type: type.merging(with: other.type),
+            type: type.merging(with: other.type, conditions: conditions),
             deprecation: deprecation,
             description: descriptions.joined(separator: "\n")
         )
