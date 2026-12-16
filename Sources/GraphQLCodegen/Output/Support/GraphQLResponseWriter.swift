@@ -89,14 +89,14 @@ struct GraphQLResponseWriter: SupportOutput {
                 self.directiveVariables = directiveVariables
             }
 
-            static func withAncestorTypename<Value>(
+            \(accessLevel)static func withAncestorTypename<Value>(
                 _ typename: String?,
                 _ decode: () throws -> Value
             ) rethrows -> Value {
                 try $ancestorTypenames.withValue(ancestorTypenames + [typename], operation: decode)
             }
 
-            static func ancestorTypename(levelsUp: Int) -> String? {
+            \(accessLevel)static func ancestorTypename(levelsUp: Int) -> String? {
                 let ancestors = ancestorTypenames
                 let index = ancestors.count - levelsUp
                 guard ancestors.indices.contains(index) else { return nil }

@@ -19,9 +19,9 @@ extension SwiftStructBuilder {
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
             switch selection {
-            case .field(let field, let conditional):
-                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && !conditional)
-                let conditionalField = conditional ? field.asOptional() : field
+            case .field(let field, let condition):
+                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == nil)
+                let conditionalField = condition != nil ? field.asOptional() : field
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
@@ -158,11 +158,11 @@ extension SwiftStructBuilder {
         }
         for (responseKey, selection) in decodingSelections {
             switch selection {
-            case .field(let field, let conditional):
+            case .field(let field, let condition):
                 var assignment = "\(storageName(forProperty: responseKey)) = "
                 var decode = "try container."
                 let typename: String
-                if conditional {
+                if condition != nil {
                     decode.append("decodeIfPresent(")
                     typename = field.asNonOptional().sourceTypeName(responseKey: responseKey).formatted()
                 } else {
@@ -229,7 +229,7 @@ extension SwiftStructBuilder {
         )
     }
 
-    private func fragmentConditionSource(_ condition: FragmentFulfillmentCondition) -> String {
+    private func fragmentConditionSource(_ condition: SelectionCondition) -> String {
         switch condition {
         case .literal(let value): return String(value)
         case .typename(let typename):

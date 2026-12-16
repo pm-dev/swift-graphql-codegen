@@ -1,0 +1,23 @@
+query MergedViewer($details: Boolean!) {
+  viewer { id }
+  viewer @include(if: $details) { name }
+}
+
+query Companions {
+  heroes {
+    __typename
+    companion { id }
+    ... on Human {
+      companion { ...CompanionDetails }
+    }
+  }
+}
+
+fragment CompanionDetails on Viewer {
+  name
+}
+
+query Friends($hide: Boolean!) {
+  viewer @skip(if: $hide) { friends { id name } }
+  viewer { friends { id } }
+}

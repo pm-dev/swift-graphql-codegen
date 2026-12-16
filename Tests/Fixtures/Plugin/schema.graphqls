@@ -2,4 +2,24 @@ scalar UUID
 
 type Query {
   value: UUID!
+  viewer: Viewer!
+  heroes: [Character!]!
+}
+
+interface Character {
+  companion: Viewer!
+}
+
+type Human implements Character {
+  companion: Viewer!
+}
+
+type Droid implements Character {
+  companion: Viewer!
+}
+
+type Viewer {
+  id: ID!
+  name: String!
+  friends: [Viewer!]!
 }

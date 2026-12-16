@@ -90,12 +90,6 @@ enum GraphQLAST {
             case InlineFragment
         }
 
-        var hasOptionalDirective: Bool {
-            directives.contains {
-                $0.name.value == "skip" || $0.name.value == "include"
-            }
-        }
-
         var directives: [Directive] {
             switch self {
             case .field(let field): field.directives ?? []
