@@ -1,0 +1,13 @@
+query FragmentNames {
+  ...typename
+  ...typenameFragment
+  __typenameFragment: __typename
+}
+
+fragment typename on Query {
+  first: __typename
+}
+
+fragment typenameFragment on Query {
+  second: __typename
+}

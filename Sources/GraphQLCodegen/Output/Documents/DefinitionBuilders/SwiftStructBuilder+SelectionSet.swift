@@ -14,7 +14,8 @@ extension SwiftStructBuilder {
         configuration: Configuration
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
-        reservePropertyNames(selectionSet.map { responseKey, _ in responseKey })
+        let selectionSet = selectionSet.withSwiftPropertyNames()
+        reservePropertyNames(Array(selectionSet.keys))
 
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
@@ -265,5 +266,25 @@ extension SwiftStructBuilder {
             }
         }
         return nil
+    }
+}
+
+extension ResolvedSelectionSet {
+    fileprivate func withSwiftPropertyNames() -> Self {
+        var names = Set(keys)
+        var properties = Self()
+        for (key, selection) in self {
+            switch selection {
+            case .field:
+                properties[key] = selection
+            case .fragmentSpread(let fragment, _):
+                var name = fragment == "typename" ? "__typenameFragment" : "__" + fragment
+                while !names.insert(name).inserted {
+                    name = "_" + name
+                }
+                properties[name] = selection
+            }
+        }
+        return properties
     }
 }

@@ -71,7 +71,8 @@ struct SelectionSetResolver {
                 )
             case .fragmentSpread(let fragmentSpread):
                 let fragmentName = fragmentSpread.name.value
-                let fragmentResponseKey = fragmentName == "typename" ? "__typenameFragment" : "__" + fragmentName
+                // Spread syntax cannot collide with a GraphQL field name or alias.
+                let fragmentResponseKey = "..." + fragmentName
                 let fragment = try documents.fragment(fragmentName)
                 let fragmentType = try schema.fragmentType(fragment.ast)
                 let fragmentTypeCondition = nestedTypeCondition(
