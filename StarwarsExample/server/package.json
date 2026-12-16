@@ -10,8 +10,8 @@
     "generate": "node scripts/generate-registered-operations.mjs && wrangler types src/worker-configuration.d.ts"
   },
   "dependencies": {
-    "@graphql-yoga/plugin-apq": "^3.21.2",
-    "@graphql-yoga/plugin-persisted-operations": "^3.21.2",
+    "@graphql-yoga/plugin-apq": "^4.0.0",
+    "@graphql-yoga/plugin-persisted-operations": "^4.0.0",
     "graphql": "^17.0.0",
     "graphql-yoga": "^6.0.0"
   },
