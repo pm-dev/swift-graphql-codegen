@@ -55,10 +55,9 @@ struct DocumentsLoader {
         for documentFile in documentFiles {
             let documentURL = documentFile.url
             let documentText = try String(contentsOf: documentURL, encoding: .utf8)
-            let ast = try DocumentASTParser(
-                graphQLJS: graphQLJS,
-                sourceText: documentText
-            ).parse()
+            let ast = try Codegen.withSource(documentURL) {
+                try DocumentASTParser(graphQLJS: graphQLJS, sourceText: documentText).parse()
+            }
             var definitions: [ParsedDefinition] = []
             definitions.reserveCapacity(ast.definitions.count)
             for definition in ast.definitions {
@@ -71,19 +70,9 @@ struct DocumentsLoader {
                 case .fragment(let fragment):
                     if let existing = fragmentLookup[fragment.name.value] {
                         throw Codegen.Error(description: """
-                        Duplicate fragment name found:
-                        Name: \(fragment.name.value)
-                        Files:
+                        Fragment '\(fragment.name.value)' must be unique across all documents.
                         \(existing.file)
-                        and
                         \(documentURL)
-
-                        Note: The GraphQL spec requires fragment names to be unique within a document,
-                        however, this codegen requires fragment names to be univerally unique.
-                        This allows reusing fragments declared in other .graphql files.
-                        If you think this is the wrong decision, please open an issue on github
-                        and explain your use-case.
-                        https://spec.graphql.org/September2025/#sel-IALVDDFDABhCBrE77W
                         """)
                     }
                     definitions.append(.fragment(fragment.name.value))

@@ -213,7 +213,8 @@ struct GeneratedTypeNameValidator {
     private func generatedTypeReferences(in type: ResolvedFieldType) -> Set<SwiftTypeIdentifier> {
         switch type {
         case .scalar(let typeName, let isEnum):
-            let typeName = lookupTypeName(in: typeName)
+            let swiftName = SourceTypeName(nativeGraphQLScalarName: typeName)?.namedType ?? typeName
+            let typeName = lookupTypeName(in: swiftName)
             var references: Set<SwiftTypeIdentifier> = []
             if schemaTypeNames.contains(typeName) {
                 references.insert(typeName)
@@ -230,15 +231,8 @@ struct GeneratedTypeNameValidator {
     }
 
     private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
-        var references: Set<SwiftTypeIdentifier> = []
-        _ = type.formatted { name in
-            let typeName = lookupTypeName(in: name)
-            if schemaTypeNames.contains(typeName) {
-                references.insert(typeName)
-            }
-            return name
-        }
-        return references
+        let name = lookupTypeName(in: type.namedType)
+        return schemaTypeNames.contains(name) ? [name] : []
     }
 
     private func lookupTypeName(in source: String) -> SwiftTypeIdentifier {

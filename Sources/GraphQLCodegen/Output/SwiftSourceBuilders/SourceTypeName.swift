@@ -16,43 +16,27 @@ indirect enum SourceTypeName {
 }
 
 extension SourceTypeName {
-    static let swiftOptionalConversion: @Sendable (String) -> String = { $0 + "?" }
-    static let swiftListConversion: @Sendable (String) -> String = { "[" + $0 + "]" }
-
-    func formatted(
-        formatName: (String) -> String = { $0 },
-        formatOptional: (String) -> String = swiftOptionalConversion,
-        formatList: (String) -> String = swiftListConversion
-    ) -> String {
+    var namedType: String {
         switch self {
-        case .name(let string):
-            formatName(string)
-        case .optional(let inner):
-            formatOptional(
-                inner.formatted(
-                    formatName: formatName,
-                    formatOptional: formatOptional,
-                    formatList: formatList
-                )
-            )
-        case .list(let inner):
-            formatList(
-                inner.formatted(
-                    formatName: formatName,
-                    formatOptional: formatOptional,
-                    formatList: formatList
-                )
-            )
+        case .name(let name): name
+        case .optional(let inner), .list(let inner): inner.namedType
+        }
+    }
+
+    func formatted() -> String {
+        switch self {
+        case .name(let name): name
+        case .optional(let inner): "\(inner.formatted())?"
+        case .list(let inner): "[\(inner.formatted())]"
         }
     }
 
     func inputTypeName(hasDefaultValue: Bool) -> String {
-        let typeName = formatted(
-            formatName: { name in
-                SwiftTypeIdentifier(swiftName: name).source
-            },
-            formatOptional: { "GraphQLNullable<\($0)>?" }
-        )
+        let typeName = switch self {
+        case .name(let name): SwiftTypeIdentifier(swiftName: name).source
+        case .optional(let inner): "GraphQLNullable<\(inner.inputTypeName(hasDefaultValue: false))>?"
+        case .list(let inner): "[\(inner.inputTypeName(hasDefaultValue: false))]"
+        }
         guard hasDefaultValue else { return typeName }
         switch self {
         case .optional: return typeName

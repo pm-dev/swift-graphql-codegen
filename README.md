@@ -197,6 +197,10 @@ The `graphql-codegen` executable accepts the same `graphql-codegen.json` configu
 swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --output-directory /path/to/generated
 ```
 
+GraphQL `Boolean` and `Float` map to Swift `Bool` and `Double`. A schema may declare its own
+`Bool` or `Double` type, but codegen rejects operations that require both types in a pair
+in the same generated module. Fragment names must be unique across all input files.
+
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
 The standalone CLI also supports remote introspection endpoints and custom request headers. Endpoints must support
 September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with

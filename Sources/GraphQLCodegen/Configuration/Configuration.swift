@@ -86,12 +86,9 @@ public struct Configuration: Sendable {
             \(url)
             """)
         }
-        let `extension` = url.pathExtension.lowercased()
-        for possibleExtension in possibleExtensions where possibleExtension == `extension` {
-            return
-        }
+        if possibleExtensions.contains(url.pathExtension.lowercased()) { return }
         throw Codegen.Error(description: """
-        The "\(parameter)" URL used in the \(configuration) configuration have an extenion in: \(possibleExtensions) file.
+        The "\(parameter)" URL used in the \(configuration) configuration must have one of these extensions: \(possibleExtensions).
         \(url)
         """)
     }

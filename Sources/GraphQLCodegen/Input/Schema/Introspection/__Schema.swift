@@ -20,10 +20,6 @@ struct __Schema: Decodable {
             var requiresGeneratedTypeDefinition: Bool {
                 name == "ID" || SourceTypeName(nativeGraphQLScalarName: name) == nil
             }
-
-            var swiftName: String {
-                SourceTypeName(nativeGraphQLScalarName: name)?.formatted() ?? name
-            }
         }
 
         struct Object: Decodable {

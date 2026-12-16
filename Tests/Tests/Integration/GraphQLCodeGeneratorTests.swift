@@ -172,18 +172,6 @@ struct GraphQLCodeGeneratorTests {
         try OutputFile.allCases.forEach { outputFile in
             try verifyOutputFile(outputFile, generatedDirectory: generatedDirectory)
         }
-        let supportSource = try String(
-            contentsOf: generatedDirectory.appending(
-                path: OutputFile.Support.relativePath,
-                directoryHint: .notDirectory
-            ),
-            encoding: .utf8
-        )
-        #expect(supportSource.contains("maximumLineByteCount"))
-        #expect(supportSource.contains("requires version 26 or newer"))
-        #expect(supportSource.contains("UTF8Span(validating: buffer.span)"))
-        #expect(!supportSource.contains("String(bytes: buffer, encoding: .utf8)"))
-        #expect(!supportSource.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test
@@ -1076,6 +1064,30 @@ struct GraphQLCodeGeneratorTests {
         }
     }
 
+    @Test
+    func scalarUsageKeepsGraphQLNames() async throws {
+        let schema = "enum Bool { YES NO } type Query { flag: Boolean! choice: Bool! }"
+        let output = try await runCodegen(
+            document: "query Viewer { flag }",
+            schema: schema,
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(!output.contains("enum Bool"))
+        await expectCodegenError(containing: "both use Swift") {
+            try await runCodegen(document: "query Viewer { flag choice }", schema: schema)
+        }
+    }
+
+    @Test
+    func parseErrorsNameTheSource() async {
+        await expectCodegenError(containing: "Viewer.graphql") {
+            try await runCodegen(document: "query Viewer {", schema: "type Query { flag: Boolean }")
+        }
+        await expectCodegenError(containing: "schema.sdl") {
+            try await runCodegen(document: "query Viewer { flag }", schema: "type Query {")
+        }
+    }
+
     @discardableResult
     private func runCodegen(
         document: String,
@@ -1085,21 +1097,11 @@ struct GraphQLCodeGeneratorTests {
         outputRelativePath: String = "Operations/Viewer.graphql.swift",
         responseDataConformances: [String] = ["Decodable", "Sendable", "Hashable"]
     ) async throws -> String {
-        let generatedDirectory = FileManager.default.temporaryDirectory.appending(
-            path: UUID().uuidString,
-            directoryHint: .isDirectory
-        )
-        try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
-        defer {
-            // Best-effort test cleanup; retaining a temporary directory does not affect test behavior.
-            try? FileManager.default.removeItem(at: generatedDirectory)
-        }
-        let operationsDirectory = generatedDirectory.appending(path: "Operations", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
-        let documentURL = operationsDirectory.appending(path: "Viewer.graphql", directoryHint: .notDirectory)
-        try document.write(to: documentURL, atomically: true, encoding: .utf8)
-        let schemaURL = generatedDirectory.appending(path: "schema.graphqls", directoryHint: .notDirectory)
-        try schema.write(to: schemaURL, atomically: true, encoding: .utf8)
+        let fixture = try CodegenFixture(schema: schema, documents: ["Viewer.graphql": document])
+        let generatedDirectory = fixture.directory
+        let operationsDirectory = fixture.operationsDirectory
+        let schemaURL = fixture.schemaURL
+        defer { try? FileManager.default.removeItem(at: generatedDirectory) }
         try await Codegen(
             .configuration(
                 input: .input(

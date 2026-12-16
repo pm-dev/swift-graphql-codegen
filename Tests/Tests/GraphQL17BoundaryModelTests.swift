@@ -4,6 +4,12 @@ import Testing
 
 struct GraphQL17BoundaryModelTests {
     @Test
+    func preservesGraphQLMessagesWithoutLocations() throws {
+        let issue = try JSONDecoder().decode(GraphQLIssue.self, from: Data(#"{"message":"Invalid schema"}"#.utf8))
+        #expect(issue.description == "Invalid schema")
+    }
+
+    @Test
     func mapsBuiltInIDToTheCustomizableGeneratedAlias() {
         #expect(SourceTypeName(nativeGraphQLScalarName: "ID")?.formatted() == "ID")
     }

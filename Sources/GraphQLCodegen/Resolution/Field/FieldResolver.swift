@@ -30,7 +30,7 @@ struct FieldResolver {
     ) throws -> ResolvedFieldType {
         switch value {
         case .SCALAR(let scalarType):
-            return .scalar(typeName: scalarType.ast.swiftName, isEnum: false)
+            return .scalar(typeName: scalarType.ast.name, isEnum: false)
         case .OBJECT(let objectType):
             return try resolveSelectionSet(on: .OBJECT(objectType))
         case .INTERFACE(let interfaceType):

@@ -17,6 +17,12 @@ struct DocumentsResolver {
         let resolvedFragments = try resolveFragments(usedFragments)
         let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments)
         let usage = try usage(in: resolvedDocuments, resolvedFragments: resolvedFragments)
+        for name in ["Boolean", "Float"] where usage.usedTypes.contains(name) {
+            if let swiftName = SourceTypeName(nativeGraphQLScalarName: name)?.namedType,
+               usage.usedTypes.contains(swiftName) {
+                throw Codegen.Error(description: "GraphQL types '\(name)' and '\(swiftName)' both use Swift '\(swiftName)'.")
+            }
+        }
         return try ResolvedDocuments(
             documents: resolvedDocuments,
             fragmentLookup: resolvedFragments,
@@ -179,18 +185,9 @@ struct DocumentsResolver {
                     let resolvedFragment = resolvedFragments[name]!
                     selectionSets.append(resolvedFragment.resolvedSelectionSet)
                 case .field(let field, _):
-                    var fieldType: ResolvedFieldType? = field.type
-                    while let type = fieldType {
-                        switch type {
-                        case .scalar(let name, _):
-                            usage.usedTypes.insert(name)
-                            fieldType = nil
-                        case .map(let nestedSelectionSet):
-                            selectionSets.append(nestedSelectionSet)
-                            fieldType = nil
-                        case .list(let innerType), .optional(let innerType):
-                            fieldType = innerType
-                        }
+                    switch field.type.leaf {
+                    case .map(let nested): selectionSets.append(nested)
+                    case .scalar(let name): usage.usedTypes.insert(name)
                     }
                 }
             }

@@ -107,3 +107,13 @@ public struct Codegen: Sendable {
         )
     }
 }
+
+extension Codegen {
+    static func withSource<T>(_ url: URL, parse: () throws -> T) throws -> T {
+        do {
+            return try parse()
+        } catch {
+            throw Codegen.Error(description: "\(url.path): \(error)")
+        }
+    }
+}

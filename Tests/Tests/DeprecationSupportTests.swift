@@ -107,7 +107,7 @@ struct DeprecationSupportTests {
 
         let diagnostics = try await diagnostics(in: fixture, policy: .include)
         let diagnostic = try #require(diagnostics.first)
-        let location = try #require(diagnostic.issues.first?.locations.first)
+        let location = try #require(diagnostic.issues.first?.locations?.first)
 
         #expect(diagnostic.documentURL.lastPathComponent == "SearchFragment.graphql")
         #expect(location.line == 2)
@@ -240,7 +240,7 @@ struct DeprecationSupportTests {
     }
 
     private func diagnostics(
-        in fixture: Fixture,
+        in fixture: CodegenFixture,
         policy: Configuration.Input.DeprecationPolicy
     ) async throws -> [DeprecationUsageValidator.Diagnostic] {
         let configuration = makeConfiguration(
@@ -269,7 +269,7 @@ struct DeprecationSupportTests {
     private func makeConfiguration(
         schemaSource: Configuration.Input.SchemaSource,
         deprecationPolicy: Configuration.Input.DeprecationPolicy,
-        fixture: Fixture
+        fixture: CodegenFixture
     ) -> Configuration {
         .configuration(
             input: .input(
@@ -288,39 +288,9 @@ struct DeprecationSupportTests {
     private func makeFixture(
         document: String,
         additionalDocuments: [String: String] = [:]
-    ) throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory.appending(
-            path: UUID().uuidString,
-            directoryHint: .isDirectory
-        )
-        let operationsDirectory = directory.appending(path: "Operations", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
-        let schemaURL = directory.appending(path: "schema.sdl", directoryHint: .notDirectory)
-        try schema.write(to: schemaURL, atomically: true, encoding: .utf8)
-        try document.write(
-            to: operationsDirectory.appending(path: "Search.graphql", directoryHint: .notDirectory),
-            atomically: true,
-            encoding: .utf8
-        )
-        for (fileName, sourceText) in additionalDocuments {
-            try sourceText.write(
-                to: operationsDirectory.appending(path: fileName, directoryHint: .notDirectory),
-                atomically: true,
-                encoding: .utf8
-            )
-        }
-        return Fixture(
-            directory: directory,
-            operationsDirectory: operationsDirectory,
-            schemaTypesDirectory: directory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
-            schemaURL: schemaURL
-        )
+    ) throws -> CodegenFixture {
+        var documents = additionalDocuments
+        documents["Search.graphql"] = document
+        return try CodegenFixture(schema: schema, documents: documents)
     }
-}
-
-private struct Fixture {
-    let directory: URL
-    let operationsDirectory: URL
-    let schemaTypesDirectory: URL
-    let schemaURL: URL
 }
