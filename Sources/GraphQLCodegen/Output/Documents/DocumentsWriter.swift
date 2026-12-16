@@ -130,7 +130,7 @@ struct DocumentsWriter {
         guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else {
             return []
         }
-        return try DocumentScanner.files(in: directory, withSuffix: ".graphql.swift")
+        return try FileManager.default.regularFiles(in: directory, withSuffix: ".graphql.swift")
     }
 
     private func validateOutputURLs() throws {
