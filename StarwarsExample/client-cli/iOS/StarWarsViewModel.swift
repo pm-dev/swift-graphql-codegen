@@ -2,28 +2,12 @@ import Foundation
 import GraphQL
 import Observation
 
-enum EpisodeChoice: String, CaseIterable, Identifiable {
-    case newHope
-    case empire
-    case jedi
-
-    var id: Self {
-        self
-    }
-
+extension GraphQL.Episode {
     var title: String {
         switch self {
         case .newHope: "A New Hope"
         case .empire: "The Empire Strikes Back"
         case .jedi: "Return of the Jedi"
-        }
-    }
-
-    var graphQLEpisode: GraphQL.Episode {
-        switch self {
-        case .newHope: .newHope
-        case .empire: .empire
-        case .jedi: .jedi
         }
     }
 }
@@ -46,8 +30,8 @@ enum OperationStatus {
 @MainActor
 @Observable
 final class StarWarsViewModel {
-    var heroEpisode = EpisodeChoice.newHope
-    var favoriteEpisode = EpisodeChoice.newHope
+    var heroEpisode = GraphQL.Episode.newHope
+    var favoriteEpisode = GraphQL.Episode.newHope
 
     private(set) var heroStatus = OperationStatus.idle
     private(set) var mutationStatus = OperationStatus.idle
@@ -61,7 +45,7 @@ final class StarWarsViewModel {
         heroStatus = .running
         do {
             let request = try GraphQLRequest(
-                query: HeroQuery(episode: heroEpisode.graphQLEpisode),
+                query: HeroQuery(episode: heroEpisode),
                 endpoint: endpoint
             )
             let response = try await URLSession.shared.request(request)
@@ -99,7 +83,7 @@ final class StarWarsViewModel {
         mutationStatus = .running
         do {
             let request = try GraphQLRequest(
-                operation: SetFavoriteEpisodeMutation(episode: favoriteEpisode.graphQLEpisode),
+                operation: SetFavoriteEpisodeMutation(episode: favoriteEpisode),
                 endpoint: endpoint
             )
             let response = try await URLSession.shared.request(request)
@@ -149,8 +133,7 @@ final class StarWarsViewModel {
     private func title(for episode: GraphQLEnum<GraphQL.Episode>) -> String {
         switch episode {
         case .known(let episode):
-            return EpisodeChoice.allCases.first { $0.graphQLEpisode.rawValue == episode.rawValue }?.title
-                ?? episode.rawValue
+            return episode.title
         case .unknown(let rawValue):
             return rawValue
         }

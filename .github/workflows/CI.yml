@@ -74,6 +74,11 @@ jobs:
       - name: Test
         run: swift test --skip-build
 
+      - name: Verify registered operations
+        run: |
+          swift run --package-path StarwarsExample/client-swift-api/Packages/GraphQL Codegen
+          git diff --exit-code -- StarwarsExample/server/src/registered-operations.generated.json
+
   starwars-server:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -97,6 +102,3 @@ jobs:
 
       - name: Check server
         run: npm run check
-
-      - name: Verify registered operations
-        run: git diff --exit-code -- src/registered-operations.generated.ts

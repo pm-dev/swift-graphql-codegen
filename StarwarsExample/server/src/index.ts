@@ -1,8 +1,10 @@
 import { useAPQ } from "@graphql-yoga/plugin-apq";
 import { usePersistedOperations } from "@graphql-yoga/plugin-persisted-operations";
 import { createSchema, createYoga } from "graphql-yoga";
-import { registeredOperations } from "./registered-operations.generated";
+import manifest from "./registered-operations.generated.json";
 import typeDefs from "./schema.graphql";
+
+const registeredOperations = new Map(manifest.operations.map(({ id, body }) => [id, body]));
 
 type Episode = "EMPIRE" | "JEDI" | "NEW_HOPE";
 
@@ -95,7 +97,7 @@ const registeredGraphql = createYoga({
   plugins: [
     usePersistedOperations({
       getPersistedOperation(hash) {
-        return registeredOperations[hash] ?? null;
+        return registeredOperations.get(hash) ?? null;
       },
     }),
   ],
