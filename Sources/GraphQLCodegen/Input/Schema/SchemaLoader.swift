@@ -151,8 +151,8 @@ struct SchemaLoader {
     }
 
     private func loadSchemaFromSDLFile(_ schemaFile: URL) throws -> LoadedIntrospection {
-        let sdlSchemaString = try String(contentsOf: schemaFile, encoding: .utf8)
-        let jsonSchema = try Codegen.withSource(schemaFile) { try graphQLJS.convertSDLSchema(sdlSchemaString) }
+        let source = try GraphQLSource(contentsOf: schemaFile)
+        let jsonSchema = try source.parse(graphQLJS.convertSDLSchema)
         let __schema = try JSONDecoder().decode(IntrospectionDocument.self, from: jsonSchema.data).__schema
         return LoadedIntrospection(
             schema: __schema,
