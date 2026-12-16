@@ -21,10 +21,6 @@ struct DocumentsWriter {
         let definitions: [DefinitionPlan]
     }
 
-    private enum GeneratedFileFinderError: Error {
-        case failedToEnumerateDirectory(URL)
-    }
-
     let configuration: Configuration
     let documentPlans: [DocumentPlan]
 
@@ -134,22 +130,7 @@ struct DocumentsWriter {
         guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else {
             return []
         }
-        let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
-        guard let directoryEnumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: Array(resourceKeys),
-            options: .skipsHiddenFiles
-        )
-        else {
-            throw GeneratedFileFinderError.failedToEnumerateDirectory(directory)
-        }
-        var generatedFileURLs: [URL] = []
-        for case let url as URL in directoryEnumerator
-            where try url.resourceValues(forKeys: resourceKeys).isRegularFile == true &&
-            url.lastPathComponent.hasSuffix(".graphql.swift") {
-            generatedFileURLs.append(url)
-        }
-        return generatedFileURLs
+        return try DocumentScanner.files(in: directory, withSuffix: ".graphql.swift")
     }
 
     private func validateOutputURLs() throws {

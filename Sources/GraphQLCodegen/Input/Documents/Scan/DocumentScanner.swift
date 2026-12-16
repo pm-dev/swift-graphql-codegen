@@ -26,6 +26,33 @@ struct DocumentScanner {
         }
     }
 
+    static func files(in directory: URL, withSuffix suffix: String) throws -> [URL] {
+        guard try directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw DocumentFileFinderError.failedToEnumerateDirectory(directory)
+        }
+        var failure: Error?
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: .skipsHiddenFiles,
+            errorHandler: { _, error in
+                failure = error
+                return false
+            }
+        ) else {
+            throw DocumentFileFinderError.failedToEnumerateDirectory(directory)
+        }
+
+        var files: [URL] = []
+        for case let url as URL in enumerator where url.lastPathComponent.hasSuffix(suffix) {
+            if try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                files.append(url)
+            }
+        }
+        if let failure { throw failure }
+        return files
+    }
+
     let directories: [URL]
 
     func scan(
@@ -36,7 +63,7 @@ struct DocumentScanner {
         var documentByURL: [URL: (document: DocumentFile, sourceRootDepth: Int)] = [:]
         for directory in directories.sorted(by: { $0.path < $1.path }) {
             let sourceRoot = directory.standardizedFileURL.pathComponents
-            for url in try scanDirectory(directory) {
+            for url in try Self.files(in: directory, withSuffix: ".graphql") {
                 let standardizedURL = url.standardizedFileURL
                 if let excludedURL, standardizedURL == excludedURL {
                     continue
@@ -67,25 +94,5 @@ struct DocumentScanner {
             documentByFilename[filename] = document.url
         }
         return documents
-    }
-
-    private func scanDirectory(_ directory: URL) throws -> [URL] {
-        let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
-        guard let directoryEnumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: Array(resourceKeys),
-            options: .skipsHiddenFiles
-        )
-        else {
-            throw DocumentFileFinderError.failedToEnumerateDirectory(directory)
-        }
-        var documentFileURLs: [URL] = []
-        for case let url as URL in directoryEnumerator
-            where try url.resourceValues(forKeys: resourceKeys).isRegularFile == true {
-            if url.pathExtension == "graphql" {
-                documentFileURLs.append(url)
-            }
-        }
-        return documentFileURLs
     }
 }
