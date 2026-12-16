@@ -2,9 +2,10 @@
 
 enum SearchFilterInput: Codable, Hashable, Sendable {
     case name(String)
-    /// - Deprecated: Use name.
+    @available(*, deprecated, message: "Use name.")
     indirect case search(SearchInput)
 
+    @diagnose(DeprecatedDeclaration, as: ignored)
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: __CodingKeys.self)
         let keys = container.allKeys
@@ -42,13 +43,14 @@ enum SearchFilterInput: Codable, Hashable, Sendable {
 
 enum SearchInput: Codable, Hashable, Sendable {
     case id(Int)
-    /// - Deprecated: Use id.
+    @available(*, deprecated, message: "Use id.")
     case name(String)
     case tags([String])
     indirect case next(SearchInput)
     indirect case filter(SearchFilterInput)
     case CodingKeys(String)
 
+    @diagnose(DeprecatedDeclaration, as: ignored)
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: __CodingKeys.self)
         let keys = container.allKeys
