@@ -174,7 +174,10 @@ struct DocumentsResolver {
         while let selectionSet = selectionSets.popLast() {
             for selection in selectionSet.values {
                 switch selection {
-                case .fragmentSpread(let name, _):
+                case .fragmentSpread(let name, let condition):
+                    if condition?.dependsOnAncestorTypename() == true {
+                        usage.requiresResponseDecodingContext = true
+                    }
                     guard usage.fulfilledFragments.insert(name).inserted else { continue }
                     let resolvedFragment = resolvedFragments[name]!
                     selectionSets.append(resolvedFragment.resolvedSelectionSet)

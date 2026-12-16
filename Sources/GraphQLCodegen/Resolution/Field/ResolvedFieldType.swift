@@ -8,7 +8,10 @@ indirect enum ResolvedFieldType: Sendable {
         case incompatibleFieldTypes(ResolvedFieldType, ResolvedFieldType)
     }
 
-    func merging(with other: ResolvedFieldType) throws -> ResolvedFieldType {
+    func merging(
+        with other: ResolvedFieldType,
+        conditions: SelectionMergeConditions
+    ) throws -> ResolvedFieldType {
         switch (self, other) {
         case (.scalar(let name1, let isEnum1), .scalar(let name2, let isEnum2)):
             guard name1 == name2, isEnum1 == isEnum2 else {
@@ -16,11 +19,11 @@ indirect enum ResolvedFieldType: Sendable {
             }
             return self
         case (.map(let selectionSet1), .map(let selectionSet2)):
-            return try .map(selectionSet1.merging(selectionSet2) { try $0.merging(with: $1) })
+            return try .map(conditions.merge(selectionSet1, selectionSet2))
         case (.optional(let inner1), .optional(let inner2)):
-            return try .optional(innerType: inner1.merging(with: inner2))
+            return try .optional(innerType: inner1.merging(with: inner2, conditions: conditions))
         case (.list(let inner1), .list(let inner2)):
-            return try .list(innerType: inner1.merging(with: inner2))
+            return try .list(innerType: inner1.merging(with: inner2, conditions: conditions))
         default: throw MergeError.incompatibleFieldTypes(self, other)
         }
     }

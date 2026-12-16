@@ -34,9 +34,7 @@ public struct PersistedOperationManifest: Codable, Sendable {
             .flatMap(\.definitions)
             .compactMap { definition -> Operation? in
                 guard case .operation(let operation) = definition else { return nil }
-                let documentText = minifyDocument
-                    ? operation.canonicalText
-                    : operation.documentText
+                let documentText = operation.text(minified: minifyDocument)
                 return Operation(
                     id: Self.hash(documentText),
                     body: documentText,

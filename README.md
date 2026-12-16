@@ -3,7 +3,7 @@
     <img src="https://img.shields.io/badge/license-MIT-lightgrey.svg?maxAge=2592000" alt="MIT license">
   </a>
   <a href="https://github.com/apple/swift">
-    <img src="https://img.shields.io/badge/Swift-6.3-orange.svg" alt="Swift 6.3 supported">
+    <img src="https://img.shields.io/badge/Swift-6.4-orange.svg" alt="Swift 6.4 supported">
   </a>
   <a href="https://swift.org/package-manager/">
     <img src="https://img.shields.io/badge/Swift_Package_Manager-compatible-orange?style=flat-square" alt="Swift Package Manager compatible">
@@ -75,6 +75,10 @@ struct HeroQuery: GraphQLQuery {
 - Named fragments remain separate types so you can extend and reuse them across operations.
 - Only schema types referenced by an operation are generated.
 
+Named fragments use a property named `__` followed by the fragment name. The fragment `typename`
+uses `__typenameFragment`. If two fragments or a field alias would share a property, generation
+fails. Rename a fragment or change the alias to make the properties distinct.
+
 The [Star Wars example](StarwarsExample) demonstrates the generator. The
 [generated Node query](Tests/Fixtures/Generated/Operations/NodeQuery.graphql.swift) shows a complete generated operation.
 
@@ -91,7 +95,7 @@ Swift GraphQL Codegen supports three integration options:
 Add `GraphQLCodegen` as a dependency of an executable target:
 
 ```swift
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
@@ -207,8 +211,22 @@ The standalone CLI also supports remote introspection endpoints and custom reque
 September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with
 `isDeprecated` and `deprecationReason` so codegen can recognize deprecated directives.
 
-By default, codegen warns when an operation uses a deprecated directive or argument. Set `input.deprecationPolicy` to
-`"exclude"` to fail generation on use of any deprecated schema member.
+By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
+deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
+deprecated cases in declaration order. Set `input.deprecationPolicy` to `"exclude"` to omit deprecated members from
+generated code and fail generation when an operation uses one.
+
+### Conditional selections
+
+When selections of the same object merge, fields contributed only by a conditional branch
+can be absent. Fields selected on every path remain required when the schema requires them.
+For a typed fragment whose fulfillment depends on a concrete type, select an unconditional,
+unaliased `__typename` on the object that determines the type. Codegen rejects missing
+discriminators and reserves `__typename` for the actual meta-field. It never rewrites operations.
+
+The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
+If a custom decoder handles a variable-dependent fragment, pass the operation's
+`responseDecodingContext` in `decoder.userInfo[.graphQLResponseDecodingContext]`.
 
 ## Configuration
 
@@ -229,13 +247,20 @@ By default, codegen warns when an operation uses a deprecated directive or argum
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
 
+### Document output ownership
+
+Every document directory must be readable. Generation stops if discovery fails. A successful run
+removes obsolete `.graphql.swift` files recursively from the document output directory, or from
+the document directories when generating beside definitions. Reserve that suffix for this generator.
+Documents sharing an output directory must have unique filenames, even in different subdirectories.
+
 ## Contributing
 
 Contributions, documentation improvements, bug reports, and feature requests are welcome through pull requests and GitHub issues.
 
 ## Requirements
 
-- Swift 6.3
+- Swift 6.4
 - macOS 26 or later to run the generator
 - iOS 15, macOS 12, tvOS 15, watchOS 8, or visionOS 1 or later for generated HTTP support
 - macOS 26, iOS 26, tvOS 26, watchOS 26, or visionOS 26 or later for generated subscription support

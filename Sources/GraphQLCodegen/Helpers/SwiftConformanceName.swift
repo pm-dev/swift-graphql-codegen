@@ -1,6 +1,13 @@
 struct SwiftConformanceName {
     let source: String
 
+    var includesCaseIterable: Bool {
+        switch source {
+        case "CaseIterable", "Swift.CaseIterable", "Swift::CaseIterable": true
+        default: false
+        }
+    }
+
     var includesDecodable: Bool {
         switch source {
         case "Codable", "Decodable", "Swift.Codable", "Swift.Decodable": true

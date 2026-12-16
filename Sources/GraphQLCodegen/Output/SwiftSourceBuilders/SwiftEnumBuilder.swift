@@ -1,5 +1,6 @@
 struct SwiftEnumBuilder: SwiftTypeBuildable {
     private var builder: SwiftTypeBuilder
+    private var iterableCases: [String]?
 
     init(
         description: String?,
@@ -14,10 +15,21 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
             name: identifier(name),
             conformances: conformances
         )
+        if conformances.contains(where: { SwiftConformanceName(source: $0).includesCaseIterable }) {
+            self.iterableCases = []
+        }
     }
 
     func build(configuration: Configuration) -> [String] {
-        builder.build(configuration: configuration)
+        var builder = builder
+        // Swift cannot synthesize CaseIterable when a case has an @available attribute.
+        if let iterableCases, let suppression = builder.deprecationSuppression {
+            let accessLevel = builder.isPublic ? "public " : ""
+            builder.addEmptyLine()
+            builder.addLine(suppression)
+            builder.addLine("\(accessLevel)static var allCases: [Self] { [\(iterableCases.joined(separator: ", "))] }")
+        }
+        return builder.build(configuration: configuration)
     }
 
     mutating func addCase(
@@ -30,9 +42,11 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
             builder.addComment(description)
         }
         if let deprecation {
-            builder.addDeprecationDocumentation(deprecation.reason)
+            builder.addDeprecation(deprecation.reason)
         }
-        var declaration = "case \(identifier(name))"
+        let caseName = identifier(name)
+        iterableCases?.append(".\(caseName)")
+        var declaration = "case \(caseName)"
         if let rawValue {
             declaration.append(" = \(SwiftSource(value: rawValue).singleLineStringLiteral)")
         }

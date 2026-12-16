@@ -17,15 +17,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
-    private struct StoredProperty {
-        let name: String
-        let storageName: String
-    }
-
     private var builder: SwiftTypeBuilder
-    private var reservedPropertyNames: Set<String> = []
-    private var storedProperties: [StoredProperty] = []
-    private let usesCodingKeys: Bool
 
     init(
         description: String?,
@@ -40,29 +32,10 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
             name: identifier(name),
             conformances: conformances
         )
-        self.usesCodingKeys = conformances.contains { conformance in
-            SwiftConformanceName(source: conformance).usesCodingKeys
-        }
-    }
-
-    mutating func reservePropertyNames(_ names: [String]) {
-        reservedPropertyNames.formUnion(names)
     }
 
     func build(configuration: Configuration) -> [String] {
-        var builder = builder
-        if storedProperties.contains(where: { $0.storageName != identifier($0.name) }), usesCodingKeys {
-            let indentation = configuration.output.indentation.string
-            builder.addEmptyLine()
-            builder.addLine("private enum CodingKeys: String, CodingKey {")
-            for property in storedProperties {
-                let rawValue = property.storageName == property.name ? "" :
-                    " = \(SwiftSource(value: property.name).singleLineStringLiteral)"
-                builder.addLine("\(indentation)case \(property.storageName)\(rawValue)")
-            }
-            builder.addLine("}")
-        }
-        return builder.build(configuration: configuration)
+        builder.build(configuration: configuration)
     }
 
     mutating func addProperty(
@@ -81,31 +54,11 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
             case .assigned, .unassigned: immutable ? "let" : "var"
             }
         let safeName = identifier(name)
-        let usesBackingStorage =
-            switch value {
-            case .unassigned: deprecation != nil
-            case .assigned, .computed: false
-            }
-        let backingName = usesBackingStorage ? backingStorageName(for: name) : safeName
-        if isStatic == false {
-            switch value {
-            case .assigned, .unassigned:
-                storedProperties.append(
-                    StoredProperty(
-                        name: name,
-                        storageName: usesBackingStorage ? backingName : safeName
-                    )
-                )
-            case .computed: break
-            }
+        if let description, !description.isEmpty {
+            builder.addComment(description)
         }
-        if usesBackingStorage == false {
-            if let description, !description.isEmpty {
-                builder.addComment(description)
-            }
-            if let deprecation {
-                builder.addDeprecation(deprecation.reason)
-            }
+        if let deprecation {
+            builder.addDeprecation(deprecation.reason)
         }
         var declarationLine = "\(isPublic ? "public " : "")\(isStatic ? "static " : "")\(creator) \(safeName)"
         switch value {
@@ -122,29 +75,11 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
                 builder.addLine(line)
             }
         case .unassigned(let type, let initialized):
-            if usesBackingStorage {
-                builder.addLine("private \(creator) \(backingName): \(type)")
-                builder.addEmptyLine()
-                if let description, !description.isEmpty {
-                    builder.addComment(description)
-                }
-                if let deprecation {
-                    builder.addDeprecation(deprecation.reason)
-                }
-                declarationLine = "\(isPublic ? "public " : "")var \(safeName): \(type)"
-                let computedValue = immutable ? backingName : "get { \(backingName) }\nset { \(backingName) = newValue }"
-                for line in declarationLine.addingDefaultValue(computedValue, isComputed: true) {
-                    builder.addLine(line)
-                }
-            } else {
-                declarationLine.append(": \(type)")
-                builder.addLine(declarationLine)
-            }
+            builder.addLine("\(declarationLine): \(type)")
             switch initialized {
             case .direct(let defaultValue):
                 builder.addPropertyInitializerArguments("\(safeName): \(type)".addingDefaultValue(defaultValue))
-                let storedName = usesBackingStorage ? backingName : safeName
-                builder.addPropertyInitializerBody(["self.\(storedName) = \(safeName)"])
+                builder.addPropertyInitializerBody(["self.\(safeName) = \(safeName)"])
             case .flattened(let initializerArguments, let indentation):
                 for argument in initializerArguments {
                     builder.addPropertyInitializerArguments(
@@ -170,10 +105,6 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
-    func storageName(forProperty name: String) -> String {
-        storedProperties.first { $0.name == name }?.storageName ?? identifier(name)
-    }
-
     mutating func addNestedType(_ type: SwiftTypeBuildable) {
         builder.addNestedType(type)
     }
@@ -189,22 +120,13 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
             isThrowing: isThrowing
         )
     }
-
-    private func backingStorageName(for propertyName: String) -> String {
-        var name = "__\(propertyName)"
-        let storedPropertyNames = Set(storedProperties.map(\.storageName))
-        while reservedPropertyNames.contains(name) || storedPropertyNames.contains(name) {
-            name = "_\(name)"
-        }
-        return name
-    }
 }
 
 extension String {
     fileprivate func addingDefaultValue(_ defaultValue: String?, isComputed: Bool = false) -> [String] {
         guard let defaultValue else { return [self] }
         var lines: [String] = []
-        let allLines = defaultValue.components(separatedBy: .newlines)
+        let allLines = defaultValue.components(separatedBy: "\n")
         for (idx, ln) in allLines.enumerated() {
             let line: String =
                 if idx == 0 {

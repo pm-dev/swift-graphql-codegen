@@ -4,6 +4,26 @@ import Testing
 
 struct OutputTransactionTests {
     @Test
+    func rejectsFileAsDocumentRootWithoutModifyingOutput() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        var configuration = configuration(for: fixture)
+        try await Codegen(configuration).run()
+        let document = fixture.output.appending(path: "Operations/Value.graphql.swift")
+        let original = try Data(contentsOf: document)
+
+        let file = fixture.operations.appending(path: "Value.graphql")
+        configuration.input.documentDirectories = [file]
+        await #expect {
+            try await Codegen(configuration).run()
+        } throws: { error in
+            String(describing: error) == "Expected a directory, found a file: \(file.path)"
+        }
+        #expect(try Data(contentsOf: document) == original)
+    }
+
+    @Test
     func removesObsoleteGeneratedDocumentsAndPreservesOtherFiles() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

@@ -2,31 +2,31 @@ import OrderedCollections
 
 typealias ResolvedSelectionSet = OrderedDictionary<String, ResolvedSelection>
 
-/// Describes when a named fragment is fulfilled by the response and operation variables.
-indirect enum FragmentFulfillmentCondition: Equatable, Sendable {
+/// Describes when a field or named fragment is selected relative to its enclosing object.
+indirect enum SelectionCondition: Hashable, Sendable {
     case literal(Bool)
     case typename(String)
     case ancestorTypename(String, levelsUp: Int)
     case include(String)
     case skip(String)
-    case and([FragmentFulfillmentCondition])
-    case or([FragmentFulfillmentCondition])
+    case and([SelectionCondition])
+    case or([SelectionCondition])
 
-    static func all(_ conditions: [FragmentFulfillmentCondition]) -> FragmentFulfillmentCondition? {
+    static func all(_ conditions: [SelectionCondition]) -> SelectionCondition? {
         let conditions = conditions.flatMap { condition in
             if case .and(let nested) = condition { return nested }
             return [condition]
         }
         if conditions.contains(.literal(false)) { return .literal(false) }
-        let effectiveConditions = conditions.filter { $0 != .literal(true) }
+        let effectiveConditions = OrderedSet(conditions.filter { $0 != .literal(true) })
         switch effectiveConditions.count {
         case 0: return nil
         case 1: return effectiveConditions[0]
-        default: return .and(effectiveConditions)
+        default: return .and(effectiveConditions.elements)
         }
     }
 
-    static func any(_ conditions: [FragmentFulfillmentCondition]) -> FragmentFulfillmentCondition? {
+    static func any(_ conditions: [SelectionCondition]) -> SelectionCondition? {
         let conditions = conditions.flatMap { condition in
             if case .or(let nested) = condition { return nested }
             return [condition]
@@ -37,6 +37,16 @@ indirect enum FragmentFulfillmentCondition: Equatable, Sendable {
         case 0: return .literal(false)
         case 1: return effectiveConditions[0]
         default: return .or(effectiveConditions)
+        }
+    }
+
+    var inChildObject: Self {
+        switch self {
+        case .typename(let name): .ancestorTypename(name, levelsUp: 1)
+        case .ancestorTypename(let name, let levelsUp): .ancestorTypename(name, levelsUp: levelsUp + 1)
+        case .and(let conditions): .and(conditions.map(\.inChildObject))
+        case .or(let conditions): .or(conditions.map(\.inChildObject))
+        case .literal, .include, .skip: self
         }
     }
 
@@ -78,30 +88,71 @@ indirect enum FragmentFulfillmentCondition: Equatable, Sendable {
 }
 
 enum ResolvedSelection: Sendable {
-    case fragmentSpread(String, condition: FragmentFulfillmentCondition?)
-    case field(ResolvedField, conditional: Bool)
+    case fragmentSpread(String, condition: SelectionCondition?)
+    case field(ResolvedField, condition: SelectionCondition?)
 
     private enum MergeError: Error {
         case incompatibleSelectionTypes(ResolvedSelection, ResolvedSelection)
     }
 
-    func merging(with other: ResolvedSelection) throws -> ResolvedSelection {
+    var condition: SelectionCondition? {
         switch self {
-        case .fragmentSpread(let name, let condition):
-            switch other {
-            case .fragmentSpread(_, let otherCondition):
-                guard let condition, let otherCondition else {
-                    return .fragmentSpread(name, condition: nil)
-                }
-                return .fragmentSpread(name, condition: FragmentFulfillmentCondition.any([condition, otherCondition]))
-            case .field: throw MergeError.incompatibleSelectionTypes(self, other)
-            }
-        case .field(let field, let conditional):
-            switch other {
-            case .fragmentSpread: throw MergeError.incompatibleSelectionTypes(self, other)
-            case .field(let otherField, let otherConditional):
-                return try .field(field.merging(with: otherField), conditional: conditional && otherConditional)
-            }
+        case .field(_, let condition), .fragmentSpread(_, let condition): condition
         }
+    }
+
+    func conditioned(by parent: SelectionCondition?) -> Self {
+        guard let parent else { return self }
+        return withCondition(SelectionCondition.all([parent, condition].compactMap { $0 }))
+    }
+
+    func withCondition(_ condition: SelectionCondition?) -> Self {
+        switch self {
+        case .field(let field, _): .field(field, condition: condition)
+        case .fragmentSpread(let name, _): .fragmentSpread(name, condition: condition)
+        }
+    }
+
+    func merging(with other: ResolvedSelection) throws -> ResolvedSelection {
+        let conditions = SelectionMergeConditions(lhs: condition, rhs: other.condition)
+        switch (self, other) {
+        case (.fragmentSpread(let name, _), .fragmentSpread):
+            return .fragmentSpread(name, condition: conditions.merged)
+        case (.field(let field, _), .field(let otherField, _)):
+            let merged = try field.merging(with: otherField, conditions: conditions)
+            return .field(merged, condition: conditions.merged)
+        default:
+            throw MergeError.incompatibleSelectionTypes(self, other)
+        }
+    }
+}
+
+struct SelectionMergeConditions {
+    let lhs: SelectionCondition?
+    let rhs: SelectionCondition?
+
+    var merged: SelectionCondition? {
+        guard let lhs, let rhs else { return nil }
+        return lhs == rhs ? lhs : SelectionCondition.any([lhs, rhs])
+    }
+
+    func merge(_ first: ResolvedSelectionSet, _ second: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
+        // Only differing branches can omit a child when the parent is present.
+        guard lhs != rhs else {
+            return try first.merging(second) { try $0.merging(with: $1) }
+        }
+        let left = lhs?.inChildObject
+        let right = rhs?.inChildObject
+        let parent = merged?.inChildObject
+        var children = first.mapValues { $0.conditioned(by: left) }
+        try children.merge(second.mapValues { $0.conditioned(by: right) }) { lhs, rhs in
+            let child = try lhs.merging(with: rhs)
+            // A separate fragment can contribute the parent even when all these directives are false.
+            if case .fragmentSpread = child, child.condition?.dependsOnDirectiveVariables == true {
+                return child
+            }
+            return child.condition == parent ? child.withCondition(nil) : child
+        }
+        return children
     }
 }

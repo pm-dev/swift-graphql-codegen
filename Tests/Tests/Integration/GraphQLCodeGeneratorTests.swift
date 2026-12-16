@@ -113,6 +113,33 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func rendersNestedDefaultsWithoutOpeningSwiftComments() async throws {
+        let output = try await runCodegen(
+            document: #"query Viewer($input: Input = {values: ["a\"b\n/*/"]}) { value(input: $input) }"#,
+            schema: "input Input { values: [String] } type Query { value(input: Input): Int }"
+        )
+        #expect(output.contains(#"/* {values: ["a\"b\n/ * /"]} */"#))
+    }
+
+    @Test
+    func preservesSignificantBytesInUnminifiedDocuments() async throws {
+        let schema = "type Query { value: Int! }"
+        let crlf = try await runCodegen(
+            document: "query Value {\r\n  value\r\n}",
+            schema: schema,
+            minifyDocument: false
+        )
+        #expect(crlf.contains(#"static let document = "query Value {\r\n  value\r\n}""#))
+
+        let whitespace = try await runCodegen(
+            document: "query Value {\n  \n  value\n}",
+            schema: schema,
+            minifyDocument: false
+        )
+        #expect(whitespace.contains("    query Value {\n      \n      value\n    }"))
+    }
+
+    @Test
     func generatesCodeForValidSchemaAndDocument() async throws {
         let generatedDirectory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
@@ -152,7 +179,10 @@ struct GraphQLCodeGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
-                        enums: .enums(caseConversion: .conversion(from: .macro, to: .lowerCamel))
+                        enums: .enums(
+                            conformances: ["Encodable", "Sendable", "CaseIterable"],
+                            caseConversion: .conversion(from: .macro, to: .lowerCamel)
+                        )
                     ),
                     documents: .documents(
                         directory: .directory(
@@ -218,6 +248,13 @@ struct GraphQLCodeGeneratorTests {
         )
 
         #expect(output.contains("let name: String?"))
+    }
+
+    @Test
+    func rejectsAliasesImpersonatingTypename() async {
+        await expectCodegenError(containing: "reserved for the __typename field") {
+            try await runCodegen(document: "query Viewer { __typename: name }", schema: "type Query { name: String! }")
+        }
     }
 
     @Test
@@ -646,6 +683,26 @@ struct GraphQLCodeGeneratorTests {
         #expect(output.contains("case .none: directiveVariables[\"includeDetails\"] = true"))
         #expect(output.contains("case .some(.null): break"))
         #expect(output.contains("case .some(.value(let value)): directiveVariables[\"includeDetails\"] = value"))
+    }
+
+    @Test
+    func rejectsCollidingFragmentProperties() async {
+        await expectCodegenError(containing: "Swift property '__details'") {
+            try await runCodegen(
+                document: "query Viewer { __details: value ...details } fragment details on Query { value }",
+                schema: "type Query { value: Int }"
+            )
+        }
+        await expectCodegenError(containing: "Swift property '__typenameFragment'") {
+            try await runCodegen(
+                document: """
+                query Viewer { ...typename ...typenameFragment }
+                fragment typename on Query { first: __typename }
+                fragment typenameFragment on Query { second: __typename }
+                """,
+                schema: "type Query { value: Int }"
+            )
+        }
     }
 
     @Test

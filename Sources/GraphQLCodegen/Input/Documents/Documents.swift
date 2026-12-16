@@ -22,6 +22,10 @@ struct Document: Sendable {
         let ast: GraphQLAST.OperationDefinition
         let canonicalText: String
         let documentText: String
+
+        func text(minified: Bool) -> String {
+            minified ? canonicalText : documentText
+        }
     }
 
     struct Fragment {
