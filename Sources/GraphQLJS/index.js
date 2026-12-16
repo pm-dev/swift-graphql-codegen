@@ -31,15 +31,14 @@ export function validateDocuments(documents, JSONSchemaString) {
   });
 }
 
-function deprecatedArgumentsRule(context) {
+function deprecatedDirectivesRule(context) {
   return {
-    Argument(node) {
-      const argument = context.getArgument();
-      const deprecationReason = argument?.deprecationReason;
-      if (argument && deprecationReason != null) {
+    Directive(node) {
+      const directive = context.getDirective();
+      if (directive?.deprecationReason != null) {
         context.reportError(
           new GraphQLError(
-            `The argument "${argument}" is deprecated. ${deprecationReason}`,
+            `The directive "${directive}" is deprecated. ${directive.deprecationReason}`,
             { nodes: node },
           ),
         );
@@ -51,15 +50,18 @@ function deprecatedArgumentsRule(context) {
 export function findDeprecatedUsages(
   documents,
   JSONSchemaString,
-  argumentsOnly,
+  excludeDeprecated,
 ) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
-    const rule = argumentsOnly
-      ? deprecatedArgumentsRule
-      : NoDeprecatedCustomRule;
+    const rules = [
+      deprecatedDirectivesRule,
+      excludeDeprecated
+        ? NoDeprecatedCustomRule
+        : (context) => ({ Argument: NoDeprecatedCustomRule(context).Argument }),
+    ];
     return JSON.stringify(
-      documents.map((document) => validate(schema, parse(document), [rule])),
+      documents.map((document) => validate(schema, parse(document), rules)),
     );
   });
 }
