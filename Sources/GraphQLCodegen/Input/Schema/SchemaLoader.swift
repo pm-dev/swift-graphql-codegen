@@ -124,6 +124,7 @@ struct SchemaLoader {
         headers: [String: String]
     ) async throws -> LoadedIntrospection {
         let data = try await IntrospectionRunner(
+            query: graphQLJS.introspectionQuery(),
             endpoint: endpoint,
             headers: headers,
             urlSession: urlSession

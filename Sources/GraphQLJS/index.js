@@ -4,6 +4,7 @@ import {
   validateSchema,
   buildClientSchema,
   buildSchema,
+  getIntrospectionQuery,
   GraphQLError,
   introspectionFromSchema,
   NoDeprecatedCustomRule,
@@ -65,6 +66,17 @@ export function findDeprecatedUsages(
       documents.map((document) => validate(schema, parse(document), rules)),
     );
   });
+}
+
+export function introspectionQuery() {
+  return execute(() => stripIgnoredCharacters(getIntrospectionQuery({
+    specifiedByUrl: true,
+    directiveIsRepeatable: true,
+    schemaDescription: true,
+    inputValueDeprecation: true,
+    experimentalDirectiveDeprecation: true,
+    oneOf: true,
+  })));
 }
 
 export function convertSDLSchema(source) {

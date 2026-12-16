@@ -1,6 +1,7 @@
 import Foundation
 
 struct IntrospectionRunner {
+    let query: String
     let endpoint: URL
     let headers: [String: String]
     let urlSession: URLSession
@@ -28,9 +29,7 @@ struct IntrospectionRunner {
         for (field, value) in headers {
             urlRequest.setValue(value, forHTTPHeaderField: field)
         }
-        urlRequest.httpBody = try JSONEncoder().encode(
-            IntrospectionQuery()
-        )
+        urlRequest.httpBody = try JSONEncoder().encode(["query": query])
         return urlRequest
     }
 }
