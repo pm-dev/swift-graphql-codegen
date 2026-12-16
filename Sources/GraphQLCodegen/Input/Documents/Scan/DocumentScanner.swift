@@ -42,7 +42,7 @@ struct DocumentScanner {
         for document in documents {
             let filename = document.url.lastPathComponent
             if let existingDocument = documentByFilename[filename] {
-                throw Codegen.Error(description: """
+                throw DirectoryScanError(description: """
                 GraphQL document filenames must be unique when using a shared output directory:
                 Filename: \(filename)
                 Sources:

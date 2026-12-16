@@ -4,7 +4,7 @@ import Testing
 
 struct OutputTransactionTests {
     @Test
-    func preservesGeneratedFilesWhenDocumentRootIsAFile() async throws {
+    func rejectsFileAsDocumentRootWithoutModifyingOutput() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
 
@@ -13,9 +13,12 @@ struct OutputTransactionTests {
         let document = fixture.output.appending(path: "Operations/Value.graphql.swift")
         let original = try Data(contentsOf: document)
 
-        configuration.input.documentDirectories = [fixture.operations.appending(path: "Value.graphql")]
-        await #expect(throws: (any Error).self) {
+        let file = fixture.operations.appending(path: "Value.graphql")
+        configuration.input.documentDirectories = [file]
+        await #expect {
             try await Codegen(configuration).run()
+        } throws: { error in
+            String(describing: error) == "Expected a directory, found a file: \(file.path)"
         }
         #expect(try Data(contentsOf: document) == original)
     }
