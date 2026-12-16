@@ -17,8 +17,8 @@
 
 Swift GraphQL Codegen generates type-safe Swift models and optional networking helpers from GraphQL schemas and operation documents. No runtime dependency required!
 
-Supports the [September 2025 GraphQL specification](https://spec.graphql.org/September2025/), including `@oneOf` input objects,
-executable-document descriptions, schema coordinates, deprecated input values, and modern schema introspection.
+Supports the [September 2026 GraphQL specification](https://spec.graphql.org/September2026/), including `@oneOf` input objects,
+empty selection sets, executable-document descriptions, schema coordinates, and deprecated directives and input values.
 
 - Operation and response models built from Swift structs with stored properties
 - GraphQL enums and `@oneOf` input objects represented as Swift enums
@@ -198,7 +198,12 @@ swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --o
 ```
 
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
-The standalone CLI also supports remote introspection endpoints and custom request headers.
+The standalone CLI also supports remote introspection endpoints and custom request headers. Endpoints must support
+September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with
+`isDeprecated` and `deprecationReason` so codegen can recognize deprecated directives.
+
+By default, codegen warns when an operation uses a deprecated directive or argument. Set `input.deprecationPolicy` to
+`"exclude"` to fail generation on use of any deprecated schema member.
 
 ## Configuration
 

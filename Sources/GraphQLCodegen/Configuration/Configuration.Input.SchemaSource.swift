@@ -7,7 +7,7 @@ extension Configuration.Input {
         ///
         /// - Parameters:
         ///   - url: The URL of the GraphQL endpoint. The endpoint must enable and implement introspection from the
-        ///   [September 2025 GraphQL specification](https://spec.graphql.org/September2025/#sec-Schema-Introspection).
+        ///   [September 2026 GraphQL specification](https://spec.graphql.org/September2026/#sec-Schema-Introspection).
         ///   Earlier introspection schemas are not supported.
         ///   - headers: Additional HTTP headers, such as authorization, to send to this endpoint.
         case introspectionEndpoint(
@@ -17,9 +17,9 @@ extension Configuration.Input {
 
         /// Instructs codegen to load your GraphQL schema from a .json file on the local filesystem.
         /// The JSON can contain either the introspection query's `data` object (`{"__schema": ...}`) or the complete
-        /// GraphQL response (`{"data": {"__schema": ...}}`). The schema must include deprecated members and conform
-        /// to the September 2025 GraphQL specification. The selected deprecation policy is applied after loading the
-        /// complete schema.
+        /// GraphQL response (`{"data": {"__schema": ...}}`).
+        /// Export the September 2026 introspection schema with all deprecated members, including directives.
+        /// Codegen applies the deprecation policy after loading the complete schema.
         case JSONSchemaFile(URL)
 
         /// Instructs codegen to load your GraphQL schema from a `.graphqls`, `.sdl`, or `.graphql` file on the
