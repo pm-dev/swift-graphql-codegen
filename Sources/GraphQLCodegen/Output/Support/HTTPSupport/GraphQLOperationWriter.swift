@@ -29,7 +29,11 @@ struct GraphQLOperationWriter: SupportOutput {
             /// The optional name of the operation.
             /// https://spec.graphql.org/September2025/#sel-FAFTDCFABAADFCBAAD-zM
             static var operationName: String? { get }
-        \(operationDocumentRequirements())
+
+            /// The executable string operated on by a GraphQL service, containing
+            /// an operation definition and zero or more fragment definitions.
+            /// https://spec.graphql.org/September2025/#sec-Document
+            static var document: String { get }
 
             /// The parameterized variables to execute the operation with.
             /// https://spec.graphql.org/September2025/#sec-Language.Variables
@@ -81,16 +85,6 @@ struct GraphQLOperationWriter: SupportOutput {
             \(accessLevel)var responseDecodingContext: GraphQLResponseDecodingContext {
                 GraphQLResponseDecodingContext(directiveVariables: [:])
             }
-        """
-    }
-
-    private func operationDocumentRequirements() -> String {
-        """
-
-            /// The executable string operated on by a GraphQL service, containing
-            /// an operation definition and zero or more fragment definitions.
-            /// https://spec.graphql.org/September2025/#sec-Document
-            static var document: String { get }
         """
     }
 

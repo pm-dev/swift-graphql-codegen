@@ -12,7 +12,7 @@ struct GraphQLResponseWriter: SupportOutput {
 
     var source: String {
         responseDecodingContext() + """
-        \(accessLevel)enum GraphQLResponse<Data>: Decodable where Data: Decodable, Data: Sendable {
+        \(accessLevel)enum GraphQLResponse<Data>: Decodable, Sendable where Data: Decodable, Data: Sendable {
             \(accessLevel)struct ExecutionResult: Sendable {
                 \(accessLevel)let data: Data?
                 \(accessLevel)let errors: [GraphQLError]?
