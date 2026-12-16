@@ -18,10 +18,24 @@ struct GeneratedTypeNameValidator {
         self.schemaTypeNames = Set(outputPlan.schemaWriter.topLevelDeclarations.map(\.name))
     }
 
-    func validate() throws {
+    func validate(usedTypes: Set<String>) throws {
         try validateTopLevelDeclarations()
+        try validateScalarNames(usedTypes: usedTypes)
         try validateSchemaEnumCaseNames()
         try validateDocumentScopes()
+    }
+
+    private func validateScalarNames(usedTypes: Set<String>) throws {
+        for name in usedTypes.sorted() {
+            guard let swiftName = SourceTypeName(nativeGraphQLScalarName: name)?.namedType,
+                  swiftName != name,
+                  let plan = outputPlan.schemaWriter.typePlans.first(where: { $0.name == swiftName }) else { continue }
+            if case .scalar = plan,
+               configuration.output.schema.scalars.scalarMapping[swiftName]?.qualifiedTypeName == "Swift.\(swiftName)" {
+                continue
+            }
+            throw Codegen.Error(description: "GraphQL types '\(name)' and '\(swiftName)' both use Swift '\(swiftName)'.")
+        }
     }
 
     private func validateTopLevelDeclarations() throws {

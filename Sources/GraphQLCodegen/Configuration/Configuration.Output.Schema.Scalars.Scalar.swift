@@ -12,5 +12,10 @@ extension Configuration.Output.Schema.Scalars {
 
         public var typeName: String
         public var module: Module?
+
+        var qualifiedTypeName: String {
+            guard let module, module.prefix else { return typeName }
+            return "\(module.name).\(typeName)"
+        }
     }
 }

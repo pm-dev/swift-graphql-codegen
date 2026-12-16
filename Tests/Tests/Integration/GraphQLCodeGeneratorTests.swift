@@ -1079,6 +1079,24 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func allowsAnExplicitMappingToTheSameNativeScalar() async throws {
+        let schema = "scalar Double type Query { score: Float! amount: Double! }"
+        let document = "query Viewer { score amount }"
+        let output = try await runCodegen(
+            document: document,
+            schema: schema,
+            scalars: .scalars(scalarMapping: [
+                "Double": .scalar(typeName: "Double", module: .module(name: "Swift", prefix: true)),
+            ]),
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias Double = Swift.Double"))
+        await expectCodegenError(containing: "both use Swift") {
+            try await runCodegen(document: document, schema: schema)
+        }
+    }
+
+    @Test
     func parseErrorsNameTheSource() async {
         await expectCodegenError(containing: "Viewer.graphql") {
             try await runCodegen(document: "query Viewer {", schema: "type Query { flag: Boolean }")
@@ -1092,6 +1110,7 @@ struct GraphQLCodeGeneratorTests {
     private func runCodegen(
         document: String,
         schema: String,
+        scalars: Configuration.Output.Schema.Scalars = .scalars(),
         enumCaseConversion: Configuration.Output.Schema.Enums.CaseConversion? = nil,
         minifyDocument: Bool = true,
         outputRelativePath: String = "Operations/Viewer.graphql.swift",
@@ -1111,6 +1130,7 @@ struct GraphQLCodeGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
+                        scalars: scalars,
                         enums: .enums(caseConversion: enumCaseConversion)
                     ),
                     documents: .documents(

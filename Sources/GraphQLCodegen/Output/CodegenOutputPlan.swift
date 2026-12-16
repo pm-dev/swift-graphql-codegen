@@ -34,10 +34,8 @@ struct CodegenOutputPlan {
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
         self.topLevelDeclarations = topLevelDeclarations
-    }
 
-    func validate() throws {
-        try GeneratedTypeNameValidator(outputPlan: self).validate()
+        try GeneratedTypeNameValidator(outputPlan: self).validate(usedTypes: resolvedDocuments.usedTypes)
     }
 
     func write(using fileOutput: FileOutput) throws {

@@ -49,7 +49,6 @@ public struct Codegen: Sendable {
             resolvedDocuments: resolvedDocuments,
             schema: preparedInput.schema
         )
-        try outputPlan.validate()
         for diagnostic in preparedInput.deprecationDiagnostics {
             print("Warning: \(diagnostic)")
         }

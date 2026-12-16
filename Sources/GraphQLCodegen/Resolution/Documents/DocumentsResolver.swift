@@ -17,12 +17,6 @@ struct DocumentsResolver {
         let resolvedFragments = try resolveFragments(usedFragments)
         let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments)
         let usage = try usage(in: resolvedDocuments, resolvedFragments: resolvedFragments)
-        for name in ["Boolean", "Float"] where usage.usedTypes.contains(name) {
-            if let swiftName = SourceTypeName(nativeGraphQLScalarName: name)?.namedType,
-               usage.usedTypes.contains(swiftName) {
-                throw Codegen.Error(description: "GraphQL types '\(name)' and '\(swiftName)' both use Swift '\(swiftName)'.")
-            }
-        }
         return try ResolvedDocuments(
             documents: resolvedDocuments,
             fragmentLookup: resolvedFragments,
