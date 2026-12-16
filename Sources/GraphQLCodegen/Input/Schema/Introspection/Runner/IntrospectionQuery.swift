@@ -23,11 +23,13 @@ struct IntrospectionQuery: Encodable {
             types {
               ...FullType
             }
-            directives {
+            directives(includeDeprecated: true) {
               name
               description
               locations
               isRepeatable
+              isDeprecated
+              deprecationReason
               args(includeDeprecated: true) {
                 ...InputValue
               }

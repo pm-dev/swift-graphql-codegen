@@ -86,12 +86,12 @@ struct GraphQLJS {
     func findDeprecatedUsages(
         _ sourceTexts: [String],
         schemaJSON: String,
-        argumentsOnly: Bool
+        excludeDeprecated: Bool
     ) throws -> Data {
         try Data(
             stringResult(
                 function: "findDeprecatedUsages",
-                arguments: [sourceTexts, schemaJSON, argumentsOnly]
+                arguments: [sourceTexts, schemaJSON, excludeDeprecated]
             ).utf8
         )
     }
