@@ -113,6 +113,15 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func rendersNestedDefaultsWithoutOpeningSwiftComments() async throws {
+        let output = try await runCodegen(
+            document: #"query Viewer($input: Input = {values: ["a\"b\n/*/"]}) { value(input: $input) }"#,
+            schema: "input Input { values: [String] } type Query { value(input: Input): Int }"
+        )
+        #expect(output.contains(#"/* {values: ["a\"b\n/ * /"]} */"#))
+    }
+
+    @Test
     func preservesSignificantBytesInUnminifiedDocuments() async throws {
         let schema = "type Query { value: Int! }"
         let crlf = try await runCodegen(

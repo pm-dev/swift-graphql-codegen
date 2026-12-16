@@ -13,7 +13,7 @@ struct DefaultsQuery {
     let extensions: [String: AnyEncodable]?
 
     init(
-        input: GraphQLHasDefault<DefaultsInput> = .useDefault /* [] */,
+        input: GraphQLHasDefault<DefaultsInput> = .useDefault /* {} */,
         required: GraphQLHasDefault<Int> = .useDefault /* 1 */,
         optional: GraphQLNullable<Int>? = nil /* 2 */,
         list: GraphQLHasDefault<[GraphQLNullable<Int>?]> = .useDefault /* [1] */,

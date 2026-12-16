@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import GraphQLCodegen
 import Testing
 @testable import Fixtures
 
@@ -65,6 +67,44 @@ struct GraphQLRequestTests {
 
     private let endpoint = URL(string: "https://example.com/graphql")!
     private let operation = NodeQuery(state: .stopped)
+
+    @Test
+    func manifestMatchesCompiledOperationAndRequest() async throws {
+        let definitions = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "Fixtures/Definitions/Integration")
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manifestURL = directory.appending(path: "manifest.json")
+        let codegen = Codegen(
+            .configuration(
+                input: .input(
+                    schemaSource: .SDLSchemaFile(definitions.appending(path: "schema.sdl")),
+                    documentDirectories: [definitions.appending(path: "Operations")]
+                ),
+                output: .output(
+                    schema: .schema(directory: directory),
+                    documents: .documents(directory: .directory(directory)),
+                    support: .support(directory: directory)
+                )
+            )
+        )
+        try await codegen.generatePersistedOperationManifestFile(at: manifestURL)
+        let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: manifestURL))
+        let entry = try #require(manifest.operations.first { $0.name == NodeQuery.operationName })
+        let body = try JSONBodyEncoder().encode(
+            operation: operation,
+            automaticPersistedOperationPhase: .persistRequestWithDocument
+        )
+        let encoded = try JSONDecoder().decode(EncodedRequest.self, from: body)
+        let query = try #require(encoded.query)
+        #expect(entry.body.utf8.elementsEqual(NodeQuery.document.utf8))
+        #expect(entry.body.utf8.elementsEqual(query.utf8))
+        #expect(entry.id == encoded.extensions.persistedQuery.sha256Hash)
+        #expect(entry.id == SHA256.hash(data: Data(query.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
 
     @Test
     func convertedEnumCasesPreserveGraphQLWireValues() throws {

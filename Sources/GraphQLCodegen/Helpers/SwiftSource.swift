@@ -3,6 +3,7 @@ struct SwiftSource {
 
     var blockComment: String {
         let singleLine = value
+            .replacingOccurrences(of: "/*", with: "/ *")
             .replacingOccurrences(of: "*/", with: "* /")
             .components(separatedBy: .newlines)
             .joined(separator: " ")
