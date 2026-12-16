@@ -38,7 +38,10 @@ enum StarwarsCodegen {
                                 "ID": .scalar(typeName: "GraphQLID"),
                             ]
                         ),
-                        enums: .enums(caseConversion: .conversion(from: .macro, to: .lowerCamel)),
+                        enums: .enums(
+                            conformances: ["Encodable", "Sendable", "CaseIterable"],
+                            caseConversion: .conversion(from: .macro, to: .lowerCamel)
+                        ),
                         accessLevel: .public
                     ),
                     documents: .documents(

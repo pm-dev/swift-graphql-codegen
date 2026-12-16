@@ -1,6 +1,6 @@
 // @generated
 
-public enum Episode: String, Encodable, Sendable {
+public enum Episode: String, Encodable, Sendable, CaseIterable {
     case newHope = "NEW_HOPE"
     case empire = "EMPIRE"
     case jedi = "JEDI"
