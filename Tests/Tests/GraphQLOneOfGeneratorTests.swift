@@ -60,8 +60,9 @@ struct GraphQLOneOfGeneratorTests {
     }
 
     @Test
-    func encodesOnlyTheSelectedField() throws {
-        let data = try JSONEncoder().encode(SearchInput.name("Leia"))
+    func roundTripsOnlyTheSelectedDeprecatedField() throws {
+        let input = try JSONDecoder().decode(SearchInput.self, from: Data(#"{"name":"Leia"}"#.utf8))
+        let data = try JSONEncoder().encode(input)
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
 
         #expect(object == ["name": "Leia"])

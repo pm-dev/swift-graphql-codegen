@@ -58,7 +58,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
             builder.addComment(description)
         }
         if let deprecation {
-            builder.addPropertyDeprecation(deprecation.reason)
+            builder.addDeprecation(deprecation.reason)
         }
         var declarationLine = "\(isPublic ? "public " : "")\(isStatic ? "static " : "")\(creator) \(safeName)"
         switch value {

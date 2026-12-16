@@ -7,7 +7,7 @@ struct GraphQLHasDefaultTests {
     func encodesDeprecatedInputUsingItsGraphQLName() throws {
         let data = try JSONEncoder().encode(DefaultsInput(optional: .value(7)))
 
-        #expect(String(decoding: data, as: UTF8.self) == #"{"optional":7}"#)
+        #expect(String(data: data, encoding: .utf8) == #"{"optional":7}"#)
     }
 
     @Test

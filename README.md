@@ -202,8 +202,10 @@ The standalone CLI also supports remote introspection endpoints and custom reque
 September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with
 `isDeprecated` and `deprecationReason` so codegen can recognize deprecated directives.
 
-By default, codegen warns when an operation uses a deprecated directive or argument. Set `input.deprecationPolicy` to
-`"exclude"` to fail generation on use of any deprecated schema member.
+By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
+deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
+deprecated cases in declaration order. Set `input.deprecationPolicy` to `"exclude"` to omit deprecated members from
+generated code and fail generation when an operation uses one.
 
 ## Configuration
 

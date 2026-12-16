@@ -144,11 +144,12 @@ struct DeprecationSupportTests {
             """
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let configuration = makeConfiguration(
+        var configuration = makeConfiguration(
             schemaSource: .SDLSchemaFile(fixture.schemaURL),
             deprecationPolicy: .exclude,
             fixture: fixture
         )
+        configuration.output.schema.enums.conformances.append("CaseIterable")
 
         try await Codegen(configuration).run()
 
@@ -160,6 +161,7 @@ struct DeprecationSupportTests {
         #expect(generatedSchema.contains("newValue"))
         #expect(!generatedSchema.contains("OLD"))
         #expect(generatedSchema.contains("NEW"))
+        #expect(!generatedSchema.contains("allCases"))
     }
 
     private func diagnostics(
