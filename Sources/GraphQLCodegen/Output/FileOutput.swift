@@ -21,6 +21,24 @@ final class FileOutput {
         var published: [StagedFile] = []
     }
 
+    static func transaction(_ stage: (FileOutput) throws -> Void) throws {
+        let output = FileOutput()
+        do {
+            try stage(output)
+        } catch {
+            let failures = output.removeStagedFiles()
+            guard failures.isEmpty else {
+                throw TransactionError(description: """
+                Failed to generate output: \(error)
+                Failed to discard staged files. Retained for recovery:
+                \(failures.joined(separator: "\n"))
+                """)
+            }
+            throw error
+        }
+        try output.execute()
+    }
+
     private let temporaryDirectory = FileManager.default.temporaryDirectory
     private var directoriesToCreate: Set<URL> = []
     private var urlsToRemove: Set<URL> = []
@@ -30,7 +48,7 @@ final class FileOutput {
         directoriesToCreate.insert(destination)
     }
 
-    func remove(at urls: any Sequence<URL>) {
+    func removeFiles(at urls: Set<URL>) {
         urlsToRemove.formUnion(urls)
     }
 
@@ -50,20 +68,13 @@ final class FileOutput {
         stagedFiles.append(StagedFile(temporaryURL: tempURL, finalURL: url))
     }
 
-    func execute() throws {
+    private func execute() throws {
         var commitState = CommitState()
         do {
-            let removalRoots = minimalRemovalRoots()
-            for url in removalRoots where fileExists(at: url) {
+            let replacedFiles = urlsToRemove.union(stagedFiles.map(\.finalURL))
+            for url in replacedFiles.sorted(by: pathOrder) where fileExists(at: url) {
                 let backup = Backup(temporaryURL: temporaryURL(), originalURL: url)
                 try FileManager.default.moveItem(at: url, to: backup.temporaryURL)
-                commitState.backups.append(backup)
-            }
-
-            for stagedFile in stagedFiles where fileExists(at: stagedFile.finalURL) &&
-                !removalRoots.contains(where: { contains($0, stagedFile.finalURL) }) {
-                let backup = Backup(temporaryURL: temporaryURL(), originalURL: stagedFile.finalURL)
-                try FileManager.default.moveItem(at: stagedFile.finalURL, to: backup.temporaryURL)
                 commitState.backups.append(backup)
             }
 
@@ -95,16 +106,6 @@ final class FileOutput {
             Failed to commit generated output: \(commitError)
             Automatic recovery was incomplete. Recovery files were retained in the temporary directory.
             \(recoveryFailures.joined(separator: "\n"))
-            """)
-        }
-    }
-
-    func discard() throws {
-        let failures = removeStagedFiles()
-        guard failures.isEmpty else {
-            throw TransactionError(description: """
-            Failed to discard staged generated output. The files were retained for recovery.
-            \(failures.joined(separator: "\n"))
             """)
         }
     }
@@ -200,31 +201,6 @@ final class FileOutput {
         } catch {
             return "\(context): \(error)"
         }
-    }
-
-    private func minimalRemovalRoots() -> [URL] {
-        let candidates = urlsToRemove
-            .map { url in
-                (url: url, components: url.standardizedFileURL.pathComponents)
-            }
-            .sorted { lhs, rhs in
-                lhs.components.lexicographicallyPrecedes(rhs.components)
-            }
-        var roots: [(url: URL, components: [String])] = []
-        for candidate in candidates {
-            if let currentRoot = roots.last,
-               candidate.components.starts(with: currentRoot.components) {
-                continue
-            }
-            roots.append(candidate)
-        }
-        return roots.map(\.url).sorted(by: pathOrder)
-    }
-
-    private func contains(_ parent: URL, _ child: URL) -> Bool {
-        let parentComponents = parent.standardizedFileURL.pathComponents
-        let childComponents = child.standardizedFileURL.pathComponents
-        return childComponents.starts(with: parentComponents)
     }
 
     private func pathOrder(_ lhs: URL, _ rhs: URL) -> Bool {

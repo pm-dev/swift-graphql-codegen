@@ -38,7 +38,7 @@ public struct Codegen: Sendable {
     }
 
     public func run() async throws {
-        let start = Date()
+        let start = ContinuousClock.now
         let preparedInput = try await prepareInput()
         let resolvedDocuments = try DocumentsResolver(
             schema: preparedInput.schema,
@@ -54,23 +54,8 @@ public struct Codegen: Sendable {
             print("Warning: \(diagnostic)")
         }
 
-        let fileOutput = FileOutput()
-        do {
-            try outputPlan.write(using: fileOutput)
-        } catch {
-            let generationError = error
-            do {
-                try fileOutput.discard()
-            } catch {
-                throw Codegen.Error(description: """
-                Failed to generate output: \(generationError)
-                Failed to discard staged output: \(error)
-                """)
-            }
-            throw generationError
-        }
-        try fileOutput.execute()
-        print("Codegen completed in \((Date().timeIntervalSince(start) * 1000).rounded() / 1000) seconds")
+        try FileOutput.transaction(outputPlan.write)
+        print("Codegen completed in \(start.duration(to: .now))")
     }
 
     private func prepareInput() async throws -> PreparedInput {

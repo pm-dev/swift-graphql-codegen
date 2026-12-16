@@ -108,7 +108,7 @@ struct DocumentsWriter {
         }
         let generated = documentPlans.map { $0.document.outputURL(configuration) }
         let removed = try previouslyGeneratedFileURLs().subtracting(generated)
-        fileOutput.remove(at: removed)
+        fileOutput.removeFiles(at: removed)
     }
 
     private func previouslyGeneratedFileURLs() throws -> Set<URL> {
