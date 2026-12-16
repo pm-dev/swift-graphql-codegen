@@ -126,7 +126,7 @@ extension String {
     fileprivate func addingDefaultValue(_ defaultValue: String?, isComputed: Bool = false) -> [String] {
         guard let defaultValue else { return [self] }
         var lines: [String] = []
-        let allLines = defaultValue.components(separatedBy: .newlines)
+        let allLines = defaultValue.components(separatedBy: "\n")
         for (idx, ln) in allLines.enumerated() {
             let line: String =
                 if idx == 0 {

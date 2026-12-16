@@ -69,12 +69,7 @@ struct OperationBuilder {
     }
 
     private func addDocumentProperty(to operationStruct: inout SwiftStructBuilder) {
-        let documentText =
-            if configuration.output.documents.operations.minifyDocument {
-                operation.canonicalText
-            } else {
-                operation.documentText
-            }
+        let documentText = operation.text(minified: configuration.output.documents.operations.minifyDocument)
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,

@@ -113,6 +113,33 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func rendersNestedDefaultsWithoutOpeningSwiftComments() async throws {
+        let output = try await runCodegen(
+            document: #"query Viewer($input: Input = {values: ["a\"b\n/*/"]}) { value(input: $input) }"#,
+            schema: "input Input { values: [String] } type Query { value(input: Input): Int }"
+        )
+        #expect(output.contains(#"/* {values: ["a\"b\n/ * /"]} */"#))
+    }
+
+    @Test
+    func preservesSignificantBytesInUnminifiedDocuments() async throws {
+        let schema = "type Query { value: Int! }"
+        let crlf = try await runCodegen(
+            document: "query Value {\r\n  value\r\n}",
+            schema: schema,
+            minifyDocument: false
+        )
+        #expect(crlf.contains(#"static let document = "query Value {\r\n  value\r\n}""#))
+
+        let whitespace = try await runCodegen(
+            document: "query Value {\n  \n  value\n}",
+            schema: schema,
+            minifyDocument: false
+        )
+        #expect(whitespace.contains("    query Value {\n      \n      value\n    }"))
+    }
+
+    @Test
     func generatesCodeForValidSchemaAndDocument() async throws {
         let generatedDirectory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,

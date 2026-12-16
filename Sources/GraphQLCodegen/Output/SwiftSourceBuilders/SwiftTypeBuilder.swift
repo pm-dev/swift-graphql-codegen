@@ -109,13 +109,13 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     func build(configuration: Configuration) -> [String] {
         let indentation = configuration.output.indentation.string
         var lines = declaration
-        lines.append(contentsOf: contents.map { $0.isWhiteSpace ? "" : indentation + $0 })
+        lines.append(contentsOf: contents.map { $0.isEmpty ? "" : indentation + $0 })
         lines.append(contentsOf: buildInitializers(indentation: indentation))
         for nested in nestedTypes {
             lines.append("")
             lines.append(
                 contentsOf: nested.build(configuration: configuration).map {
-                    $0.isWhiteSpace ? "" : indentation + $0
+                    $0.isEmpty ? "" : indentation + $0
                 }
             )
         }
@@ -183,9 +183,5 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
 extension String {
     fileprivate var documentationCommentLines: [String] {
         components(separatedBy: .newlines).map { line in "/// " + line }
-    }
-
-    fileprivate var isWhiteSpace: Bool {
-        rangeOfCharacter(from: .whitespaces.inverted) == nil
     }
 }

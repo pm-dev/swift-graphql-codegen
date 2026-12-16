@@ -225,20 +225,15 @@ enum GraphQLAST {
             switch self {
             case .int(let intValue): return "\(intValue.value)"
             case .float(let floatValue): return "\(floatValue.value)"
-            case .string(let stringValue): return "\"\(stringValue.value)\""
+            case .string(let stringValue): return SwiftSource(value: stringValue.value).singleLineStringLiteral
             case .boolean(let booleanValue): return "\(booleanValue.value)"
             case .null: return "null"
             case .enum(let enumValue): return "\(enumValue.value)"
             case .list(let list):
-                var str = "["
-                str.append(list.values.map(\.description).joined(separator: ", "))
-                str.append("]")
-                return str
+                return "[" + list.values.map(\.description).joined(separator: ", ") + "]"
             case .object(let object):
-                var str = "["
-                str.append(object.fields.map { "\($0.name): \($0.value.description)" }.joined(separator: ", "))
-                str.append("]")
-                return str
+                let fields = object.fields.map { "\($0.name.value): \($0.value.description)" }
+                return "{" + fields.joined(separator: ", ") + "}"
             }
         }
 
