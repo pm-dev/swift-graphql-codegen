@@ -5,11 +5,14 @@ import Foundation
 struct AnyEncodable: Encodable, Sendable {
     private let encoder: @Sendable (Encoder) throws -> Void
     init<T: Encodable & Sendable>(_ value: T) {
-        self.encoder = { encoder in try value.encode(to: encoder) }
+        self.encoder = { encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(value)
+        }
     }
     init?<T: Encodable & Sendable>(_ value: T?) {
         guard let value else { return nil }
-        self.encoder = { encoder in try value.encode(to: encoder) }
+        self.init(value)
     }
     func encode(to encoder: Encoder) throws {
         try self.encoder(encoder)
@@ -111,7 +114,7 @@ enum GraphQLNullable<T>: Encodable, Hashable, Sendable where T: Encodable & Hash
     }
 }
 
-enum GraphQLResponse<Data>: Decodable where Data: Decodable, Data: Sendable {
+enum GraphQLResponse<Data>: Decodable, Sendable where Data: Decodable, Data: Sendable {
     struct ExecutionResult: Sendable {
         let data: Data?
         let errors: [GraphQLError]?
@@ -303,17 +306,11 @@ private struct Body: Encodable {
 }
 
 private func persistedOperationHash(_ document: String) -> String {
-    let digits = Array("0123456789abcdef".utf8)
-    let capacity = 2 * SHA256.Digest.byteCount
-    return String(unsafeUninitializedCapacity: capacity) { buffer -> Int in
-        var next = buffer.baseAddress!
-        for byte in SHA256.hash(data: Data(document.utf8)) {
-            next[0] = digits[Int(byte >> 4)]
-            next[1] = digits[Int(byte & 0x0f)]
-            next += 2
-        }
-        return capacity
+    let digits = Array("0123456789abcdef")
+    let characters = SHA256.hash(data: Data(document.utf8)).flatMap { byte in
+        [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
     }
+    return String(characters)
 }
 
 /// A `GraphQLOperation` represents a GraphQL document containing a single operation.
@@ -575,9 +572,7 @@ extension URLSession {
                                 case .terminated: return
                                 @unknown default: return
                                 }
-                            case .requestError(let requestError):
-                                // TODO: Support automatic persisted operation fallback for subscriptions.
-                                throw requestError
+                            case .requestError(let requestError): throw requestError
                         }
                         case .complete:
                             continuation.finish()

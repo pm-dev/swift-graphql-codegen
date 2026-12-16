@@ -7,7 +7,7 @@
     "check": "npm run generate && tsc --noEmit && wrangler deploy --dry-run --outdir .wrangler/dry-run",
     "deploy": "npm run generate && wrangler deploy",
     "dev": "npm run generate && wrangler dev",
-    "generate": "node scripts/generate-registered-operations.mjs && wrangler types src/worker-configuration.d.ts"
+    "generate": "wrangler types src/worker-configuration.d.ts"
   },
   "dependencies": {
     "@graphql-yoga/plugin-apq": "^4.0.0",

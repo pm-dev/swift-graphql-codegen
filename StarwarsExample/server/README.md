@@ -5,8 +5,7 @@ A static GraphQL API for the Swift Star Wars example, deployed as a Cloudflare W
 ## Endpoints
 
 - `/graphql` accepts arbitrary GraphQL operations and supports automatic persisted queries (APQ).
-- `/graphql-registered` accepts only the operations checked into
-  `../client-build-plugin/iOS/GraphQL`.
+- `/graphql-registered` accepts only the operations in [the Swift API manifest](src/registered-operations.generated.json).
 - `/graphiql` opens GraphiQL against `/graphql`.
 
 The mutation returns its input without persisting it. The subscription emits `NEW_HOPE` once and then completes.
@@ -18,10 +17,11 @@ npm install
 npm run dev
 ```
 
-The registered-operation allowlist is generated from the client operations before development, checks, and deployment. Regenerate it directly after changing an operation with:
+The Worker imports the manifest generated from `../client-swift-api/iOS/GraphQL`.
+After changing those operations, run this command from the server directory on macOS and commit the updated manifest before deploying.
 
 ```sh
-npm run generate
+swift run --package-path ../client-swift-api/Packages/GraphQL Codegen
 ```
 
 Validate the TypeScript and Worker bundle with:

@@ -168,7 +168,7 @@ struct URLSessionWriter: SupportOutput {
                                         case .terminated: return
                                         @unknown default: return
                                         }
-                                    \(subscriptionRequestErrorHandling())
+                                    case .requestError(let requestError): throw requestError
                                 }
                                 case .complete:
                                     continuation.finish()
@@ -343,18 +343,5 @@ struct URLSessionWriter: SupportOutput {
             /// - Important: Automatic persisted operations are not supported for subscriptions. Subscription
             /// requests always include the full operation document.
         """
-    }
-
-    private func subscriptionRequestErrorHandling() -> String {
-        switch configuration.output.support.HTTPSupport?.persistedOperations {
-        case .automatic:
-            """
-            case .requestError(let requestError):
-                                            // TODO: Support automatic persisted operation fallback for subscriptions.
-                                            throw requestError
-            """
-        case .none, .registered:
-            "case .requestError(let requestError): throw requestError"
-        }
     }
 }

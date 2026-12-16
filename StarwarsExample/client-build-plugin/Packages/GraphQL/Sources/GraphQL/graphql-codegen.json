@@ -13,6 +13,7 @@
         }
       },
       "enums": {
+        "conformances": ["Encodable", "Sendable", "CaseIterable"],
         "caseConversion": {
           "from": "macro",
           "to": "lowerCamel"

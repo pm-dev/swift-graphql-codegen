@@ -193,6 +193,39 @@ struct GraphQLRequestTests {
     }
 
     @Test
+    func erasedValuesUseTheConfiguredDateStrategy() throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let value = Date(timeIntervalSince1970: 123)
+        let optional: Fixtures.AnyEncodable? = Fixtures.AnyEncodable(Optional(value))
+        let erased = try #require(optional)
+        #expect(try encoder.encode(erased) == encoder.encode(value))
+    }
+
+    @Test(arguments: ["success", "miss", "ordinary"])
+    func automaticPersistenceRetriesOnlyOnce(scenario: String) async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PersistedQueryProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let retry = TrackingURLQueryEncoder()
+        let request = try GraphQLRequest(
+            query: operation,
+            endpoint: endpoint.appending(path: scenario),
+            strategy: .GETWithAutomaticPersistedOperations(retryPolicy: .GET(queryEncoder: retry))
+        )
+        do {
+            let result = try await session.request(request)
+            #expect(result.data?.node.__typename == "Person")
+            #expect(scenario == "success")
+        } catch let error as GraphQLResponse<NodeQuery.Data>.RequestError {
+            #expect(scenario != "success")
+            #expect(error.errors.first?.message == (scenario == "ordinary" ? "Denied" : "PersistedQueryNotFound"))
+        }
+        #expect(retry.encodeCount == (scenario == "ordinary" ? 0 : 1))
+    }
+
+    @Test
     func automaticPersistedOperationDefersGETRetryEncoding() throws {
         let retryEncoder = TrackingURLQueryEncoder()
         let request = try GraphQLRequest(
@@ -315,14 +348,50 @@ struct GraphQLRequestTests {
         #expect(initialEncoder.persistRequestCount == 0)
         #expect(retryEncoder.persistRequestCount == 1)
     }
+}
 
-    private func formDecodedQueryItems(from url: URL) throws -> [URLEncodedQueryItem] {
-        let query = try #require(url.query(percentEncoded: true))
-        return try query.split(separator: "&").map { parameter in
-            let components = parameter.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            let name = try #require(components.first?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
-            let value = try #require(components.last?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
-            return URLEncodedQueryItem(name: name, value: value)
-        }
+private func formDecodedQueryItems(from url: URL) throws -> [URLEncodedQueryItem] {
+    let query = try #require(url.query(percentEncoded: true))
+    return try query.split(separator: "&").map { parameter in
+        let components = parameter.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        let name = try #require(components.first?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
+        let value = try #require(components.last?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
+        return URLEncodedQueryItem(name: name, value: value)
     }
+}
+
+private final class PersistedQueryProtocol: URLProtocol {
+    // swiftlint:disable:next non_overridable_class_declaration static_over_final_class
+    override class func canInit(with _: URLRequest) -> Bool { true }
+    // swiftlint:disable:next non_overridable_class_declaration static_over_final_class
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: 200,
+                  httpVersion: nil,
+                  headerFields: ["Content-Type": "application/json"]
+              )
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let items = try? formDecodedQueryItems(from: url)
+        let hasDocument = items?.contains { $0.name == "query" && $0.value == NodeQuery.document } == true
+        let body: String
+        if url.lastPathComponent == "ordinary" {
+            body = #"{"errors":[{"message":"Denied"}]}"#
+        } else if hasDocument && url.lastPathComponent == "success" {
+            body = #"{"data":{"node":{"__typename":"Person","id":"1","name":"A","email":"a@example.com"}}}"#
+        } else {
+            body = #"{"errors":[{"message":"PersistedQueryNotFound"}]}"#
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

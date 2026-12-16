@@ -1,3 +1,4 @@
+import GraphQL
 import SwiftUI
 
 struct ContentView: View {
@@ -50,7 +51,7 @@ struct ContentView: View {
     }
 
     private var episodeOptions: some View {
-        ForEach(EpisodeChoice.allCases) { episode in
+        ForEach(GraphQL.Episode.allCases, id: \.self) { episode in
             Text(episode.title).tag(episode)
         }
     }

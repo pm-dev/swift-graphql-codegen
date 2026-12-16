@@ -26,17 +26,11 @@ struct DefaultEncodersWriter: SupportOutput {
     private var persistedOperationHashSource: String {
         """
         private func persistedOperationHash(_ document: String) -> String {
-            let digits = Array("0123456789abcdef".utf8)
-            let capacity = 2 * SHA256.Digest.byteCount
-            return String(unsafeUninitializedCapacity: capacity) { buffer -> Int in
-                var next = buffer.baseAddress!
-                for byte in SHA256.hash(data: Data(document.utf8)) {
-                    next[0] = digits[Int(byte >> 4)]
-                    next[1] = digits[Int(byte & 0x0f)]
-                    next += 2
-                }
-                return capacity
+            let digits = Array("0123456789abcdef")
+            let characters = SHA256.hash(data: Data(document.utf8)).flatMap { byte in
+                [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
             }
+            return String(characters)
         }
         """
     }
