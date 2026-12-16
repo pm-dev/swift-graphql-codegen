@@ -1,9 +1,67 @@
-import PluginFixtures
+import Foundation
 import Testing
+@testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
     @Test
     func buildToolPluginGeneratesCompilableSources() {
         #expect(String(describing: PluginFixture().operationType) == "ValueQuery")
+    }
+
+    @Test
+    func decodesFragmentsUsingEffectiveOperationVariables() throws {
+        let decode = GraphQLRequest<DetailsQuery>.defaultDecoder
+        let basic = Data(#"{"data":{"viewer":{"id":"1"}}}"#.utf8)
+        let full = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"}}}"#.utf8)
+        guard case .executionResult(let hidden) = try decode(DetailsQuery(show: .value(false)), basic),
+              case .executionResult(let visible) = try decode(DetailsQuery(), full) else {
+            Issue.record("Expected execution results")
+            return
+        }
+        let id: String = try #require(hidden.data).viewer.id
+        #expect(id == "1")
+        #expect(hidden.data?.viewer.__CompanionDetails == nil)
+        #expect(visible.data?.viewer.__CompanionDetails?.name == "Leia")
+    }
+
+    @Test
+    func decodesConditionalSubfieldsOfARequiredObject() throws {
+        let decoder = JSONDecoder()
+        let basic = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
+        #expect(basic.viewer.id == "1")
+        #expect(basic.viewer.name == nil)
+
+        let full = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1","name":"Leia"}}"#.utf8))
+        #expect(full.viewer.name == "Leia")
+    }
+
+    @Test
+    func keepsSharedListFieldsRequiredWhenTheFirstBranchIsSkipped() throws {
+        let decoder = JSONDecoder()
+        let response = Data(#"{"viewer":{"friends":[{"id":"1"}]}}"#.utf8)
+        let result = try decoder.decode(FriendsQuery.Data.self, from: response)
+        #expect(result.viewer.friends[0].id == "1")
+        #expect(result.viewer.friends[0].name == nil)
+
+        let missingID = Data(#"{"viewer":{"friends":[{}]}}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(FriendsQuery.Data.self, from: missingID)
+        }
+    }
+
+    @Test
+    func decodesCompanionFragmentOnlyForHumanParents() throws {
+        let data = Data(
+            """
+            {"heroes":[
+              {"__typename":"Human","companion":{"id":"1","name":"Leia"}},
+              {"__typename":"Droid","companion":{"id":"2"}}
+            ]}
+            """.utf8
+        )
+
+        let result = try JSONDecoder().decode(CompanionsQuery.Data.self, from: data)
+        #expect(result.heroes[0].companion.__CompanionDetails?.name == "Leia")
+        #expect(result.heroes[1].companion.__CompanionDetails == nil)
     }
 }
