@@ -75,6 +75,10 @@ struct HeroQuery: GraphQLQuery {
 - Named fragments remain separate types so you can extend and reuse them across operations.
 - Only schema types referenced by an operation are generated.
 
+Named fragments use a property named `__` followed by the fragment name. The fragment `typename`
+uses `__typenameFragment`. If two fragments or a field alias would share a property, generation
+fails. Rename a fragment or change the alias to make the properties distinct.
+
 The [Star Wars example](StarwarsExample) demonstrates the generator. The
 [generated Node query](Tests/Fixtures/Generated/Operations/NodeQuery.graphql.swift) shows a complete generated operation.
 
