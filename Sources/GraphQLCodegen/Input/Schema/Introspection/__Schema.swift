@@ -1,5 +1,5 @@
-// periphery:ignore:all - Retain the complete schema projection for future codegen features.
-/// Mirrors the schema introspection response produced by `IntrospectionQuery`.
+// periphery:ignore:all - Retain type metadata for future codegen features.
+/// Decodes schema types for Swift generation. GraphQL.js reads directives from the original JSON.
 ///
 /// Keep this boundary model aligned with:
 /// https://spec.graphql.org/September2025/#sec-Schema-Introspection.Schema-Introspection-Schema
@@ -272,13 +272,6 @@ struct __Schema: Decodable {
         }
     }
 
-    struct __Directive: Decodable {
-        let name: String
-        let description: String?
-        let args: [__InputValue]
-        let isRepeatable: Bool
-    }
-
     struct __Field: Decodable {
         let name: String
         let description: String?
@@ -326,7 +319,6 @@ struct __Schema: Decodable {
     let queryType: __TypeRef.Object
     let mutationType: __TypeRef.Object?
     let subscriptionType: __TypeRef.Object?
-    let directives: [__Directive]
 }
 
 private enum IntrospectionDeprecationCodingKeys: String, CodingKey {
@@ -397,8 +389,7 @@ extension __Schema {
                 types: types.map { $0.applying(policy) },
                 queryType: queryType,
                 mutationType: mutationType,
-                subscriptionType: subscriptionType,
-                directives: directives.map { $0.applying(policy) }
+                subscriptionType: subscriptionType
             )
         }
     }
@@ -461,17 +452,6 @@ extension __Schema.__Field {
                 deprecation: nil
             )
         }
-    }
-}
-
-extension __Schema.__Directive {
-    fileprivate func applying(_ policy: Configuration.Input.DeprecationPolicy) -> Self {
-        Self(
-            name: name,
-            description: description,
-            args: args.compactMap { $0.applying(policy) },
-            isRepeatable: isRepeatable
-        )
     }
 }
 
