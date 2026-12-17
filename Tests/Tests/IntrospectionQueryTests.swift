@@ -48,11 +48,14 @@ struct IntrospectionQueryTests {
 
     @Test(arguments: ["LIST", "NON_NULL"])
     func explainsTruncatedTypeReferences(kind: String) {
-        let truncated = Data(#"{"kind":"\#(kind)","name":null}"#.utf8)
+        let truncated = Data(#"{"kind":"LIST","ofType":{"kind":"\#(kind)","name":null}}"#.utf8)
         #expect {
             try JSONDecoder().decode(__Schema.__TypeRef.self, from: truncated)
         } throws: { error in
-            String(describing: error).contains("greater type depth")
+            guard case DecodingError.keyNotFound(let key, let context) = error else { return false }
+            return key.stringValue == "ofType"
+                && context.codingPath.map(\.stringValue) == ["ofType"]
+                && context.debugDescription.contains("greater type depth")
         }
     }
 

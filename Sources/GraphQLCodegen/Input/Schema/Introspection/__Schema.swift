@@ -211,10 +211,16 @@ struct __Schema: Decodable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             let kind = try container.decode(__TypeKind.self, forKey: .kind)
             if kind == .LIST || kind == .NON_NULL, !container.contains(.ofType) {
-                throw Codegen.Error(description: """
-                Incomplete introspection type reference. A \(kind) wrapper is missing its 'ofType' selection.
-                Supply an introspection JSON file generated with a greater type depth.
-                """)
+                throw DecodingError.keyNotFound(
+                    CodingKeys.ofType,
+                    DecodingError.Context(
+                        codingPath: decoder.codingPath,
+                        debugDescription: """
+                        Incomplete introspection type reference. A \(kind) wrapper is missing its 'ofType' selection.
+                        Supply an introspection JSON file generated with a greater type depth.
+                        """
+                    )
+                )
             }
             switch kind {
             case .SCALAR: self = try .SCALAR(_container().decode(Scalar.self))
