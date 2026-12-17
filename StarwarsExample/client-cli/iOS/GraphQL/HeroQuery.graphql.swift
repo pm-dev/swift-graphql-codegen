@@ -28,6 +28,8 @@ struct HeroQuery: GraphQLQuery {
     }
     """#
 
+    static let operationIdentifier = computeOperationIdentifier()
+
     let variables: Variables
 
     let extensions: [String: AnyEncodable]?

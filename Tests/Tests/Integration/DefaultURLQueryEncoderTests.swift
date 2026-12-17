@@ -9,6 +9,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = nil
         static let document = "{viewer{id}}"
+        static let operationIdentifier = computeOperationIdentifier()
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -19,6 +20,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "CurrentUser"
         static let document = "query CurrentUser{viewer{id}}"
+        static let operationIdentifier = computeOperationIdentifier()
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -29,6 +31,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "Described"
         static let document = "query Described{viewer{id}}"
+        static let operationIdentifier = computeOperationIdentifier()
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -52,6 +55,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "Parameterized"
         static let document = "query Parameterized($includeDetails:Boolean!){viewer{id}}"
+        static let operationIdentifier = computeOperationIdentifier()
 
         let variables = Variables(includeDetails: true)
         let extensions: [String: Fixtures.AnyEncodable]? = [

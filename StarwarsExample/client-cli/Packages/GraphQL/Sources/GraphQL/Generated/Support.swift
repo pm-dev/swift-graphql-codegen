@@ -357,7 +357,7 @@ private struct Body: Encodable {
             var persistedExtensions = extensions ?? [:]
             persistedExtensions["persistedQuery"] = AnyEncodable([
                 "version": AnyEncodable(1),
-                "sha256Hash": AnyEncodable(persistedOperationHash(Operation.document))
+                "sha256Hash": AnyEncodable(Operation.operationIdentifier)
             ])
             extensions = persistedExtensions
         }
@@ -366,14 +366,6 @@ private struct Body: Encodable {
         self.variables = operation.requestVariables
         self.extensions = extensions
     }
-}
-
-private func persistedOperationHash(_ document: String) -> String {
-    let digits = Array("0123456789abcdef")
-    let characters = SHA256.hash(data: Data(document.utf8)).flatMap { byte in
-        [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
-    }
-    return String(characters)
 }
 
 /// A `GraphQLOperation` represents a GraphQL document containing a single operation.
@@ -387,6 +379,9 @@ public protocol GraphQLOperation: Sendable {
     /// an operation definition and zero or more fragment definitions.
     /// https://spec.graphql.org/September2026/#sec-Document
     static var document: String { get }
+
+    /// The SHA-256 hash of the UTF-8 bytes of the operation document.
+    static var operationIdentifier: String { get }
 
     /// The parameterized variables to execute the operation with.
     /// https://spec.graphql.org/September2026/#sec-Language.Variables
@@ -404,6 +399,14 @@ public protocol GraphQLOperation: Sendable {
 }
 
 extension GraphQLOperation {
+    public static func computeOperationIdentifier() -> String {
+        let digits = Array("0123456789abcdef")
+        let characters = SHA256.hash(data: Array(document.utf8)).flatMap { byte in
+            [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
+        }
+        return String(characters)
+    }
+
     public var requestVariables: AnyEncodable? {
         let requestVariables: AnyEncodable = AnyEncodable(variables)
         return requestVariables

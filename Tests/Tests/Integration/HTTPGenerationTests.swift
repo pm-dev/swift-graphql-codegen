@@ -47,7 +47,7 @@ struct HTTPGenerationTests {
         }
         if case .registered(let allowUnregisteredOperations) = persistence {
             #expect(parameters.contains("useRegisteredOperation: Bool = true") == allowUnregisteredOperations)
-            #expect(support.contains("persistedOperationHash(Operation.document)"))
         }
+        #expect(support.contains("Operation.operationIdentifier") == (persistence != nil))
     }
 }

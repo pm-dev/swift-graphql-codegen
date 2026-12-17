@@ -246,6 +246,19 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
 
+### Persisted operation identifiers
+
+With automatic or registered persistence enabled, each generated operation stores its SHA-256 identifier
+in a Swift `static let`. Swift computes it on first access and shares it across requests and retries.
+The hash covers the exact UTF-8 bytes of `document`, including any formatting preserved by the generator.
+
+Regenerate support and operations together. If you implement `GraphQLOperation` by hand in a client
+with persistence enabled, use the same declaration as generated operations.
+
+```swift
+static let operationIdentifier = computeOperationIdentifier()
+```
+
 ### Automatic persisted queries
 
 Generated HTTP requests send the full operation document by default. If your server supports
