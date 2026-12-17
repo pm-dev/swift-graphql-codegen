@@ -43,6 +43,13 @@ query Count($offset: Int!, $bounds: Bounds!) {
   count(offset: $offset, bounds: $bounds)
 }
 
+query MetatypeNames {
+  type: viewer { name }
+  protocol: viewer { id }
+  keys: viewer { Type: name Protocol: id ...CompanionDetails }
+  ...CurrentValue
+}
+
 query EscapedNames {
   choice
   string: viewer { name }

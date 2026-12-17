@@ -119,6 +119,22 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesMetatypeNamesAsNestedTypesAndKeys() throws {
+        let json = Data("""
+        {
+          "type": {"name":"Leia"}, "protocol": {"id":"1"},
+          "keys": {"Type":"Ada","Protocol":"2","name":"Ada"},
+          "value":"DEADBEEF-0000-4000-8000-000000000000"
+        }
+        """.utf8)
+        let result = try JSONDecoder().decode(MetatypeNamesQuery.Data.self, from: json)
+        #expect(result.type.name == "Leia")
+        #expect(result.protocol.id == "1")
+        #expect(result.keys.Type == "Ada")
+        #expect(result.keys.Protocol == "2")
+    }
+
+    @Test
     func decodesEscapedKeysAndNestedStringType() throws {
         let json = Data("""
         {"choice":"_","string":{"name":"Leia"},"_":"Query","init":"Query","value":"00000000-0000-0000-0000-000000000001"}
