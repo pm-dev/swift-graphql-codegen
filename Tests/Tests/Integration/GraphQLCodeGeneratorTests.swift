@@ -874,19 +874,52 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
-    func qualifiesShadowedIntAndRejectsTopLevelString() async throws {
+    func qualifiesShadowedInt() async throws {
         let output = try await runCodegen(
             document: "query Viewer { int: viewer { count } count }",
             schema: "type Query { viewer: Query! count: Int! }"
         )
         #expect(output.contains("let count: Swift.Int"))
 
-        await expectCodegenError(containing: "shadows Swift.String") {
-            try await runCodegen(
-                document: "query Viewer { ...string } fragment string on Query { count }",
-                schema: "type Query { count: Int! }"
-            )
+        let topLevel = try await runCodegen(
+            document: "query Viewer { ...Int } fragment Int on Query { count }",
+            schema: "type Query { count: Int! }"
+        )
+        #expect(topLevel.contains("count: Swift.Int"))
+    }
+
+    @Test
+    func qualifiesDefaultScalarTypeShadowedByFragment() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { ...String } fragment String on Query { label }",
+            schema: "scalar Label type Query { label: Label! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias Label = Swift.String"))
+    }
+
+    @Test(arguments: ["String", "Int", "Int32", "Bool", "Double", "Error"])
+    func preservesScalarMappingsToFragments(_ typeName: String) async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { payload ...\(typeName) } fragment \(typeName) on Query { message }",
+            schema: "scalar Payload type Query { payload: Payload! message: String! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: typeName)
         }
+        #expect(output.contains("typealias Payload = \(typeName)"))
+    }
+
+    @Test
+    func preservesExplicitlyQualifiedScalarMapping() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { ...Double } fragment Double on Query { amount }",
+            schema: "scalar Amount type Query { amount: Amount! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.schema.scalars.scalarMapping["Amount"] = .scalar(typeName: "Swift.Double")
+        }
+        #expect(output.contains("typealias Amount = Swift.Double"))
     }
 
     @Test
@@ -1380,17 +1413,17 @@ struct GraphQLCodeGeneratorTests {
         #expect(output.contains("typealias Label = String"))
     }
 
-    @Test
-    func preservesReferencesToOtherGeneratedScalarsWithoutAModule() async throws {
+    @Test(arguments: ["URL", "Double"])
+    func preservesReferencesToOtherGeneratedScalarsWithoutAModule(_ target: String) async throws {
         let output = try await runCodegen(
-            document: "query Viewer { url imageURL }",
-            schema: "scalar URL scalar ImageURL type Query { url: URL! imageURL: ImageURL! }",
+            document: "query Viewer { value alias }",
+            schema: "scalar \(target) scalar Alias type Query { value: \(target)! alias: Alias! }",
             outputRelativePath: "SchemaTypes/Schema.swift"
         ) {
-            $0.output.schema.scalars.scalarMapping["ImageURL"] = .scalar(typeName: "URL")
+            $0.output.schema.scalars.scalarMapping["Alias"] = .scalar(typeName: target)
         }
-        #expect(output.contains("typealias URL = String"))
-        #expect(output.contains("typealias ImageURL = URL"))
+        #expect(output.contains("typealias \(target) = String"))
+        #expect(output.contains("typealias Alias = \(target)"))
     }
 
     @Test(arguments: ["Double", "Swift.Double", "Swift::Double"])

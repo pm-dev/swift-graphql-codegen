@@ -7,6 +7,23 @@ fragment CurrentValue on Query {
   value
 }
 
+query ShadowedScalars {
+  ...Swift
+  ...Int
+}
+
+fragment Swift on Query {
+  ...String
+}
+
+fragment String on Query {
+  viewer { name }
+}
+
+fragment Int on Query {
+  count(offset: 0, bounds: { limits: [1] })
+}
+
 query ScalarNames($enabled: Boolean!, $input: Scores!) {
   flag(enabled: $enabled, input: $input)
   choice

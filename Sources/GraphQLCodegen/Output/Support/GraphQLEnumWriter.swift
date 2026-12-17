@@ -5,9 +5,9 @@ struct GraphQLEnumWriter: SupportOutput {
 
     var source: String {
         """
-        \(accessLevel)enum GraphQLEnum<T> where T: \(types[.rawRepresentable]), T.RawValue == String {
+        \(accessLevel)enum GraphQLEnum<T> where T: \(types[.rawRepresentable]), T.RawValue == \(types[.string]) {
             case known(T)
-            case unknown(String)
+            case unknown(\(types[.string]))
         }
 
         extension GraphQLEnum: \(types[.equatable]) where T: \(types[.equatable]) {}
@@ -16,7 +16,7 @@ struct GraphQLEnumWriter: SupportOutput {
 
         extension GraphQLEnum: \(types[.codable]) {
             \(accessLevel)init(from decoder: \(types[.decoder])) throws {
-                let rawValue = try decoder.singleValueContainer().decode(String.self)
+                let rawValue = try decoder.singleValueContainer().decode(\(types[.string]).self)
                 if let value = T(rawValue: rawValue) {
                     self = .known(value)
                 } else {

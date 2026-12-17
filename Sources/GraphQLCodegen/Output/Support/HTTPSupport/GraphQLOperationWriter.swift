@@ -28,12 +28,12 @@ struct GraphQLOperationWriter: SupportOutput {
 
             /// The optional name of the operation.
             /// https://spec.graphql.org/September2026/#sec-Execution
-            static var operationName: String? { get }
+            static var operationName: \(types[.string])? { get }
 
             /// The executable string operated on by a GraphQL service, containing
             /// an operation definition and zero or more fragment definitions.
             /// https://spec.graphql.org/September2026/#sec-Document
-            static var document: String { get }
+            static var document: \(types[.string]) { get }
 
             /// The parameterized variables to execute the operation with.
             /// https://spec.graphql.org/September2026/#sec-Language.Variables
@@ -44,7 +44,7 @@ struct GraphQLOperationWriter: SupportOutput {
             var requestVariables: AnyEncodable? { get }\(responseDecodingContextRequirement())
 
             /// Metadata associated with the operation to include in the request.
-            var extensions: [String: AnyEncodable]? { get }
+            var extensions: [\(types[.string]): AnyEncodable]? { get }
 
             associatedtype Variables: \(types[.encodable]), \(types[.sendable])
             associatedtype Data: \(types[.decodable]), \(types[.sendable])

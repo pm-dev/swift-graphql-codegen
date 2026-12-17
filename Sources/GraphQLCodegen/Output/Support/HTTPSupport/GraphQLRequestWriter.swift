@@ -194,7 +194,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 endpoint: \(types[.url]),
                 automaticPersistedOperations: \(types[.bool]) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
@@ -222,7 +222,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 endpoint: \(types[.url]),
                 useRegisteredOperation: \(types[.bool]) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
@@ -247,7 +247,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 operation: Operation,
                 endpoint: \(types[.url]),
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
@@ -321,7 +321,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 query: Operation,
                 endpoint: \(types[.url]),
                 strategy: QueryStrategy = .GETWithAutomaticPersistedOperations(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
                 let persistedOperationRetry: PersistedOperationRetry?
                 switch strategy {
@@ -401,7 +401,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 endpoint: \(types[.url]),
                 useRegisteredOperation: \(types[.bool]) = true,
                 strategy: QueryStrategy = .GET(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
                 switch strategy {
                 case .GET(let queryEncoder):
@@ -455,7 +455,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 query: Operation,
                 endpoint: \(types[.url]),
                 strategy: QueryStrategy = .GET(),
-                accept: String = "application/graphql-response+json, application/json;q=0.9"
+                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
                 switch strategy {
                 case .GET(let queryEncoder):

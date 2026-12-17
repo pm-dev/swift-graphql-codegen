@@ -1,11 +1,20 @@
 import struct Foundation.Data
 import class Foundation.JSONDecoder
 import enum Swift.DecodingError
+import struct Swift.String
 import typealias Swift.Void
 import Testing
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
+    @Test
+    func decodesFragmentsNamedAfterSwiftScalars() throws {
+        let json = Data(#"{"viewer":{"name":"Leia"},"count":7}"#.utf8)
+        let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)
+        #expect(result.__Swift.__String.viewer.name == "Leia")
+        #expect(result.__Int.count == 7)
+    }
+
     @Test
     func decodesEscapedKeysAndNestedStringType() throws {
         let json = Data("""

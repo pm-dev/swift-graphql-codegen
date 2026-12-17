@@ -21,7 +21,7 @@ struct GraphQLResponseWriter: SupportOutput {
                 }
 
                 \(accessLevel)let outcome: Outcome
-                \(accessLevel)let extensions: [String: JSONValue]?
+                \(accessLevel)let extensions: [\(types[.string]): JSONValue]?
 
                 \(accessLevel)var data: Data? {
                     switch outcome {
@@ -40,13 +40,13 @@ struct GraphQLResponseWriter: SupportOutput {
 
             \(accessLevel)struct RequestError: \(types[.error]), \(types[.sendable]) {
                 \(accessLevel)let errors: [GraphQLError]
-                \(accessLevel)let extensions: [String: JSONValue]?
+                \(accessLevel)let extensions: [\(types[.string]): JSONValue]?
             }
 
             case executionResult(ExecutionResult)
             case requestError(RequestError)
 
-            private enum CodingKeys: String, \(types[.codingKey]) {
+            private enum CodingKeys: \(types[.string]), \(types[.codingKey]) {
                 case data
                 case errors
                 case extensions
@@ -55,7 +55,7 @@ struct GraphQLResponseWriter: SupportOutput {
             \(accessLevel)init(from decoder: \(types[.decoder])) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 let errors = try container.decodeIfPresent([GraphQLError].self, forKey: .errors) ?? []
-                let extensions = try container.decodeIfPresent([String: JSONValue].self, forKey: .extensions)
+                let extensions = try container.decodeIfPresent([\(types[.string]): JSONValue].self, forKey: .extensions)
                 let outcome: ExecutionResult.Outcome
                 if let data = try container.decodeIfPresent(Data.self, forKey: .data) {
                     outcome = errors.isEmpty ? .success(data) : .partial(data, errors: errors)
@@ -84,23 +84,23 @@ struct GraphQLResponseWriter: SupportOutput {
         return """
         /// Carries the effective Boolean operation variables needed to decode conditional fragment spreads.
         \(accessLevel)struct GraphQLResponseDecodingContext: \(types[.sendable]) {
-            \(accessLevel)let directiveVariables: [String: \(types[.bool])]
+            \(accessLevel)let directiveVariables: [\(types[.string]): \(types[.bool])]
 
-            private static let ancestorTypenames = \(types[.taskLocal])<[String?]>(wrappedValue: [])
+            private static let ancestorTypenames = \(types[.taskLocal])<[\(types[.string])?]>(wrappedValue: [])
 
             /// Creates a context from effective directive values, including applied operation defaults.
-            \(accessLevel)init(directiveVariables: [String: \(types[.bool])]) {
+            \(accessLevel)init(directiveVariables: [\(types[.string]): \(types[.bool])]) {
                 self.directiveVariables = directiveVariables
             }
 
             \(accessLevel)static func withAncestorTypename<Value>(
-                _ typename: String?,
+                _ typename: \(types[.string])?,
                 _ decode: () throws -> Value
             ) rethrows -> Value {
                 try ancestorTypenames.withValue(ancestorTypenames.get() + [typename], operation: decode)
             }
 
-            \(accessLevel)static func ancestorTypename(levelsUp: Int) -> String? {
+            \(accessLevel)static func ancestorTypename(levelsUp: \(types[.int])) -> \(types[.string])? {
                 let ancestors = ancestorTypenames.get()
                 let index = ancestors.count - levelsUp
                 guard ancestors.indices.contains(index) else { return nil }

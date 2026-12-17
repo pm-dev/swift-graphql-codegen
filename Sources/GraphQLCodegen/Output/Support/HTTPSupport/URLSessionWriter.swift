@@ -11,7 +11,7 @@ struct URLSessionWriter: SupportOutput {
         extension \(types[.urlSession]) {
             \(accessLevel)enum HTTPError: \(types[.error]) {
                 case invalidType(\(types[.urlResponse]))
-                case invalidContentType(String?)
+                case invalidContentType(\(types[.string])?)
                 case badResponse(\(types[.httpURLResponse]), \(types[.data])?)
             }
 
@@ -85,15 +85,15 @@ struct URLSessionWriter: SupportOutput {
 
 
             \(accessLevel)enum SubscriptionError: \(types[.error]) {
-                case eventTooLarge(maximumByteCount: Int)
-                case invalidContentType(String?)
-                case invalidMaximumBufferedResultCount(Int)
-                case invalidMaximumEventByteCount(Int)
-                case invalidMaximumLineByteCount(Int)
+                case eventTooLarge(maximumByteCount: \(types[.int]))
+                case invalidContentType(\(types[.string])?)
+                case invalidMaximumBufferedResultCount(\(types[.int]))
+                case invalidMaximumEventByteCount(\(types[.int]))
+                case invalidMaximumLineByteCount(\(types[.int]))
                 case invalidUTF8
-                case lineTooLarge(maximumByteCount: Int)
+                case lineTooLarge(maximumByteCount: \(types[.int]))
                 case missingCompleteEvent
-                case resultBufferOverflow(maximumBufferedResultCount: Int)
+                case resultBufferOverflow(maximumBufferedResultCount: \(types[.int]))
             }
 
             /// Initiates an event stream using a GraphQL subscription.
@@ -113,9 +113,9 @@ struct URLSessionWriter: SupportOutput {
             \(accessLevel)func subscribe<Subscription: GraphQLSubscription>(
                 _ request: GraphQLRequest<Subscription>,
                 decoder: @escaping @Sendable (Subscription, \(types[.data])) throws -> GraphQLResponse<Subscription.Data> = GraphQLRequest<Subscription>.defaultDecoder,
-                maximumEventByteCount: Int = 1_048_576,
-                maximumLineByteCount: Int = 1_052_672,
-                maximumBufferedResultCount: Int = 16
+                maximumEventByteCount: \(types[.int]) = 1_048_576,
+                maximumLineByteCount: \(types[.int]) = 1_052_672,
+                maximumBufferedResultCount: \(types[.int]) = 16
             ) async throws -> \(types[.asyncThrowingStream])<GraphQLResponse<Subscription.Data>.ExecutionResult, \(types[.error])> {
                 guard maximumEventByteCount > 0 else {
                     throw SubscriptionError.invalidMaximumEventByteCount(maximumEventByteCount)
@@ -209,7 +209,7 @@ struct URLSessionWriter: SupportOutput {
 
                 mutating func consume(
                     _ line: \(types[.utf8Span]),
-                    maximumByteCount: Int
+                    maximumByteCount: \(types[.int])
                 ) throws -> ServerSentEvent? {
                     var bytes = line.span
                     if isFirstLine {
@@ -269,7 +269,7 @@ struct URLSessionWriter: SupportOutput {
 
                 private func matches(
                     _ bytes: \(types[.span])<\(types[.uint8])>,
-                    _ expected: String.UTF8View
+                    _ expected: \(types[.string]).UTF8View
                 ) -> \(types[.bool]) {
                     bytes.withUnsafeBufferPointer { buffer in
                         buffer.elementsEqual(expected)
@@ -292,11 +292,11 @@ struct URLSessionWriter: SupportOutput {
             private struct ServerSentEventLineBuffer {
                 private let carriageReturn: \(types[.uint8]) = 0x0D
                 private let lineFeed: \(types[.uint8]) = 0x0A
-                private let maximumByteCount: Int
+                private let maximumByteCount: \(types[.int])
                 private var buffer: [\(types[.uint8])] = []
                 private var previousByteWasCarriageReturn = false
 
-                init(maximumByteCount: Int) {
+                init(maximumByteCount: \(types[.int])) {
                     self.maximumByteCount = maximumByteCount
                 }
 

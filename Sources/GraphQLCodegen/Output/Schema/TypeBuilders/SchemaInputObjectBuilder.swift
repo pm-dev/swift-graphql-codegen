@@ -63,7 +63,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         }
 
         builder.addEmptyLine()
-        builder.addLine("private enum __CodingKeys: String, \(types[.codingKey]) {")
+        builder.addLine("private enum __CodingKeys: \(types[.string]), \(types[.codingKey]) {")
         for inputField in inputObject.ast.inputFields {
             builder.addLine("\(indentation)case \(identifier(inputField.name))")
         }
@@ -84,10 +84,10 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(accessLevel)init(from decoder: \(types[.decoder])) throws {")
         // Enum coding keys discard unknown fields before allKeys can count them.
         builder.addLine("\(indentation)struct __InputKey: \(types[.codingKey]) {")
-        builder.addLine("\(indentation)\(indentation)let stringValue: String")
-        builder.addLine("\(indentation)\(indentation)let intValue: Int? = nil")
-        builder.addLine("\(indentation)\(indentation)init(stringValue: String) { self.stringValue = stringValue }")
-        builder.addLine("\(indentation)\(indentation)init?(intValue: Int) { return nil }")
+        builder.addLine("\(indentation)\(indentation)let stringValue: \(types[.string])")
+        builder.addLine("\(indentation)\(indentation)let intValue: \(types[.int])? = nil")
+        builder.addLine("\(indentation)\(indentation)init(stringValue: \(types[.string])) { self.stringValue = stringValue }")
+        builder.addLine("\(indentation)\(indentation)init?(intValue: \(types[.int])) { return nil }")
         builder.addLine("\(indentation)}")
         builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __InputKey.self)")
         builder.addLine("\(indentation)let keys = container.allKeys")

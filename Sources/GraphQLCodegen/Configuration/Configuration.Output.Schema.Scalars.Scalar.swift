@@ -29,7 +29,7 @@ extension Configuration.Output.Schema.Scalars {
             }
             let isStandardType = module.name == "Swift" || module.name == "Foundation"
             guard module.prefix || (isStandardType && types.shadowed.contains(typeName)) else { return typeName }
-            return "\(module.name).\(typeName)"
+            return types.qualifiedName(typeName, in: module.name)
         }
     }
 }

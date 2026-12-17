@@ -8,19 +8,19 @@ struct GraphQLErrorWriter: SupportOutput {
         /// https://spec.graphql.org/September2026/#sec-Errors
         \(accessLevel)struct GraphQLError: \(types[.decodable]), \(types[.sendable]) {
             \(accessLevel)struct Location: \(types[.decodable]), \(types[.sendable]) {
-                \(accessLevel)let line: Int
-                \(accessLevel)let column: Int
+                \(accessLevel)let line: \(types[.int])
+                \(accessLevel)let column: \(types[.int])
             }
 
             \(accessLevel)enum PathSegment: \(types[.decodable]), \(types[.sendable]) {
-                case listIndex(Int)
-                case field(String)
+                case listIndex(\(types[.int]))
+                case field(\(types[.string]))
 
                 \(accessLevel)init(from decoder: \(types[.decoder])) throws {
                     let container = try decoder.singleValueContainer()
-                    if let stringValue = try? container.decode(String.self) {
+                    if let stringValue = try? container.decode(\(types[.string]).self) {
                         self = .field(stringValue)
-                    } else if let intValue = try? container.decode(Int.self), intValue >= 0 {
+                    } else if let intValue = try? container.decode(\(types[.int]).self), intValue >= 0 {
                         self = .listIndex(intValue)
                     } else {
                         throw \(types[.decodingError]).dataCorruptedError(
@@ -33,10 +33,10 @@ struct GraphQLErrorWriter: SupportOutput {
                 }
             }
 
-            \(accessLevel)let message: String
+            \(accessLevel)let message: \(types[.string])
             \(accessLevel)let locations: [Location]?
             \(accessLevel)let path: [PathSegment]?
-            \(accessLevel)let extensions: [String: JSONValue]?
+            \(accessLevel)let extensions: [\(types[.string]): JSONValue]?
         }
         """
     }
