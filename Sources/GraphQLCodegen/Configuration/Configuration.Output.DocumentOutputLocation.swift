@@ -14,5 +14,17 @@ extension Configuration.Output {
         /// On each run, Codegen removes obsolete files ending in `.graphql.swift` while preserving other files.
         /// Do not use that suffix for independently maintained files in this directory.
         case directory(URL)
+
+        func outputURL(for document: Document) -> URL {
+            switch self {
+            case .definition:
+                document.url.appendingPathExtension("swift")
+            case .directory(let directory):
+                directory.appending(
+                    path: document.relativePath + ".swift",
+                    directoryHint: .notDirectory
+                )
+            }
+        }
     }
 }

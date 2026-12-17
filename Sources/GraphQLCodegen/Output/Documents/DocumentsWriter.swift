@@ -28,9 +28,8 @@ struct DocumentsWriter {
         documentPlans.flatMap(\.definitions).map(\.declaration)
     }
 
-    init(configuration: Configuration, resolvedDocuments: ResolvedDocuments) throws {
-        var documentPlans: [DocumentPlan] = []
-        for resolvedDocument in resolvedDocuments.documents {
+    init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
+        self.documentPlans = try resolvedDocuments.documents.map { resolvedDocument in
             let document = resolvedDocument.document
             var definitions: [DefinitionPlan] = []
             for definition in resolvedDocument.resolvedDefinitions {
@@ -63,16 +62,25 @@ struct DocumentsWriter {
                     )
                 }
             }
-            documentPlans.append(
-                DocumentPlan(document: document, outputURL: document.outputURL(configuration), definitions: definitions)
+            return DocumentPlan(
+                document: document,
+                outputURL: outputLocation.outputURL(for: document),
+                definitions: definitions
             )
         }
-        self.documentPlans = documentPlans
     }
 
     func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
-        try previouslyGeneratedFileURLs(configuration: configuration)
-            .subtracting(documentPlans.lazy.map(\.outputURL))
+        let directories = switch configuration.output.documents.directory {
+        case .definition: configuration.input.documentDirectories
+        case .directory(let directory): [directory]
+        }
+        return try Set(
+            directories
+                .sorted { $0.path < $1.path }
+                .flatMap(generatedFileURLs(in:))
+        )
+        .subtracting(documentPlans.lazy.map(\.outputURL))
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {
@@ -108,21 +116,6 @@ struct DocumentsWriter {
             }
             try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
         }
-    }
-
-    private func previouslyGeneratedFileURLs(configuration: Configuration) throws -> Set<URL> {
-        let directories: [URL]
-        switch configuration.output.documents.directory {
-        case .definition:
-            directories = configuration.input.documentDirectories
-        case .directory(let directory):
-            directories = [directory]
-        }
-        return try Set(
-            directories
-                .sorted { $0.path < $1.path }
-                .flatMap(generatedFileURLs(in:))
-        )
     }
 
     private func generatedFileURLs(in directory: URL) throws -> [URL] {
