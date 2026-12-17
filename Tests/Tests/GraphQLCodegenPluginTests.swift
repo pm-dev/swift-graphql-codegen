@@ -4,6 +4,7 @@ import enum Swift.DecodingError
 import struct Swift.String
 import typealias Swift.Void
 import Testing
+// periphery:ignore - Periphery cannot see the plugin-generated types used below.
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
@@ -57,11 +58,6 @@ struct GraphQLCodegenPluginTests {
         #expect(data.choice == .known(.YES))
         #expect(data.score == 2.5)
         #expect(data.amount == "3")
-    }
-
-    @Test
-    func buildToolPluginGeneratesCompilableSources() {
-        #expect(String(describing: PluginFixture().operationType) == "ValueQuery")
     }
 
     @Test

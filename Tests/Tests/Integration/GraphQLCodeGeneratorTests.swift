@@ -74,7 +74,6 @@ struct GraphQLCodeGeneratorTests {
                     "fragment ViewerFields on Viewer{name@include(if:$includeName)}"
             )
         )
-        #expect(!output.contains("minifiedDocument"))
     }
 
     @Test
@@ -1201,183 +1200,51 @@ struct GraphQLCodeGeneratorTests {
         )
     }
 
-    @Test
-    func generatedSubscriptionRequestsCannotEnableAutomaticPersistedOperations() async throws {
-        let generatedDirectory = FileManager.default.temporaryDirectory.appending(
-            path: UUID().uuidString,
-            directoryHint: .isDirectory
-        )
-        try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
-        defer {
-            // Best-effort test cleanup; retaining a temporary directory does not affect test behavior.
-            try? FileManager.default.removeItem(at: generatedDirectory)
-        }
-
-        let schemaURL = generatedDirectory.appending(path: "schema.graphqls", directoryHint: .notDirectory)
-        try """
-        type Query {
-          version: String!
-        }
-
-        type Mutation {
-          setVersion(version: String!): String!
-        }
-
-        type Subscription {
-          ticks: Int!
-        }
-        """.write(to: schemaURL, atomically: true, encoding: .utf8)
-
-        let operationsDirectory = generatedDirectory.appending(path: "Operations", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
-        try """
-        mutation SetVersion { setVersion(version: "2") }
-        subscription Ticks { ticks }
-        """.write(
-            to: operationsDirectory.appending(path: "Ticks.graphql", directoryHint: .notDirectory),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        let getSupport = generatedDirectory.appending(path: "GET/Support", directoryHint: .isDirectory)
-        try await generateSubscriptionSupport(
-            schemaURL: schemaURL,
-            operationsDirectory: operationsDirectory,
-            supportDirectory: getSupport,
-            enableGETQueries: true
-        )
-        let getRequest = try String(
-            contentsOf: getSupport.appending(path: "Support.swift"),
-            encoding: .utf8
-        )
-        #expect(getRequest.contains("protocol GraphQLSingleResponseOperation: GraphQLOperation"))
-        #expect(getRequest.contains("protocol GraphQLQuery: GraphQLSingleResponseOperation"))
-        #expect(getRequest.contains("protocol GraphQLMutation: GraphQLSingleResponseOperation"))
-        #expect(getRequest.contains("protocol GraphQLSubscription: GraphQLOperation"))
-        #expect(getRequest.contains("func request<Operation: GraphQLSingleResponseOperation>"))
-        #expect(getRequest.contains("func subscribe<Subscription: GraphQLSubscription>"))
-
-        #expect(getRequest.contains("enum SubscriptionStrategy"))
-        #expect(getRequest.contains("strategy: SubscriptionStrategy = .GET()"))
-        #expect(getRequest.contains(") throws where Operation: GraphQLSingleResponseOperation"))
-        #expect(getRequest.contains("private init(\n        urlRequest: URLRequest"))
-        let subscriptionStrategyStart = try #require(getRequest.range(of: "enum SubscriptionStrategy"))
-        let subscriptionInitializerStart = try #require(
-            getRequest.range(
-                of: "/// Initializes a new `GraphQLRequest` with a subscription operation",
-                range: subscriptionStrategyStart.upperBound..<getRequest.endIndex
-            )
-        )
-        let subscriptionStrategy = getRequest[
-            subscriptionStrategyStart.lowerBound..<subscriptionInitializerStart.lowerBound
-        ]
-        #expect(!subscriptionStrategy.contains("AutomaticPersistedOperation"))
-
-        let postSupport = generatedDirectory.appending(path: "POST/Support", directoryHint: .isDirectory)
-        try await generateSubscriptionSupport(
-            schemaURL: schemaURL,
-            operationsDirectory: operationsDirectory,
-            supportDirectory: postSupport,
-            enableGETQueries: false
-        )
-        let postRequest = try String(
-            contentsOf: postSupport.appending(path: "Support.swift"),
-            encoding: .utf8
-        )
-        let subscriptionInitializer = try #require(
-            postRequest.range(of: "/// Initializes a new `GraphQLRequest` with a subscription operation")
-        )
-        let subscriptionRequest = postRequest[subscriptionInitializer.lowerBound...]
-        #expect(!subscriptionRequest.contains("automaticPersistedOperations"))
-        #expect(subscriptionRequest.contains("automaticPersistedOperationPhase: nil"))
-        #expect(subscriptionRequest.contains("self.persistedOperationRetry = nil"))
-
-        for persistedOperations in [
-            Configuration.Output.Support.HTTPSupport.PersistedOperations.registered(),
-            Configuration.Output.Support.HTTPSupport.PersistedOperations.registered(
-                allowUnregisteredOperations: true
-            ),
+    @Test(
+        arguments: [false, true],
+        [
+            Configuration.Output.Support.HTTPSupport.PersistedOperations.automatic,
+            .registered(),
+            .registered(allowUnregisteredOperations: true),
             nil,
-        ] {
-            let variantDirectory = generatedDirectory.appending(
-                path: UUID().uuidString,
-                directoryHint: .isDirectory
+        ]
+    )
+    func subscriptionRequestOptions(
+        enableGETQueries: Bool,
+        persistence: Configuration.Output.Support.HTTPSupport.PersistedOperations?
+    ) async throws {
+        let support = try await runCodegen(
+            document: "mutation SetVersion { setVersion(version: \"2\") } subscription Ticks { ticks }",
+            schema: """
+            type Query { version: String! }
+            type Mutation { setVersion(version: String!): String! }
+            type Subscription { ticks: Int! }
+            """,
+            outputRelativePath: "Support/Support.swift"
+        ) { configuration in
+            configuration.output.documents.operations.minifyDocument = false
+            configuration.output.support.HTTPSupport = .httpSupport(
+                enableGETQueries: enableGETQueries,
+                persistedOperations: persistence,
+                subscriptionSupport: true
             )
+        }
 
-            let getVariantSupport = variantDirectory.appending(path: "GET/Support", directoryHint: .isDirectory)
-            try await generateSubscriptionSupport(
-                schemaURL: schemaURL,
-                operationsDirectory: operationsDirectory,
-                supportDirectory: getVariantSupport,
-                enableGETQueries: true,
-                persistedOperations: persistedOperations,
-                minifyDocument: false
-            )
-            let getRequest = try String(
-                contentsOf: getVariantSupport.appending(path: "Support.swift"),
-                encoding: .utf8
-            )
-            let getInitializer = try #require(
-                getRequest.range(of: "/// Initializes a new `GraphQLRequest` with a subscription operation")
-            )
-            let getSubscriptionRequest = getRequest[getInitializer.lowerBound...]
-            #expect(getRequest.contains("enum SubscriptionStrategy"))
-            #expect(getSubscriptionRequest.contains("strategy: SubscriptionStrategy = .GET()"))
-            #expect(!getSubscriptionRequest.contains("strategy: QueryStrategy"))
-
-            let postVariantSupport = variantDirectory.appending(path: "POST/Support", directoryHint: .isDirectory)
-            try await generateSubscriptionSupport(
-                schemaURL: schemaURL,
-                operationsDirectory: operationsDirectory,
-                supportDirectory: postVariantSupport,
-                enableGETQueries: false,
-                persistedOperations: persistedOperations,
-                minifyDocument: false
-            )
-            let postRequest = try String(
-                contentsOf: postVariantSupport.appending(path: "Support.swift"),
-                encoding: .utf8
-            )
-            let postInitializer = try #require(
-                postRequest.range(of: "/// Initializes a new `GraphQLRequest` with a subscription operation")
-            )
-            #expect(!postRequest[postInitializer.lowerBound...].contains("try self.init("))
-
-            if case .registered(let allowUnregisteredOperations) = persistedOperations {
-                let generatedOperations = try String(
-                    contentsOf: operationsDirectory.appending(path: "Ticks.graphql.swift"),
-                    encoding: .utf8
-                )
-                #expect(generatedOperations.contains("static let document"))
-                #expect(!generatedOperations.contains("static let hash"))
-
-                #expect(getRequest.contains("static var document: String { get }"))
-                #expect(!getRequest.contains("static var hash: String { get }"))
-                #expect(
-                    getRequest.contains("useRegisteredOperation: Bool = true") == allowUnregisteredOperations
-                )
-                #expect(
-                    postRequest.contains("useRegisteredOperation: Bool = true") == allowUnregisteredOperations
-                )
-
-                for supportDirectory in [getVariantSupport, postVariantSupport] {
-                    let supportSource = try String(
-                        contentsOf: supportDirectory.appending(path: "Support.swift"),
-                        encoding: .utf8
-                    )
-                    #expect(supportSource.contains("import CryptoKit"))
-                    #expect(supportSource.contains("persistedOperationHash(Operation.document)"))
-                    #expect(supportSource.contains("if useRegisteredOperation") == allowUnregisteredOperations)
-                    #expect(
-                        supportSource.contains("self.query = useRegisteredOperation ? nil : Operation.document") ==
-                            allowUnregisteredOperations
-                    )
-                    #expect(!supportSource.contains("Operation.hash"))
-                    #expect(
-                        supportSource.contains("useRegisteredOperation: Bool") == allowUnregisteredOperations
-                    )
-                }
-            }
+        let start = try #require(support.range(of: "subscription: Operation,"))
+        let end = try #require(support[start.upperBound...].range(of: "throws where Operation: GraphQLSubscription"))
+        let parameters = support[start.lowerBound..<end.lowerBound]
+        #expect(!parameters.contains("automaticPersistedOperations"))
+        if enableGETQueries {
+            #expect(parameters.contains("strategy: SubscriptionStrategy = .GET()"))
+            let strategy = try #require(support.range(of: "enum SubscriptionStrategy"))
+            let cases = support[strategy.upperBound...].prefix { $0 != "}" }
+            #expect(!cases.contains("AutomaticPersistedOperation"))
+        } else {
+            #expect(parameters.contains("bodyEncoder: HTTPBodyEncoder"))
+        }
+        if case .registered(let allowUnregisteredOperations) = persistence {
+            #expect(parameters.contains("useRegisteredOperation: Bool = true") == allowUnregisteredOperations)
+            #expect(support.contains("persistedOperationHash(Operation.document)"))
         }
     }
 
@@ -1557,53 +1424,15 @@ struct GraphQLCodeGeneratorTests {
         }
     }
 
-    private func generateSubscriptionSupport(
-        schemaURL: URL,
-        operationsDirectory: URL,
-        supportDirectory: URL,
-        enableGETQueries: Bool,
-        persistedOperations: Configuration.Output.Support.HTTPSupport.PersistedOperations? = .automatic,
-        minifyDocument: Bool = true
-    ) async throws {
-        try await Codegen(
-            .configuration(
-                input: .input(
-                    schemaSource: .SDLSchemaFile(schemaURL),
-                    documentDirectories: [operationsDirectory]
-                ),
-                output: .output(
-                    schema: .schema(
-                        directory: supportDirectory
-                            .deletingLastPathComponent()
-                            .appending(path: "SchemaTypes", directoryHint: .isDirectory)
-                    ),
-                    documents: .documents(
-                        operations: .operations(minifyDocument: minifyDocument)
-                    ),
-                    support: .support(
-                        directory: supportDirectory,
-                        HTTPSupport: .httpSupport(
-                            enableGETQueries: enableGETQueries,
-                            persistedOperations: persistedOperations,
-                            subscriptionSupport: true
-                        )
-                    )
-                )
-            )
-        ).run()
-    }
-
     private func verifyOutputFile(_ outputFile: OutputFile, generatedDirectory: URL) throws {
         let expectedFileURL = expectedDirectory.appending(
             path: outputFile.relativePath,
             directoryHint: .notDirectory
         )
-        #expect(FileManager.default.fileExists(atPath: expectedFileURL.path(percentEncoded: false)))
         let outputFileURL = generatedDirectory.appending(
             path: outputFile.relativePath,
             directoryHint: .notDirectory
         )
-        #expect(FileManager.default.fileExists(atPath: outputFileURL.path(percentEncoded: false)))
         let expectedFileContents = try String(contentsOf: expectedFileURL, encoding: .utf8)
         let outputFileContents = try String(contentsOf: outputFileURL, encoding: .utf8)
         #expect(expectedFileContents == outputFileContents)

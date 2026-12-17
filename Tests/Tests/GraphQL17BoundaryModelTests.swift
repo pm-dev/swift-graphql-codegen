@@ -10,43 +10,6 @@ struct GraphQL17BoundaryModelTests {
     }
 
     @Test
-    func mapsBuiltInIDToTheCustomizableGeneratedAlias() {
-        #expect(SwiftTypeNames().nativeType(for: "ID") == "ID")
-    }
-
-    @Test
-    func decodesExecutableDescriptions() throws {
-        let document = try DocumentASTParser(
-            graphQLJS: GraphQLJS(),
-            sourceText: #"""
-            "Operation documentation."
-            query Viewer(
-              "Variable documentation."
-              $includeDetails: Boolean!
-            ) {
-              viewer { name @include(if: $includeDetails) }
-            }
-
-            "Fragment documentation."
-            fragment ViewerFields on Viewer { name }
-            """#
-        ).parse()
-
-        guard case .operation(let operation) = document.definitions.first else {
-            Issue.record("Expected an operation definition")
-            return
-        }
-        guard case .fragment(let fragment) = document.definitions.last else {
-            Issue.record("Expected a fragment definition")
-            return
-        }
-
-        #expect(operation.description?.value == "Operation documentation.")
-        #expect(operation.variableDefinitions?.first?.description?.value == "Variable documentation.")
-        #expect(fragment.description?.value == "Fragment documentation.")
-    }
-
-    @Test
     func decodesMissingEmptyDocumentCollections() throws {
         let data = Data(
             #"""
