@@ -45,7 +45,7 @@ struct DocumentScanner {
             if let existingDocument = documentByFilename.updateValue(document.url, forKey: key) {
                 throw DirectoryScanError(description: """
                 GraphQL document filenames must be unique ignoring case in a shared output directory.
-                Rename one file or generate beside each definition.
+                Rename one of the files.
                 Sources:
                 \(existingDocument.path)
                 \(document.url.path)
