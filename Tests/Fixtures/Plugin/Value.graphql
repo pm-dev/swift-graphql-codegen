@@ -7,6 +7,16 @@ fragment CurrentValue on Query {
   value
 }
 
+query ShadowedScalarProperties {
+  viewer {
+    ID: id
+    __Decoded_ID: name
+    ...CompanionDetails
+  }
+  UUID: value
+  ...CurrentValue
+}
+
 query ShadowedScalars {
   ...Swift
   ...Int

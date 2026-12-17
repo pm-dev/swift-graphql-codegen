@@ -3,6 +3,19 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
+    func qualifiesScalarMetatypesShadowedByResponseProperties() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer { String: name age ...Details }
+            fragment Details on Query { name }
+            """,
+            schema: "type Query { name: String! age: Int! }"
+        )
+        #expect(output.contains("decode(Swift.String.self, forKey: .String)"))
+        #expect(output.contains("decode(Int.self, forKey: .age)"))
+    }
+
+    @Test
     func qualifiesOnlyShadowedTypesInResponseModels() async throws {
         let output = try await CodegenFixture.generate(
             document: """
