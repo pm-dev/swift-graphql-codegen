@@ -4,7 +4,6 @@ struct CodegenOutputPlan {
     let schemaWriter: SchemaWriter
 
     let configuration: Configuration
-    let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(
         configuration: Configuration,
@@ -20,10 +19,11 @@ struct CodegenOutputPlan {
             resolvedDocuments: resolvedDocuments,
             scalars: configuration.output.schema.scalars
         )
-        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
+        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
+        shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
-            shadowed: Set(declarations.map(\.name.unescaped)),
+            shadowed: shadowed,
             passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType
         )
@@ -34,13 +34,18 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
         )
+        var validator = SwiftOutputValidator(
+            output: configuration.output,
+            documentsWriter: documentsWriter,
+            schemaWriter: schemaWriter,
+            supportWriter: supportWriter
+        )
+        configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
+
         self.supportWriter = supportWriter
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
-
-        try SwiftOutputValidator(outputPlan: self).validate()
     }
 
     func write() throws {

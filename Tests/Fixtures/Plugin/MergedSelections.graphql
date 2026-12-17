@@ -51,3 +51,24 @@ query ShadowedResponseTypes {
   }
   ...BasicViewer
 }
+
+query ShadowedFragment {
+  viewer {
+    avatar: friends { id }
+    __AvatarFragment: id
+    ...Avatar
+  }
+}
+
+fragment Avatar on Viewer { name }
+
+query ShadowedFragmentConstructors {
+  viewer {
+    CompanionDetails: id
+    ...CompanionDetails
+  }
+  results {
+    Label: __typename
+    ...Label
+  }
+}

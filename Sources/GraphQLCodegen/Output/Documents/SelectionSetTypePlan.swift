@@ -11,6 +11,10 @@ struct SelectionSetTypePlan {
         let origin: Origin
     }
 
+    static func fragmentPropertyName(for fragment: String) -> String {
+        fragment == "typename" ? "__typenameFragment" : "__" + fragment
+    }
+
     let declarations: [Declaration]
     let fields: [ResolvedField]
     let hasFragments: Bool

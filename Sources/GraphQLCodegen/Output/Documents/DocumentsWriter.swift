@@ -67,16 +67,24 @@ struct DocumentsWriter {
         }
     }
 
-    let documentPlans: [DocumentPlan]
+    private struct FragmentAlias: SwiftTypeBuildable {
+        let name: String
+        let fragment: SwiftTypeIdentifier
 
-    var topLevelDeclarations: [GeneratedTypeDeclaration] {
-        documentPlans.flatMap(\.definitions).map(\.declaration)
+        func build(configuration: Configuration) -> [String] {
+            let access = configuration.output.documents.accessLevel == .public ? "public " : ""
+            return ["\(access)typealias \(name) = \(fragment.source)"]
+        }
     }
+
+    let documentPlans: [DocumentPlan]
+    let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
         self.documentPlans = try resolvedDocuments.documents.map {
             try DocumentPlan($0, outputLocation: outputLocation)
         }
+        self.topLevelDeclarations = documentPlans.flatMap { $0.definitions.map(\.declaration) }
     }
 
     func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
@@ -103,6 +111,10 @@ struct DocumentsWriter {
             file.setImports(configuration.output.documents.importedModules)
             for definition in plannedDocument.definitions {
                 try file.addType(definition.buildable(configuration: configuration, document: plannedDocument.document))
+                if case .fragment(_, let declaration) = definition,
+                   let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
+                    file.addType(FragmentAlias(name: alias, fragment: declaration.name))
+                }
             }
             try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
         }

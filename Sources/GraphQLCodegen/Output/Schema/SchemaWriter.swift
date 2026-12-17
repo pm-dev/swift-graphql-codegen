@@ -17,15 +17,7 @@ struct SchemaWriter {
 
     let typePlans: [TypePlan]
     let passThroughScalars: [String: String]
-
-    var topLevelDeclarations: [GeneratedTypeDeclaration] {
-        typePlans.map { type in
-            GeneratedTypeDeclaration(
-                name: SwiftTypeIdentifier(swiftName: type.name),
-                origin: .schema(.type(type.name))
-            )
-        }
-    }
+    let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
         var passThroughScalars: [String: String] = [:]
@@ -44,6 +36,12 @@ struct SchemaWriter {
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
         self.passThroughScalars = passThroughScalars
+        self.topLevelDeclarations = typePlans.map { type in
+            GeneratedTypeDeclaration(
+                name: SwiftTypeIdentifier(swiftName: type.name),
+                origin: .schema(.type(type.name))
+            )
+        }
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {

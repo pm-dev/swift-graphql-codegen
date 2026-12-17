@@ -65,7 +65,7 @@ extension SwiftStructBuilder {
                     immutable: immutable,
                     name: responseKey,
                     value: .unassigned(
-                        type: SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source +
+                        type: types.fragmentType(fragmentSpreadName) +
                             (condition == .always ? "" : "?"),
                         initialized: configuration.output.documents.memberwiseInitializer ?
                             .direct(defaultValue: nil) : nil
@@ -226,16 +226,17 @@ extension SwiftStructBuilder {
             switch selection {
             case .field: break
             case .fragmentSpread(let fragmentSpreadName, let condition):
-                let fragmentTypeName = SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source
+                let fragmentType = SwiftTypeIdentifier(capitalizing: fragmentSpreadName)
+                let constructor = selectionSet[fragmentType.unescaped] == nil ? types.fragmentType(fragmentSpreadName) : ".init"
                 var assignment = "self.\(identifier(responseKey)) = "
                 if condition != .always {
                     if condition.requiresCurrentTypename, !hasNonnilTypenameField {
                         throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: fragmentSpreadName)
                     }
                     assignment.append(fragmentConditionSource(condition) + " ? ")
-                    assignment.append("try \(fragmentTypeName)(from: decoder) : nil")
+                    assignment.append("try \(constructor)(from: decoder) : nil")
                 } else {
-                    assignment.append("try \(fragmentTypeName)(from: decoder)")
+                    assignment.append("try \(constructor)(from: decoder)")
                 }
                 initializerBody.append(assignment)
             }
@@ -302,7 +303,7 @@ extension ResolvedSelectionSet {
             case .field:
                 properties[key] = selection
             case .fragmentSpread(let fragment, _):
-                let name = fragment == "typename" ? "__typenameFragment" : "__" + fragment
+                let name = SelectionSetTypePlan.fragmentPropertyName(for: fragment)
                 guard names.insert(name).inserted else {
                     throw Codegen.Error(description: """
                     Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
