@@ -10,3 +10,12 @@ extension String {
         ]
     }
 }
+
+extension Substring {
+    var withoutSwiftModulePrefix: Substring {
+        for prefix in ["Swift.", "Swift::"] where hasPrefix(prefix) {
+            return dropFirst(prefix.count)
+        }
+        return self
+    }
+}

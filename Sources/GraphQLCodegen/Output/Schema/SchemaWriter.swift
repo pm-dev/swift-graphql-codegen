@@ -16,7 +16,7 @@ struct SchemaWriter {
     }
 
     let typePlans: [TypePlan]
-    let passThroughScalars: Set<String>
+    let passThroughScalars: [String: String]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {
         typePlans.map { type in
@@ -28,13 +28,12 @@ struct SchemaWriter {
     }
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
-        var passThroughScalars: Set<String> = []
+        var passThroughScalars: [String: String] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                let mapping = scalars.scalarMapping[name]
-                if mapping?.passesThroughSwiftType(named: name) == true {
-                    passThroughScalars.insert(name)
+                if let mapping = scalars.scalarMapping[name], mapping.passesThroughSwiftType(named: name) {
+                    passThroughScalars[name] = mapping.typeName
                     return nil
                 }
                 return .scalar(scalar)
