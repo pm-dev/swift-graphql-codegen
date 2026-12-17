@@ -915,8 +915,8 @@ struct GraphQLCodeGeneratorTests {
         }
     }
 
-    @Test
-    func preservesCallerControlledConformances() async throws {
+    @Test(arguments: ["Swift.", "Swift::"])
+    func preservesCallerControlledConformances(_ prefix: String) async throws {
         let output = try await runCodegen(
             document: """
             query Viewer {
@@ -929,13 +929,13 @@ struct GraphQLCodeGeneratorTests {
             """
         ) {
             $0.output.documents.operations.responseData.conformances = [
-                "Swift.Decodable",
+                "\(prefix)Decodable",
                 "JSONValue",
-                "@unchecked Swift.Sendable",
+                "@unchecked \(prefix)Sendable",
             ]
         }
 
-        #expect(output.contains("struct Sendable: Swift.Decodable, JSONValue, @unchecked Swift.Sendable"))
+        #expect(output.contains("struct Sendable: \(prefix)Decodable, JSONValue, @unchecked \(prefix)Sendable"))
     }
 
     @Test
@@ -1375,13 +1375,13 @@ struct GraphQLCodeGeneratorTests {
         #expect(output.contains("typealias ImageURL = URL"))
     }
 
-    @Test
-    func skipsAliasesForPassThroughSwiftScalars() async throws {
+    @Test(arguments: ["Double", "Swift.Double", "Swift::Double"])
+    func skipsAliasesForPassThroughSwiftScalars(_ spelling: String) async throws {
         let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
         let document = "query Viewer { score amount flag choice }"
         func mapScalars(_ configuration: inout Configuration) {
             configuration.output.schema.scalars.scalarMapping = [
-                "Double": .scalar(typeName: "Double"),
+                "Double": .scalar(typeName: spelling),
                 "Bool": .scalar(typeName: "Bool", module: .module(name: "Swift", prefix: true)),
             ]
         }
@@ -1397,7 +1397,7 @@ struct GraphQLCodeGeneratorTests {
 
         let fields = try await runCodegen(document: document, schema: schema, configure: mapScalars)
         #expect(fields.contains("let score: Double"))
-        #expect(fields.contains("let amount: Double"))
+        #expect(fields.contains("let amount: \(spelling)"))
         #expect(fields.contains("let flag: Bool"))
         #expect(fields.contains("let choice: Bool"))
 
@@ -1415,8 +1415,8 @@ struct GraphQLCodeGeneratorTests {
         #expect(unmapped.contains("let amount: Double"))
     }
 
-    @Test
-    func qualifiesPassThroughScalarsShadowedByNestedTypes() async throws {
+    @Test(arguments: ["Double", "Swift.Double", "Swift::Double"])
+    func qualifiesPassThroughScalarsShadowedByNestedTypes(_ spelling: String) async throws {
         let fields = try await runCodegen(
             document: "query Viewer { double: viewer { name } score amount }",
             schema: """
@@ -1425,10 +1425,26 @@ struct GraphQLCodeGeneratorTests {
             type Viewer { name: String! }
             """
         ) {
-            $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: "Double")
+            $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: spelling)
         }
+        let expected = spelling == "Double" ? "Swift.Double" : spelling
         #expect(fields.contains("let score: Swift.Double"))
-        #expect(fields.contains("let amount: Swift.Double"))
+        #expect(fields.contains("let amount: \(expected)"))
+    }
+
+    @Test
+    func usesModuleSelectorWhenNestedTypeShadowsSwift() async throws {
+        let fields = try await runCodegen(
+            document: "query Viewer { swift: viewer { name } amount }",
+            schema: """
+            scalar Double
+            type Query { viewer: Viewer! amount: Double! }
+            type Viewer { name: String! }
+            """
+        ) {
+            $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: "Swift.Double")
+        }
+        #expect(fields.contains("let amount: Swift::Double"))
     }
 
     @Test

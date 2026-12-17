@@ -23,11 +23,7 @@ struct SwiftConformanceName {
 
     init(source: String) {
         let unchecked = "@unchecked "
-        var name = source.trimmingPrefix(unchecked)
-        for prefix in ["Swift.", "Swift::"] where name.hasPrefix(prefix) {
-            name.removeFirst(prefix.count)
-            break
-        }
+        let name = source.trimmingPrefix(unchecked).withoutSwiftModulePrefix
         let type = StandardLibraryType(rawValue: String(name))
         self.type = source.hasPrefix(unchecked) && type != .sendable ? nil : type
     }
