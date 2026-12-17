@@ -75,10 +75,10 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let __CharacterFields: CharacterFields?"))
+        #expect(output.contains("let __asCharacterFields: CharacterFields?"))
         #expect(
             output.contains(
-                "__CharacterFields = __typename == \"Human\" ? try CharacterFields(from: decoder) : nil"
+                "__asCharacterFields = __typename == \"Human\" ? try CharacterFields(from: decoder) : nil"
             )
         )
         #expect(!output.contains("responseDecodingContext"))
@@ -160,14 +160,14 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let __ViewerFields: ViewerFields?"))
+        #expect(output.contains("let __asViewerFields: ViewerFields?"))
         #expect(
             output.contains(
                 "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])"
             )
         )
         #expect(output.contains("""
-        __ViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true \
+        __asViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true \
         ? try ViewerFields(from: decoder) : nil
         """))
     }
@@ -193,9 +193,9 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let __ViewerFields: ViewerFields?"))
+        #expect(output.contains("let __asViewerFields: ViewerFields?"))
         #expect(output.contains("""
-        __ViewerFields = fragmentDecodingContext.directiveVariables["hideDetails"] != true \
+        __asViewerFields = fragmentDecodingContext.directiveVariables["hideDetails"] != true \
         ? try ViewerFields(from: decoder) : nil
         """))
     }
@@ -220,9 +220,9 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("let viewer: Viewer"))
-        #expect(output.contains("let __ViewerFields: ViewerFields?"))
+        #expect(output.contains("let __asViewerFields: ViewerFields?"))
         #expect(output.contains("""
-        __ViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true \
+        __asViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true \
         ? try ViewerFields(from: decoder) : nil
         """))
     }
@@ -299,13 +299,13 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let __ViewerEnvelope: ViewerEnvelope?"))
+        #expect(output.contains("let __asViewerEnvelope: ViewerEnvelope?"))
         #expect(output.contains("""
         companion = try GraphQLResponseDecodingContext.withAncestorTypename(__typename) { \
         try container.decode(Companion.self, forKey: .companion) }
         """))
         #expect(output.contains("""
-        __ViewerEnvelope = GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human" \
+        __asViewerEnvelope = GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human" \
         ? try ViewerEnvelope(from: decoder) : nil
         """))
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
@@ -401,7 +401,7 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let __CharacterFields: CharacterFields?"))
+        #expect(output.contains("let __asCharacterFields: CharacterFields?"))
         #expect(output.contains("""
         ((__typename == "Human" && fragmentDecodingContext.directiveVariables["includeHuman"] == true) || \
         (__typename == "Droid" && fragmentDecodingContext.directiveVariables["hideDroid"] != true))

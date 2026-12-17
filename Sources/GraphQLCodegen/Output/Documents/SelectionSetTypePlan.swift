@@ -12,7 +12,7 @@ struct SelectionSetTypePlan {
     }
 
     static func fragmentPropertyName(for fragment: String) -> String {
-        fragment == "typename" ? "__typenameFragment" : "__" + fragment
+        "__as" + fragment.capitalizedFirst
     }
 
     let declarations: [Declaration]

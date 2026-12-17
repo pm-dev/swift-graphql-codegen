@@ -43,6 +43,8 @@ query Hero {
 fragment HumanDetails on Human { name }
 ```
 
+Read the selected name in Swift with `hero.__asHumanDetails?.name`.
+
 Keep `__typename` unconditional and unaliased for concrete type checks. Codegen rejects aliases
 that reuse the key, such as `__typename: name`. For ambiguous interface and union conditions,
 codegen automatically adds an aliased `__typename` selection to indicate whether the fragment matches.
@@ -51,9 +53,7 @@ codegen automatically adds an aliased `__typename` selection to indicate whether
 
 Define each fragment once across all files. Other operations can spread the same definition.
 
-- `...details` creates a property named `__details`. Rename a conflicting alias to `summary`.
-- `...typename` and `...typenameFragment` both create `__typenameFragment`. Rename one fragment
-  if you spread both on the same object.
+For example, `...details` creates a property named `__asDetails`. Rename a conflicting field alias to `summary`.
 
 ## Swift types
 

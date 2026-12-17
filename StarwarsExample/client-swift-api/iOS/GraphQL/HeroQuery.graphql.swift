@@ -57,9 +57,9 @@ struct HeroQuery: GraphQLQuery {
 
             let __typename: String
 
-            let __jedi: Jedi?
+            let __asJedi: Jedi?
 
-            let __droid: Droid?
+            let __asDroid: Droid?
 
             init(from decoder: Decoder) throws {
                 enum CodingKeys: CodingKey {
@@ -67,8 +67,8 @@ struct HeroQuery: GraphQLQuery {
                 }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 self.__typename = try container.decode(String.self, forKey: .__typename)
-                self.__jedi = __typename == "Jedi" ? try Jedi(from: decoder) : nil
-                self.__droid = __typename == "Droid" ? try Droid(from: decoder) : nil
+                self.__asJedi = __typename == "Jedi" ? try Jedi(from: decoder) : nil
+                self.__asDroid = __typename == "Droid" ? try Droid(from: decoder) : nil
             }
         }
     }
@@ -76,7 +76,7 @@ struct HeroQuery: GraphQLQuery {
 
 struct Jedi: Decodable, Sendable, Hashable {
 
-    var __character: Character
+    var __asCharacter: Character
 
     var lightSaberColor: String
 
@@ -86,13 +86,13 @@ struct Jedi: Decodable, Sendable, Hashable {
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.lightSaberColor = try container.decode(String.self, forKey: .lightSaberColor)
-        self.__character = try Character(from: decoder)
+        self.__asCharacter = try Character(from: decoder)
     }
 }
 
 struct Droid: Decodable, Sendable, Hashable {
 
-    var __character: Character
+    var __asCharacter: Character
 
     var primaryFunction: String?
 
@@ -106,7 +106,7 @@ struct Droid: Decodable, Sendable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.primaryFunction = try container.decode(String?.self, forKey: .primaryFunction)
         self.`operator` = try container.decode(String?.self, forKey: .operator)
-        self.__character = try Character(from: decoder)
+        self.__asCharacter = try Character(from: decoder)
     }
 }
 

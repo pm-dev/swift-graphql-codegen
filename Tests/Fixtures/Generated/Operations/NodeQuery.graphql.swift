@@ -56,9 +56,9 @@ struct NodeQuery: GraphQLQuery {
 
             let __typename: String
 
-            let __person: Person?
+            let __asPerson: Person?
 
-            let __service: Service?
+            let __asService: Service?
 
             init(from decoder: Decoder) throws {
                 enum CodingKeys: CodingKey {
@@ -66,8 +66,8 @@ struct NodeQuery: GraphQLQuery {
                 }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 self.__typename = try container.decode(String.self, forKey: .__typename)
-                self.__person = __typename == "Person" ? try Person(from: decoder) : nil
-                self.__service = __typename == "Service" ? try Service(from: decoder) : nil
+                self.__asPerson = __typename == "Person" ? try Person(from: decoder) : nil
+                self.__asService = __typename == "Service" ? try Service(from: decoder) : nil
             }
         }
     }
@@ -75,7 +75,7 @@ struct NodeQuery: GraphQLQuery {
 
 struct Person: Decodable, Sendable, Hashable {
 
-    var __entityFields: EntityFields
+    var __asEntityFields: EntityFields
 
     var email: String
 
@@ -85,13 +85,13 @@ struct Person: Decodable, Sendable, Hashable {
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.email = try container.decode(String.self, forKey: .email)
-        self.__entityFields = try EntityFields(from: decoder)
+        self.__asEntityFields = try EntityFields(from: decoder)
     }
 }
 
 struct Service: Decodable, Sendable, Hashable {
 
-    var __entityFields: EntityFields
+    var __asEntityFields: EntityFields
 
     var purpose: String?
 
@@ -105,7 +105,7 @@ struct Service: Decodable, Sendable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.purpose = try container.decode(String?.self, forKey: .purpose)
         self.owner = try container.decode(String?.self, forKey: .owner)
-        self.__entityFields = try EntityFields(from: decoder)
+        self.__asEntityFields = try EntityFields(from: decoder)
     }
 }
 
