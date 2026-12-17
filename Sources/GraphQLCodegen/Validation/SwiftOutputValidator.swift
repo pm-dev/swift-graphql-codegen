@@ -1,6 +1,6 @@
 import Foundation
 
-struct GeneratedTypeNameValidator {
+struct SwiftOutputValidator {
     private struct NestedTypeSource {
         let description: String
         let responseKey: String?
@@ -20,7 +20,7 @@ struct GeneratedTypeNameValidator {
 
     func validate() throws {
         try validateTopLevelDeclarations()
-        try validateSchemaEnumCaseNames()
+        try validateSchemaTypes()
         try validateDocumentScopes()
     }
 
@@ -37,22 +37,73 @@ struct GeneratedTypeNameValidator {
         }
     }
 
-    private func validateSchemaEnumCaseNames() throws {
-        guard let caseConversion = configuration.output.schema.enums.caseConversion else { return }
-        for typePlan in outputPlan.schemaWriter.typePlans {
-            guard case .enum(let `enum`) = typePlan else { continue }
-            var graphQLValueByCaseName: [String: String] = [:]
-            for enumValue in `enum`.ast.enumValues {
-                let caseName = caseConversion.convert(enumValue.name)
-                if let conflictingGraphQLValue = graphQLValueByCaseName[caseName] {
-                    throw enumCaseNameConflictError(
-                        enumName: `enum`.ast.name,
-                        graphQLValue: enumValue.name,
-                        conflictingGraphQLValue: conflictingGraphQLValue,
-                        caseName: caseName
-                    )
+    private func validateSchemaTypes() throws {
+        let output = configuration.output
+        for plan in outputPlan.schemaWriter.typePlans {
+            switch plan {
+            case .enum(let type):
+                try validateEnum(type)
+            case .scalar(let scalar):
+                let name = scalar.ast.name
+                let target = SchemaScalarBuilder(scalar: scalar).aliasTarget(in: output)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if target == name || target == "`\(name)`" {
+                    throw Codegen.Error(description: """
+                    Scalar '\(name)' generates a typealias that references itself.
+                    Set prefix: true on the mapping's module or use a different Swift type name.
+                    """)
                 }
-                graphQLValueByCaseName[caseName] = enumValue.name
+            case .inputObject(let input):
+                if output.schema.accessLevel == .public, output.support.accessLevel == .internal {
+                    try validatePublicInput(input)
+                }
+            }
+        }
+    }
+
+    private func validatePublicInput(_ input: Schema.InputObject) throws {
+        for field in input.ast.inputFields {
+            let type = field.type.typeName
+            let usesSupport = input.ast.isOneOf
+                ? type.required.usesNullableWrapper
+                : type.usesNullableWrapper || field.defaultValue != nil
+            if usesSupport {
+                throw Codegen.Error(description: """
+                Public input '\(input.ast.name).\(field.name)' exposes an internal support type.
+                Set support.accessLevel to public or make the schema internal.
+                """)
+            }
+        }
+    }
+
+    private func validateEnum(_ type: Schema.Enum) throws {
+        let name = type.ast.name
+        guard !type.ast.enumValues.isEmpty else {
+            throw Codegen.Error(description: """
+            Enum '\(name)' has no cases to generate. Swift raw-value enums require at least one case.
+            Include deprecated values or add a non-deprecated value to the schema.
+            """)
+        }
+
+        let conversion = configuration.output.schema.enums.caseConversion
+        var graphQLValueByCaseName: [String: String] = [:]
+        for value in type.ast.enumValues {
+            let caseName = conversion?.convert(value.name) ?? value.name
+            // GraphQL names already contain only ASCII letters, digits and underscores.
+            guard let first = caseName.first, !first.isNumber, caseName != "_" else {
+                throw Codegen.Error(description: """
+                GraphQL value '\(name).\(value.name)' produces an invalid Swift enum case '\(caseName)'.
+                Change the enum case conversion or rename the GraphQL value.
+                """)
+            }
+            if conversion != nil,
+               let conflictingValue = graphQLValueByCaseName.updateValue(value.name, forKey: caseName) {
+                throw enumCaseNameConflictError(
+                    enumName: name,
+                    graphQLValue: value.name,
+                    conflictingGraphQLValue: conflictingValue,
+                    caseName: caseName
+                )
             }
         }
     }
@@ -77,6 +128,11 @@ struct GeneratedTypeNameValidator {
     }
 
     private func validate(_ operation: ResolvedOperation, in document: Document) throws {
+        if configuration.output.documents.accessLevel == .public, configuration.output.support.accessLevel == .internal {
+            throw Codegen.Error(description: """
+            Public operations expose AnyEncodable through 'extensions'. Set support.accessLevel to public.
+            """)
+        }
         var operationTypes = [
             SwiftTypeIdentifier.data: NestedTypeSource(
                 description: "Generated operation response type: Data",
@@ -91,6 +147,13 @@ struct GeneratedTypeNameValidator {
             )
         }
         for variableDefinition in variableDefinitions {
+            if variableDefinition.variable.name.value == "extensions" {
+                throw Codegen.Error(description: """
+                \(document.url.path)
+                $extensions conflicts with the operation initializer's 'extensions' parameter.
+                Rename the variable and its references, for example to $inputExtensions.
+                """)
+            }
             try validateReferences(
                 generatedTypeReferences(in: variableDefinition.type.typeName),
                 shadowedBy: operationTypes,
@@ -193,6 +256,14 @@ struct GeneratedTypeNameValidator {
         documentURL: URL
     ) throws {
         for reference in references {
+            if configuration.output.documents.accessLevel == .public,
+               configuration.output.schema.accessLevel == .internal,
+               schemaTypeNames.contains(reference) {
+                throw Codegen.Error(description: """
+                \(documentURL.path)
+                Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
+                """)
+            }
             guard let conflictingSource = declarations[reference] else { continue }
             throw generatedReferenceConflictError(
                 reference: reference,

@@ -12,6 +12,21 @@ extension SourceTypeName {
         }
     }
 
+    var required: SourceTypeName {
+        switch self {
+        case .optional(let inner): inner
+        case .list, .name: self
+        }
+    }
+
+    var usesNullableWrapper: Bool {
+        switch self {
+        case .optional: true
+        case .name: false
+        case .list(let inner): inner.usesNullableWrapper
+        }
+    }
+
     func formatted() -> String {
         switch self {
         case .name(let name): name
@@ -30,13 +45,6 @@ extension SourceTypeName {
         switch self {
         case .optional: return typeName
         case .list, .name: return "GraphQLHasDefault<\(typeName)>"
-        }
-    }
-
-    func requiredInputTypeName(using types: SwiftTypeNames) -> String {
-        switch self {
-        case .optional(let inner): inner.inputTypeName(using: types, hasDefaultValue: false)
-        case .list, .name: inputTypeName(using: types, hasDefaultValue: false)
         }
     }
 

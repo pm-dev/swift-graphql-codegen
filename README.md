@@ -75,9 +75,8 @@ struct HeroQuery: GraphQLQuery {
 - Named fragments remain separate types so you can extend and reuse them across operations.
 - Only schema types referenced by an operation are generated.
 
-Named fragments use a property named `__` followed by the fragment name. The fragment `typename`
-uses `__typenameFragment`. If two fragments or a field alias would share a property, generation
-fails. Rename a fragment or change the alias to make the properties distinct.
+See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs
+a different name, selection or Swift configuration before it can be generated.
 
 The [Star Wars example](StarwarsExample) demonstrates the generator. The
 [generated Node query](Tests/Fixtures/Generated/Operations/NodeQuery.graphql.swift) shows a complete generated operation.
@@ -192,8 +191,7 @@ Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/gra
 }
 ```
 
-Paths are relative to `graphql-codegen.json`. The schema must be a checked-in SDL or introspection JSON file because SwiftPM
-build-tool plugins cannot access the network.
+Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](Limitations.md#schema-sources).
 
 ### 3. Standalone CLI
 
@@ -206,33 +204,25 @@ swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --o
 If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
 Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
 HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
-Codegen leaves `String` and the default `Int` unqualified. If an object field or alias such as
-`string` or `int` creates a nested type that shadows one of them, choose a different alias.
 
 If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
 directly. For example, mapping `Double` to `.scalar(typeName: "Double")` lets both `Double`
 and `Float` fields use Swift’s `Double` without generating a typealias. Mappings that import
 Foundation or another external module keep their typealiases.
 
-Fragment names must be unique across all input files.
-
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
-The standalone CLI also supports remote introspection endpoints and custom request headers. Endpoints must support
-September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with
-`isDeprecated` and `deprecationReason` so codegen can recognize deprecated directives.
+The standalone CLI also supports remote introspection endpoints and custom request headers.
+See [schema source requirements](Limitations.md#schema-sources).
 
 By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
-deprecated cases in declaration order. Set `input.deprecationPolicy` to `"exclude"` to omit deprecated members from
-generated code and fail generation when an operation uses one.
+deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
 
 ### Conditional selections
 
 When selections of the same object merge, fields contributed only by a conditional branch
 can be absent. Fields selected on every path remain required when the schema requires them.
-For a typed fragment whose fulfillment depends on a concrete type, select an unconditional,
-unaliased `__typename` on the object that determines the type. Codegen rejects missing
-discriminators and reserves `__typename` for the actual meta-field. It never rewrites operations.
+See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for when to select `__typename`.
 
 The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
 If a custom decoder handles a variable-dependent fragment, pass the operation's
@@ -263,7 +253,7 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 Every document directory must be readable. Generation stops if discovery fails. A successful run
 removes obsolete `.graphql.swift` files recursively from the document output directory, or from
 the document directories when generating beside definitions. Reserve that suffix for this generator.
-Documents sharing an output directory must have unique filenames, even in different subdirectories.
+See [document naming requirements](Limitations.md#document-filenames) for shared output directories.
 
 ## Contributing
 

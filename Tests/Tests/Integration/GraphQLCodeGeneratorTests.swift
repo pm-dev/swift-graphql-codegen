@@ -91,9 +91,10 @@ struct GraphQLCodeGeneratorTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """,
-            minifyDocument: false
-        )
+            """
+        ) {
+            $0.output.documents.operations.minifyDocument = false
+        }
 
         #expect(
             output.contains(
@@ -124,18 +125,14 @@ struct GraphQLCodeGeneratorTests {
     @Test
     func preservesSignificantBytesInUnminifiedDocuments() async throws {
         let schema = "type Query { value: Int! }"
-        let crlf = try await runCodegen(
-            document: "query Value {\r\n  value\r\n}",
-            schema: schema,
-            minifyDocument: false
-        )
+        let crlf = try await runCodegen(document: "query Value {\r\n  value\r\n}", schema: schema) {
+            $0.output.documents.operations.minifyDocument = false
+        }
         #expect(crlf.contains(#"static let document = "query Value {\r\n  value\r\n}""#))
 
-        let whitespace = try await runCodegen(
-            document: "query Value {\n  \n  value\n}",
-            schema: schema,
-            minifyDocument: false
-        )
+        let whitespace = try await runCodegen(document: "query Value {\n  \n  value\n}", schema: schema) {
+            $0.output.documents.operations.minifyDocument = false
+        }
         #expect(whitespace.contains("    query Value {\n      \n      value\n    }"))
     }
 
@@ -877,9 +874,14 @@ struct GraphQLCodeGeneratorTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { name: String! }
-            """,
-            responseDataConformances: ["Swift.Decodable", "JSONValue", "@unchecked Swift.Sendable"]
-        )
+            """
+        ) {
+            $0.output.documents.operations.responseData.conformances = [
+                "Swift.Decodable",
+                "JSONValue",
+                "@unchecked Swift.Sendable",
+            ]
+        }
 
         #expect(output.contains("struct Sendable: Swift.Decodable, JSONValue, @unchecked Swift.Sendable"))
     }
@@ -896,6 +898,116 @@ struct GraphQLCodeGeneratorTests {
                 type Query { value: ViewerQuery! }
                 """
             )
+        }
+    }
+
+    @Test
+    func rejectsVariableThatDuplicatesExtensionsParameter() async throws {
+        let schema = "type Query { value(extensions: String!): String! }"
+        await expectCodegenError(containing: ["$extensions", "Viewer.graphql", "initializer"]) {
+            try await runCodegen(
+                document: "query Viewer($extensions: String!) { value(extensions: $extensions) }",
+                schema: schema
+            )
+        }
+        try await runCodegen(
+            document: "query Viewer($input: String!) { value(extensions: $input) }",
+            schema: schema
+        )
+    }
+
+    @Test(arguments: ["_", "_3D_MODEL"])
+    func rejectsInvalidConvertedCases(value: String) async {
+        await expectCodegenError(containing: ["Status.\(value)", "invalid Swift enum case"]) {
+            try await runCodegen(
+                document: "query Viewer { status }",
+                schema: "enum Status { \(value) } type Query { status: Status! }"
+            ) {
+                $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
+            }
+        }
+    }
+
+    @Test
+    func rejectsOnlyReferencedEnumsEmptiedByFiltering() async throws {
+        let schema = "enum Status { LEGACY @deprecated } type Query { status: Status! name: String! }"
+        await expectCodegenError(containing: "Enum 'Status' has no cases") {
+            try await runCodegen(document: "query Viewer { status }", schema: schema) {
+                $0.input.deprecationPolicy = .exclude
+            }
+        }
+        try await runCodegen(document: "query Viewer { name }", schema: schema) {
+            $0.input.deprecationPolicy = .exclude
+        }
+        try await runCodegen(document: "query Viewer { status }", schema: schema)
+    }
+
+    @Test
+    func requiresPrefixForSelfReferencingAlias() async throws {
+        let schema = "scalar Token type Query { token: Token! }"
+        let document = "query Viewer { token }"
+        await expectCodegenError(containing: ["Token", "references itself", "prefix: true"]) {
+            try await runCodegen(document: document, schema: schema) {
+                $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Token", module: .module(name: "Models"))
+            }
+        }
+        let output = try await runCodegen(document: document, schema: schema, outputRelativePath: "SchemaTypes/Schema.swift") {
+            $0.output.schema.scalars.scalarMapping["Token"] = .scalar(
+                typeName: "Token",
+                module: .module(name: "Models", prefix: true)
+            )
+        }
+        #expect(output.contains("typealias Token = Models.Token"))
+    }
+
+    @Test
+    func publicOperationsRequireOnlyExposedTypesToBePublic() async throws {
+        let schema = "type Query { id: ID! name: String! }"
+        await expectCodegenError(containing: ["AnyEncodable", "support.accessLevel"]) {
+            try await runCodegen(document: "query Viewer { name }", schema: schema) {
+                $0.output.documents.accessLevel = .public
+            }
+        }
+        await expectCodegenError(containing: ["ID", "schema.accessLevel"]) {
+            try await runCodegen(document: "query Viewer { id }", schema: schema) {
+                $0.output.documents.accessLevel = .public
+                $0.output.support.accessLevel = .public
+            }
+        }
+        try await runCodegen(document: "query Viewer { name }", schema: schema) {
+            $0.output.documents.accessLevel = .public
+            $0.output.support.accessLevel = .public
+        }
+    }
+
+    @Test(arguments: ["String", "String! = \"default\""])
+    func publicInputsCannotExposeInternalWrappers(fieldType: String) async {
+        await expectCodegenError(containing: ["Filter.value", "support.accessLevel"]) {
+            try await runCodegen(
+                document: "query Viewer($input: Filter) { value(input: $input) }",
+                schema: "input Filter { value: \(fieldType) } type Query { value(input: Filter): String }"
+            ) {
+                $0.output.schema.accessLevel = .public
+            }
+        }
+    }
+
+    @Test
+    func publicOneOfRequiresPublicSupportForNullableListElements() async throws {
+        let document = "query Viewer($input: Filter) { value(input: $input) }"
+        try await runCodegen(
+            document: document,
+            schema: "input Filter @oneOf { value: [String!] } type Query { value(input: Filter): String }"
+        ) {
+            $0.output.schema.accessLevel = .public
+        }
+        await expectCodegenError(containing: ["Filter.value", "support.accessLevel"]) {
+            try await runCodegen(
+                document: document,
+                schema: "input Filter @oneOf { value: [String] } type Query { value(input: Filter): String }"
+            ) {
+                $0.output.schema.accessLevel = .public
+            }
         }
     }
 
@@ -917,9 +1029,10 @@ struct GraphQLCodeGeneratorTests {
                   NORTH__WEST
                 }
                 type Query { direction: Direction! }
-                """,
-                enumCaseConversion: .conversion(from: .macro, to: .lowerCamel)
-            )
+                """
+            ) {
+                $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
+            }
         }
     }
 
@@ -1159,12 +1272,13 @@ struct GraphQLCodeGeneratorTests {
         let output = try await runCodegen(
             document: "query Viewer { date label name }",
             schema: "scalar Date scalar Label type Query { date: Date! label: Label! name: String! }",
-            scalars: .scalars(scalarMapping: [
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.schema.scalars.scalarMapping = [
                 "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
                 "Label": .scalar(typeName: "String", module: .module(name: "Swift")),
-            ]),
-            outputRelativePath: "SchemaTypes/Schema.swift"
-        )
+            ]
+        }
         #expect(output.contains("typealias Date = Foundation.Date"))
         #expect(output.contains("typealias Label = String"))
     }
@@ -1174,9 +1288,10 @@ struct GraphQLCodeGeneratorTests {
         let output = try await runCodegen(
             document: "query Viewer { url imageURL }",
             schema: "scalar URL scalar ImageURL type Query { url: URL! imageURL: ImageURL! }",
-            scalars: .scalars(scalarMapping: ["ImageURL": .scalar(typeName: "URL")]),
             outputRelativePath: "SchemaTypes/Schema.swift"
-        )
+        ) {
+            $0.output.schema.scalars.scalarMapping["ImageURL"] = .scalar(typeName: "URL")
+        }
         #expect(output.contains("typealias URL = String"))
         #expect(output.contains("typealias ImageURL = URL"))
     }
@@ -1185,20 +1300,23 @@ struct GraphQLCodeGeneratorTests {
     func skipsAliasesForPassThroughSwiftScalars() async throws {
         let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
         let document = "query Viewer { score amount flag choice }"
-        let scalars = Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
-            "Double": .scalar(typeName: "Double"),
-            "Bool": .scalar(typeName: "Bool", module: .module(name: "Swift", prefix: true)),
-        ])
+        func mapScalars(_ configuration: inout Configuration) {
+            configuration.output.schema.scalars.scalarMapping = [
+                "Double": .scalar(typeName: "Double"),
+                "Bool": .scalar(typeName: "Bool", module: .module(name: "Swift", prefix: true)),
+            ]
+        }
+
         let definitions = try await runCodegen(
             document: document,
             schema: schema,
-            scalars: scalars,
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
+            configure: mapScalars
         )
         #expect(!definitions.contains("typealias Double"))
         #expect(!definitions.contains("typealias Bool"))
 
-        let fields = try await runCodegen(document: document, schema: schema, scalars: scalars)
+        let fields = try await runCodegen(document: document, schema: schema, configure: mapScalars)
         #expect(fields.contains("let score: Double"))
         #expect(fields.contains("let amount: Double"))
         #expect(fields.contains("let flag: Bool"))
@@ -1207,8 +1325,8 @@ struct GraphQLCodeGeneratorTests {
         let support = try await runCodegen(
             document: document,
             schema: schema,
-            scalars: scalars,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
+            configure: mapScalars
         )
         #expect(support.contains("case number(Double)"))
         #expect(support.contains("case boolean(Bool)"))
@@ -1226,9 +1344,10 @@ struct GraphQLCodeGeneratorTests {
             scalar Double
             type Query { viewer: Viewer! score: Float! amount: Double! }
             type Viewer { name: String! }
-            """,
-            scalars: .scalars(scalarMapping: ["Double": .scalar(typeName: "Double")])
-        )
+            """
+        ) {
+            $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: "Double")
+        }
         #expect(fields.contains("let score: Swift.Double"))
         #expect(fields.contains("let amount: Swift.Double"))
     }
@@ -1247,45 +1366,26 @@ struct GraphQLCodeGeneratorTests {
     private func runCodegen(
         document: String,
         schema: String,
-        scalars: Configuration.Output.Schema.Scalars = .scalars(),
-        enumCaseConversion: Configuration.Output.Schema.Enums.CaseConversion? = nil,
-        minifyDocument: Bool = true,
         outputRelativePath: String = "Operations/Viewer.graphql.swift",
-        responseDataConformances: [String] = ["Decodable", "Sendable", "Hashable"]
+        configure: (inout Configuration) -> Void = { _ in }
     ) async throws -> String {
         let fixture = try CodegenFixture(schema: schema, documents: ["Viewer.graphql": document])
-        let generatedDirectory = fixture.directory
-        let operationsDirectory = fixture.operationsDirectory
-        let schemaURL = fixture.schemaURL
-        defer { try? FileManager.default.removeItem(at: generatedDirectory) }
-        try await Codegen(
-            .configuration(
-                input: .input(
-                    schemaSource: .SDLSchemaFile(schemaURL),
-                    documentDirectories: [operationsDirectory]
-                ),
-                output: .output(
-                    schema: .schema(
-                        directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
-                        scalars: scalars,
-                        enums: .enums(caseConversion: enumCaseConversion)
-                    ),
-                    documents: .documents(
-                        directory: .directory(operationsDirectory),
-                        operations: .operations(
-                            minifyDocument: minifyDocument,
-                            responseData: .responseData(conformances: responseDataConformances)
-                        )
-                    ),
-                    support: .support(
-                        directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory),
-                        HTTPSupport: .httpSupport()
-                    )
-                )
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        var configuration = Configuration.configuration(
+            input: .input(
+                schemaSource: .SDLSchemaFile(fixture.schemaURL),
+                documentDirectories: [fixture.operationsDirectory]
+            ),
+            output: .output(
+                schema: .schema(directory: fixture.schemaTypesDirectory),
+                documents: .documents(directory: .directory(fixture.operationsDirectory)),
+                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory))
             )
-        ).run()
+        )
+        configure(&configuration)
+        try await Codegen(configuration).run()
         return try String(
-            contentsOf: generatedDirectory.appending(path: outputRelativePath, directoryHint: .notDirectory),
+            contentsOf: fixture.directory.appending(path: outputRelativePath, directoryHint: .notDirectory),
             encoding: .utf8
         )
     }
