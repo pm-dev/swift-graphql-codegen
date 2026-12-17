@@ -41,16 +41,16 @@ struct DocumentScanner {
         var documentByFilename: [String: URL] = [:]
         for document in documents {
             let filename = document.url.lastPathComponent
-            if let existingDocument = documentByFilename[filename] {
+            let key = filename.folding(options: .caseInsensitive, locale: nil)
+            if let existingDocument = documentByFilename.updateValue(document.url, forKey: key) {
                 throw DirectoryScanError(description: """
-                GraphQL document filenames must be unique when using a shared output directory:
-                Filename: \(filename)
+                GraphQL document filenames must be unique ignoring case in a shared output directory.
+                Rename one file or generate beside each definition.
                 Sources:
                 \(existingDocument.path)
                 \(document.url.path)
                 """)
             }
-            documentByFilename[filename] = document.url
         }
         return documents
     }
