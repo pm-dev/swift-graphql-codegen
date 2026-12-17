@@ -77,10 +77,7 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func handwrittenQueryDefaultsToDocumentHash() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(
-            operation: DescribedQuery(),
-            automaticPersistedOperationPhase: .initialRequestWithHash
-        )
+        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(DescribedQuery(), phase: .initial))
         let extensionsValue = try #require(queryItems.first { $0.name == "extensions" }?.value)
         let extensions = try JSONDecoder().decode(
             PersistedExtensions.self,
@@ -92,10 +89,7 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func persistedQueryUsesExplicitIdentifierAndOmitsDocument() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(
-            operation: CurrentUserQuery(),
-            automaticPersistedOperationPhase: .initialRequestWithHash
-        )
+        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(CurrentUserQuery(), phase: .initial))
 
         #expect(queryItems.map(\.name) == ["operationName", "extensions"])
         let value = try #require(queryItems.first { $0.name == "extensions" }?.value)
@@ -105,10 +99,7 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func includesDocumentInStandardQuery() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(
-            operation: CurrentUserQuery(),
-            automaticPersistedOperationPhase: nil
-        )
+        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(CurrentUserQuery(), phase: nil))
 
         #expect(queryItems.map(\.name) == ["operationName", "query"])
         #expect(queryItems.first { $0.name == "query" }?.value == CurrentUserQuery.document)
@@ -116,20 +107,14 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func omitsAbsentOperationName() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(
-            operation: AnonymousQuery(),
-            automaticPersistedOperationPhase: nil
-        )
+        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(AnonymousQuery(), phase: nil))
 
         #expect(queryItems.map(\.name) == ["query"])
     }
 
     @Test
     func encodesPresentVariablesAndExtensionsAsJSONMaps() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(
-            operation: ParameterizedQuery(),
-            automaticPersistedOperationPhase: nil
-        )
+        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(ParameterizedQuery(), phase: nil))
 
         #expect(queryItems.map(\.name) == ["operationName", "query", "variables", "extensions"])
 

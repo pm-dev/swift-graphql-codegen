@@ -10,34 +10,22 @@ struct GraphQLRequestTests {
         private(set) var initialRequestCount = 0
         private(set) var persistRequestCount = 0
 
-        func encode<Operation: GraphQLOperation>(
-            operation: Operation,
-            automaticPersistedOperationPhase: AutomaticPersistedOperationPhase?
-        ) throws -> Data {
-            switch automaticPersistedOperationPhase {
-            case .some(.initialRequestWithHash): initialRequestCount += 1
-            case .some(.persistRequestWithDocument): persistRequestCount += 1
-            case nil: break
+        func encode(_ payload: GraphQLRequestPayload) throws -> Data {
+            if payload.query == nil {
+                initialRequestCount += 1
+            } else {
+                persistRequestCount += 1
             }
-            return try JSONBodyEncoder().encode(
-                operation: operation,
-                automaticPersistedOperationPhase: automaticPersistedOperationPhase
-            )
+            return try JSONBodyEncoder().encode(payload)
         }
     }
 
     private final class TrackingURLQueryEncoder: URLQueryEncoder {
         private(set) var encodeCount = 0
 
-        func encode<Operation: GraphQLOperation>(
-            operation: Operation,
-            automaticPersistedOperationPhase: AutomaticPersistedOperationPhase?
-        ) throws -> [URLEncodedQueryItem] {
+        func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem] {
             encodeCount += 1
-            return try DefaultURLQueryEncoder().encode(
-                operation: operation,
-                automaticPersistedOperationPhase: automaticPersistedOperationPhase
-            )
+            return try DefaultURLQueryEncoder().encode(payload)
         }
     }
 
@@ -94,10 +82,7 @@ struct GraphQLRequestTests {
         try await codegen.generatePersistedOperationManifestFile(at: manifestURL)
         let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: manifestURL))
         let entry = try #require(manifest.operations.first { $0.name == NodeQuery.operationName })
-        let body = try JSONBodyEncoder().encode(
-            operation: operation,
-            automaticPersistedOperationPhase: .persistRequestWithDocument
-        )
+        let body = try JSONBodyEncoder().encode(GraphQLRequestPayload(operation, phase: .retry))
         let encoded = try JSONDecoder().decode(EncodedRequest.self, from: body)
         let query = try #require(encoded.query)
         #expect(entry.body.utf8.elementsEqual(NodeQuery.document.utf8))

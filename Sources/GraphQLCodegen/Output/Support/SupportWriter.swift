@@ -47,18 +47,22 @@ struct SupportWriter {
             }
             preamble.append("import Foundation")
 
+            let payload = RequestPayloadWriter(plan: plan, configuration: configuration)
             let httpOutputs: [any SupportOutput] = [
-                DefaultEncodersWriter(plan: plan, configuration: configuration),
+                payload,
                 GraphQLOperationWriter(
                     configuration: configuration,
                     hasMutation: hasMutation,
                     hasSubscription: hasSubscription,
                     requiresResponseDecodingContext: requiresResponseDecodingContext
                 ),
-                EncodersWriter(plan: plan, configuration: configuration),
+                HTTPBodyEncoderWriter(configuration: configuration),
                 URLSessionWriter(plan: plan, configuration: configuration),
             ]
             outputs.append(contentsOf: httpOutputs)
+            if plan.enablesGETQueries {
+                outputs.append(URLQueryEncoderWriter(configuration: configuration, fields: payload.fields))
+            }
             if plan.includesSubscriptions {
                 outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))
             }
