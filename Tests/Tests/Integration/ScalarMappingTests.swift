@@ -27,6 +27,16 @@ struct ScalarMappingTests {
     }
 
     @Test
+    func qualifiesShadowedPersistedOperationHash() async throws {
+        let support = try await CodegenFixture.generate(
+            document: "query Viewer { algorithm }",
+            schema: "enum SHA256 { STANDARD } type Query { algorithm: SHA256! }",
+            outputRelativePath: "Support/Support.swift"
+        )
+        #expect(support.contains("CryptoKit.SHA256.hash("))
+    }
+
+    @Test
     func qualifiesShadowedInt() async throws {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { int: viewer { count } count }",
