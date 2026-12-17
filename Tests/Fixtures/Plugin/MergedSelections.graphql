@@ -42,6 +42,15 @@ query Details($show: Boolean! = true) {
   }
 }
 
+query ShadowedSelf {
+  Self: viewer {
+    Friends: friends { id }
+    Self: id
+    ...CompanionDetails
+  }
+  ...BasicViewer
+}
+
 query ShadowedResponseTypes {
   Viewer: viewer {
     Friends: friends { id }
