@@ -3,6 +3,13 @@
 The Star Wars example includes three independent clients that demonstrate different ways to generate Swift GraphQL sources.
 Each client contains its own `StarwarsExample.xcodeproj` and uses the shared GraphQL schema in `server/src/schema.graphql`.
 
+HTTP requests send the full document by default. These clients opt into two different server features.
+
+- The plugin and CLI clients set `output.support.httpSupport.persistedOperations.strategy` to `"automatic"`
+  for `/graphql`. Remove the `persistedOperations` object and regenerate to send full documents to that endpoint.
+- The Swift API client uses `.registered(allowUnregisteredOperations: true)` and generates the manifest
+  for `/graphql-registered`. That endpoint accepts only registered operations.
+
 ## Swift API Client
 
 `client-swift-api` generates GraphQL sources directly with the `GraphQLCodegen` Swift API. Its `Codegen` executable creates a

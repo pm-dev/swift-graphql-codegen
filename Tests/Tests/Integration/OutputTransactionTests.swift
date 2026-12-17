@@ -147,7 +147,7 @@ struct OutputTransactionTests {
             contentsOf: schemaDirectory.appending(path: "Support.swift", directoryHint: .notDirectory),
             encoding: .utf8
         )
-        #expect(supportSource.hasPrefix("// @generated\nimport CryptoKit\nimport Foundation\n\n"))
+        #expect(supportSource.hasPrefix("// @generated\nimport Foundation\n\n"))
         #expect(supportSource.contains("struct AnyEncodable"))
         #expect(supportSource.contains("protocol GraphQLOperation"))
         #expect(supportSource.contains("extension URLSession"))

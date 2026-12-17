@@ -248,6 +248,34 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
 
+### Automatic persisted queries
+
+Generated HTTP requests send the full operation document by default. If your server supports
+automatic persisted queries (APQ), you can send a hash first. On a cache miss, the generated
+`URLSession` helper retries with the document and hash. APQ applies only to queries and mutations.
+
+**Upgrading from `1.0.0-beta.3` or earlier?** If you relied on APQ being enabled by default, opt in
+before regenerating to keep the same request behavior and APQ-specific Swift APIs.
+
+In the Swift example above, pass `.automatic` when configuring the support output.
+
+```swift
+support: .support(
+    directory: generatedDirectory,
+    HTTPSupport: .httpSupport(persistedOperations: .automatic)
+)
+```
+
+For the build-tool plugin or CLI, set the strategy in `output.support` in `graphql-codegen.json`.
+
+```json
+{
+  "httpSupport": {
+    "persistedOperations": { "strategy": "automatic" }
+  }
+}
+```
+
 ### Document output ownership
 
 Every document directory must be readable. Generation stops if discovery fails. A successful run

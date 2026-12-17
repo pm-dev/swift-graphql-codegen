@@ -1,10 +1,10 @@
 extension Configuration.Output.Support.HTTPSupport {
     /// Defines the different types of persisted operations.
     public enum PersistedOperations: Sendable {
-        /// When `automatic` persisted operations is enabled, a hash of the GraphQL document
-        /// is first sent to the server. If the server has already cached the GraphQL document for the
-        /// given hash, the operation will be executed. Otherwise, the server will respond with an error
-        /// and the client is expected to retry, this time with the full document (and hash).
+        /// Requires a server that supports automatic persisted queries (APQ).
+        /// Queries and mutations send the document hash first. If the server reports a cache miss,
+        /// the generated URLSession helper retries with the full document and hash.
+        /// Subscriptions always send the full document.
         /// Automatic persisted operations reduce network overhead but do not provide additional security.
         /// Note: A DDOS attack could spam your cached operations, negating advantages of this strategy
         /// and reducing performance by forcing two round trips.

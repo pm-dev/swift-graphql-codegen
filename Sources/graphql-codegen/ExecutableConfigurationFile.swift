@@ -26,8 +26,9 @@ import Foundation
 ///
 /// All file and directory URLs must be relative to the directory containing the configuration file.
 /// Remote introspection endpoints use absolute HTTP or HTTPS URLs.
-/// Set `httpSupport.enabled` to `false` to disable HTTP support, or set
-/// `persistedOperations.strategy` to `"disabled"` to send complete operation documents.
+/// HTTP requests include the full document by default. Set `httpSupport.persistedOperations.strategy`
+/// to `"automatic"` for servers that support automatic persisted queries or `"registered"` for registered operations.
+/// Set `httpSupport.enabled` to `false` to disable HTTP support.
 struct ExecutableConfigurationFile: Decodable, Sendable {
     struct Input: Decodable, Sendable {
         let schemaSource: URL
