@@ -58,9 +58,10 @@ final class FileOutput {
     }
 
     func write(_ data: Data, to url: URL, skipIfUnchanged: Bool = true) throws {
-        if skipIfUnchanged,
-           fileExists(at: url),
-           try Data(contentsOf: url, options: .mappedIfSafe) == data {
+        // Read even on a forced write so a directory at the destination cannot be replaced.
+        if fileExists(at: url),
+           try Data(contentsOf: url, options: .mappedIfSafe) == data,
+           skipIfUnchanged {
             return
         }
 

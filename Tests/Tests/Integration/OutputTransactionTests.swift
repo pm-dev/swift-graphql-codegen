@@ -43,6 +43,24 @@ struct OutputTransactionTests {
     }
 
     @Test
+    func preservesDirectoryAtGeneratedDocumentPath() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let directory = fixture.output.appending(path: "Operations/Value.graphql.swift", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "README.md")
+        let contents = Data("Keep this file.".utf8)
+        try contents.write(to: file)
+
+        let configuration = configuration(for: fixture)
+        await #expect(throws: CocoaError.self) {
+            try await Codegen(configuration).run()
+        }
+        #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test
     func removesObsoleteGeneratedDocumentsAndPreservesOtherFiles() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
