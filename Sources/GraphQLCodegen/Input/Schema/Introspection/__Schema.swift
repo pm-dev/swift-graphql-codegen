@@ -4,16 +4,6 @@
 /// Keep this boundary model aligned with:
 /// https://spec.graphql.org/September2026/#sec-Schema-Introspection.Schema-Introspection-Schema
 struct __Schema: Decodable {
-    fileprivate enum DeprecationCodingKeys: String, CodingKey {
-        case args
-        case defaultValue
-        case deprecationReason
-        case description
-        case isDeprecated
-        case name
-        case type
-    }
-
     enum __NamedType: Decodable {
         case SCALAR(Scalar)
         case OBJECT(Object)
@@ -307,6 +297,16 @@ struct __Schema: Decodable {
         let type: __TypeRef
         let defaultValue: String?
         let deprecation: Deprecation?
+    }
+
+    fileprivate enum DeprecationCodingKeys: String, CodingKey {
+        case args
+        case defaultValue
+        case deprecationReason
+        case description
+        case isDeprecated
+        case name
+        case type
     }
 
     private enum __TypeKind: String, Decodable {
