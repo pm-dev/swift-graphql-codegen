@@ -1,6 +1,7 @@
 struct SwiftTypeNames: Sendable {
     var shadowed: Set<String> = []
     var passThroughScalars: Set<String> = []
+    var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
@@ -20,7 +21,8 @@ struct SwiftTypeNames: Sendable {
         switch name {
         case "Boolean": return self[.bool]
         case "Float": return self[.double]
-        case "String", "Int", "ID": return name
+        case "Int": return integerType == .int32 ? self[.int32] : name
+        case "String", "ID": return name
         default:
             guard passThroughScalars.contains(name) else { return nil }
             return shadowed.contains(name) ? "Swift.\(name)" : name

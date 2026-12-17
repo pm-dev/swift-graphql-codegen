@@ -78,7 +78,12 @@ input Scores {
   values: [Float!]!
 }
 
+input Bounds {
+  limits: [Int!]!
+}
+
 type Query {
+  count(offset: Int!, bounds: Bounds!): Int!
   flag(enabled: Boolean!, input: Scores!): Boolean!
   choice: Bool!
   score: Float!

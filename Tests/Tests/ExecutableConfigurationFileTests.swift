@@ -93,6 +93,7 @@ struct ExecutableConfigurationFileTests {
             }
             """
         )
+        #expect(configuration.output.schema.scalars.integerType == .int)
         let scalar = try #require(configuration.output.schema.scalars.scalarMapping["UUID"])
         #expect(scalar.typeName == "UUID")
         #expect(scalar.module?.name == "Foundation")

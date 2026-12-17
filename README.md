@@ -206,7 +206,7 @@ swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --o
 If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
 Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
 HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
-Codegen leaves `String` and `Int` unqualified. If an object field or alias such as
+Codegen leaves `String` and the default `Int` unqualified. If an object field or alias such as
 `string` or `int` creates a nested type that shadows one of them, choose a different alias.
 
 If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
@@ -247,6 +247,7 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 - Separate output locations for generated schema types, operations and fragments, and shared support code.
 - Generated file indentation, headers, imported modules, and access levels.
 - Custom scalar mappings, including imported modules and optional module-qualified type names.
+- Choose Swift `Int` (default) or `Int32` for GraphQL’s `Int` scalar.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
 - Operation document minification, extension and variable property mutability, and protocol conformances.

@@ -64,6 +64,7 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
                     let module: Module?
                 }
 
+                let integerType: String?
                 let scalarMapping: [String: Scalar]?
             }
 
