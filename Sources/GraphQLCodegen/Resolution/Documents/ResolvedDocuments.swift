@@ -2,7 +2,6 @@ import Foundation
 
 struct ResolvedDocuments {
     let documents: [ResolvedDocument]
-    let fragmentLookup: [String: ResolvedFragment]
     let fulfilledFragments: Set<String>
     let hasMutation: Bool
     let hasSubscription: Bool
@@ -18,7 +17,7 @@ struct ResolvedDocument {
 
 enum ResolvedDefinition {
     case operation(ResolvedOperation)
-    case fragment(String)
+    case fragment(ResolvedFragment)
 }
 
 struct ResolvedOperation {

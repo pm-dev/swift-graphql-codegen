@@ -14,11 +14,67 @@ struct DocumentsWriter {
             case .fragment(_, _, let declaration), .operation(_, let declaration): declaration
             }
         }
+
+        init(_ definition: ResolvedDefinition, in document: Document, fulfilledFragments: Set<String>) throws {
+            switch definition {
+            case .operation(let operation):
+                let declaration = try GeneratedTypeDeclaration(
+                    name: SwiftTypeIdentifier(operation: operation.operation, in: document),
+                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url)
+                )
+                self = .operation(operation, declaration)
+            case .fragment(let fragment):
+                let name = fragment.fragment.ast.name.value
+                let declaration = GeneratedTypeDeclaration(
+                    name: SwiftTypeIdentifier(capitalizing: name),
+                    origin: .fragment(name: name, file: fragment.fragment.file)
+                )
+                self = .fragment(
+                    fragment,
+                    includesSelectionSet: fulfilledFragments.contains(name),
+                    declaration: declaration
+                )
+            }
+        }
+
+        func buildable(configuration: Configuration, document: Document) throws -> SwiftTypeBuildable {
+            switch self {
+            case .operation(let operation, let declaration):
+                try OperationBuilder(
+                    configuration: configuration,
+                    document: document,
+                    resolvedOperation: operation,
+                    typeName: declaration.name
+                ).buildable()
+            case .fragment(let fragment, let includesSelectionSet, let declaration):
+                try FragmentBuilder(
+                    configuration: configuration,
+                    document: document,
+                    resolvedFragment: fragment,
+                    typeName: declaration.name,
+                    includesSelectionSet: includesSelectionSet
+                ).buildable()
+            }
+        }
     }
 
     struct DocumentPlan {
         let document: Document
+        let outputURL: URL
         let definitions: [DefinitionPlan]
+
+        init(
+            _ resolvedDocument: ResolvedDocument,
+            outputLocation: Configuration.Output.DocumentOutputLocation,
+            fulfilledFragments: Set<String>
+        ) throws {
+            let document = resolvedDocument.document
+            self.document = document
+            self.outputURL = outputLocation.outputURL(for: document)
+            self.definitions = try resolvedDocument.resolvedDefinitions.map {
+                try DefinitionPlan($0, in: document, fulfilledFragments: fulfilledFragments)
+            }
+        }
     }
 
     let documentPlans: [DocumentPlan]
@@ -27,99 +83,43 @@ struct DocumentsWriter {
         documentPlans.flatMap(\.definitions).map(\.declaration)
     }
 
-    init(resolvedDocuments: ResolvedDocuments) throws {
-        var documentPlans: [DocumentPlan] = []
-        for resolvedDocument in resolvedDocuments.documents {
-            var definitions: [DefinitionPlan] = []
-            for definition in resolvedDocument.resolvedDefinitions {
-                switch definition {
-                case .operation(let operation):
-                    let declaration = try GeneratedTypeDeclaration(
-                        name: SwiftTypeIdentifier(
-                            operation: operation.operation,
-                            in: resolvedDocument.document
-                        ),
-                        origin: .operation(
-                            name: operation.operation.ast.name?.value,
-                            file: resolvedDocument.document.url
-                        )
-                    )
-                    definitions.append(.operation(operation, declaration))
-                case .fragment(let name):
-                    guard let fragment = resolvedDocuments.fragmentLookup[name] else { continue }
-                    let includesSelectionSet = resolvedDocuments.fulfilledFragments.contains(name)
-                    let declaration = GeneratedTypeDeclaration(
-                        name: SwiftTypeIdentifier(capitalizing: name),
-                        origin: .fragment(name: name, file: fragment.fragment.file)
-                    )
-                    definitions.append(
-                        .fragment(
-                            fragment,
-                            includesSelectionSet: includesSelectionSet,
-                            declaration: declaration
-                        )
-                    )
-                }
-            }
-            documentPlans.append(
-                DocumentPlan(document: resolvedDocument.document, definitions: definitions)
+    init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
+        self.documentPlans = try resolvedDocuments.documents.map {
+            try DocumentPlan(
+                $0,
+                outputLocation: outputLocation,
+                fulfilledFragments: resolvedDocuments.fulfilledFragments
             )
         }
-        self.documentPlans = documentPlans
     }
 
-    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
-        try validateOutputURLs(configuration: configuration)
-        if case .directory(let url) = configuration.output.documents.directory {
-            fileOutput.createDirectory(at: url)
-        }
-        let generated = documentPlans.map { $0.document.outputURL(configuration) }
-        let removed = try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
-        fileOutput.removeFiles(at: removed)
-
-        for plannedDocument in documentPlans {
-            let document = plannedDocument.document
-            var file = SwiftFileWriter()
-            file.setHeader(configuration.output.documents.header)
-            file.setImports(configuration.output.documents.importedModules)
-            for definition in plannedDocument.definitions {
-                switch definition {
-                case .operation(let resolvedOperation, let declaration):
-                    let operation = OperationBuilder(
-                        configuration: configuration,
-                        document: document,
-                        resolvedOperation: resolvedOperation,
-                        typeName: declaration.name
-                    )
-                    try file.addType(operation.buildable())
-                case .fragment(let resolvedFragment, let includesSelectionSet, let declaration):
-                    let fragment = FragmentBuilder(
-                        configuration: configuration,
-                        document: document,
-                        resolvedFragment: resolvedFragment,
-                        typeName: declaration.name,
-                        includesSelectionSet: includesSelectionSet
-                    )
-                    try file.addType(fragment.buildable())
-                }
-            }
-            try file.write(to: document.outputURL(configuration), configuration: configuration, using: fileOutput)
-        }
-    }
-
-    private func previouslyGeneratedFileURLs(configuration: Configuration) throws -> Set<URL> {
-        let directories: [URL]
-        switch configuration.output.documents.directory {
-        case .definition:
-            directories = configuration.input.documentDirectories
-        case .directory(let directory):
-            directories = [directory]
+    func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
+        let directories = switch configuration.output.documents.directory {
+        case .definition: configuration.input.documentDirectories
+        case .directory(let directory): [directory]
         }
         return try Set(
             directories
                 .sorted { $0.path < $1.path }
                 .flatMap(generatedFileURLs(in:))
         )
+        .subtracting(documentPlans.lazy.map(\.outputURL))
+    }
+
+    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
+        if case .directory(let url) = configuration.output.documents.directory {
+            fileOutput.createDirectory(at: url)
+        }
+
+        for plannedDocument in documentPlans {
+            var file = SwiftFileWriter()
+            file.setHeader(configuration.output.documents.header)
+            file.setImports(configuration.output.documents.importedModules)
+            for definition in plannedDocument.definitions {
+                try file.addType(definition.buildable(configuration: configuration, document: plannedDocument.document))
+            }
+            try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
+        }
     }
 
     private func generatedFileURLs(in directory: URL) throws -> [URL] {
@@ -127,23 +127,5 @@ struct DocumentsWriter {
             return []
         }
         return try FileManager.default.regularFiles(in: directory, withSuffix: ".graphql.swift")
-    }
-
-    private func validateOutputURLs(configuration: Configuration) throws {
-        var sourceByOutputURL: [URL: URL] = [:]
-        for plannedDocument in documentPlans {
-            let document = plannedDocument.document
-            let outputURL = document.outputURL(configuration).standardizedFileURL
-            if let existingSource = sourceByOutputURL[outputURL] {
-                throw Codegen.Error(description: """
-                Multiple GraphQL documents resolve to the same generated output file:
-                Output: \(outputURL)
-                Sources:
-                \(existingSource)
-                \(document.url)
-                """)
-            }
-            sourceByOutputURL[outputURL] = document.url
-        }
     }
 }

@@ -19,7 +19,6 @@ struct DocumentsResolver {
         let usage = try usage(in: resolvedDocuments, resolvedFragments: resolvedFragments)
         return try ResolvedDocuments(
             documents: resolvedDocuments,
-            fragmentLookup: resolvedFragments,
             fulfilledFragments: usage.fulfilledFragments,
             hasMutation: usage.hasMutation,
             hasSubscription: usage.hasSubscription,
@@ -108,7 +107,8 @@ struct DocumentsResolver {
                         )
                     )
                 case .fragment(let name):
-                    resolvedDefinitions.append(.fragment(name))
+                    guard let fragment = resolvedFragments[name] else { continue }
+                    resolvedDefinitions.append(.fragment(fragment))
                 }
             }
             resolvedDocuments.append(

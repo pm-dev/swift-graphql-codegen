@@ -38,16 +38,4 @@ struct Document: Sendable {
     let definitions: [Definition]
     let relativePath: String
     let sourceText: String
-
-    func outputURL(_ configuration: Configuration) -> URL {
-        switch configuration.output.documents.directory {
-        case .definition:
-            url.appendingPathExtension("swift")
-        case .directory(let outputDirectory):
-            outputDirectory.appending(
-                path: relativePath + ".swift",
-                directoryHint: .notDirectory
-            )
-        }
-    }
 }

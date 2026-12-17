@@ -11,7 +11,10 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
-        let documentsWriter = try DocumentsWriter(resolvedDocuments: resolvedDocuments)
+        let documentsWriter = try DocumentsWriter(
+            outputLocation: configuration.output.documents.directory,
+            resolvedDocuments: resolvedDocuments
+        )
         let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
@@ -40,9 +43,12 @@ struct CodegenOutputPlan {
         try SwiftOutputValidator(outputPlan: self).validate()
     }
 
-    func write(using fileOutput: FileOutput) throws {
-        try documentsWriter.write(configuration: configuration, using: fileOutput)
-        try schemaWriter.write(configuration: configuration, using: fileOutput)
-        try supportWriter.write(using: fileOutput)
+    func write() throws {
+        let obsolete = try documentsWriter.obsoleteFileURLs(configuration: configuration)
+        try FileOutput.transaction(removing: obsolete) { fileOutput in
+            try documentsWriter.write(configuration: configuration, using: fileOutput)
+            try schemaWriter.write(configuration: configuration, using: fileOutput)
+            try supportWriter.write(using: fileOutput)
+        }
     }
 }

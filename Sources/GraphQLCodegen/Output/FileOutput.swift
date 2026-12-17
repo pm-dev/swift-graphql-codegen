@@ -21,8 +21,8 @@ final class FileOutput {
         var published: [StagedFile] = []
     }
 
-    static func transaction(_ stage: (FileOutput) throws -> Void) throws {
-        let output = FileOutput()
+    static func transaction(removing urlsToRemove: Set<URL>, _ stage: (FileOutput) throws -> Void) throws {
+        let output = FileOutput(urlsToRemove: urlsToRemove)
         do {
             try stage(output)
         } catch {
@@ -41,17 +41,16 @@ final class FileOutput {
 
     private let temporaryDirectory = FileManager.default.temporaryDirectory
     private var directoriesToCreate: Set<URL> = []
-    private var urlsToRemove: Set<URL> = []
-    private var removalPaths: Set<String> = []
+    private let urlsToRemove: Set<URL>
+    private lazy var removalPaths = Set(urlsToRemove.lazy.map(normalizedPath))
     private var stagedFiles: [StagedFile] = []
+
+    private init(urlsToRemove: Set<URL>) {
+        self.urlsToRemove = urlsToRemove
+    }
 
     func createDirectory(at destination: URL) {
         directoriesToCreate.insert(destination)
-    }
-
-    func removeFiles(at urls: Set<URL>) {
-        urlsToRemove.formUnion(urls)
-        removalPaths.formUnion(urls.lazy.map(normalizedPath))
     }
 
     func write(_ lines: [String], to url: URL) throws {
