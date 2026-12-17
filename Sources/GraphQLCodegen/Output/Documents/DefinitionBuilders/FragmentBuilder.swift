@@ -5,7 +5,6 @@ struct FragmentBuilder {
     let document: Document
     let resolvedFragment: ResolvedFragment
     let typeName: SwiftTypeIdentifier
-    let includesSelectionSet: Bool
 
     private var fragment: Document.Fragment {
         resolvedFragment.fragment
@@ -20,16 +19,9 @@ struct FragmentBuilder {
             description: fragment.ast.description?.value,
             isPublic: isPublic,
             name: typeName.source,
-            conformances: includesSelectionSet ? configuration.output.documents.fragments.conformances
-                .map(configuration.output.typeNames.conformance) : []
+            conformances: configuration.output.documents.fragments.conformances
+                .map(configuration.output.typeNames.conformance)
         )
-        if includesSelectionSet {
-            try addSelectionSet(to: &fragmentStruct)
-        }
-        return fragmentStruct
-    }
-
-    private func addSelectionSet(to fragmentStruct: inout SwiftStructBuilder) throws {
         do {
             try fragmentStruct.addSelectionSet(
                 resolvedFragment.resolvedSelectionSet,
@@ -41,5 +33,6 @@ struct FragmentBuilder {
         } catch let error as SelectionSetError {
             throw error.diagnostic(in: document, definition: "fragment '\(fragment.ast.name.value)'")
         }
+        return fragmentStruct
     }
 }
