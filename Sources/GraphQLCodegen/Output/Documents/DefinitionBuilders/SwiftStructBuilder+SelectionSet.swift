@@ -186,17 +186,14 @@ extension SwiftStructBuilder {
             switch selection {
             case .field(let field, let condition):
                 var assignment = "self.\(identifier(responseKey)) = "
-                var decode = "try container."
-                let typename: String
-                if condition != .always {
-                    decode.append("decodeIfPresent(")
-                    typename = field.asNonOptional().sourceTypeName(responseKey: responseKey, types: types).formatted()
-                } else {
-                    decode.append("decode(")
-                    typename = field.sourceTypeName(responseKey: responseKey, types: types).formatted()
-                }
-                decode.append("\(typename).self, forKey: .\(identifier(responseKey)))")
-                if let nestedSelectionSet = field.type.unwrappedMap(),
+                let nestedSelectionSet = field.type.unwrappedMap()
+                let nestedType = SwiftTypeIdentifier(capitalizing: responseKey)
+                let isShadowed = nestedSelectionSet != nil && selectionSet[nestedType.unescaped] != nil
+                let type = field.sourceTypeName(responseKey: responseKey, types: types)
+                let typeName = (condition == .always ? type : type.required).formatted(qualifiedBySelf: isShadowed)
+                let method = condition == .always ? "decode" : "decodeIfPresent"
+                let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
+                if let nestedSelectionSet,
                    ancestorTypenameFragment(in: nestedSelectionSet) != nil {
                     let parentTypename = currentTypenameFragment == nil ? "nil" : "__typename"
                     assignment.append(
