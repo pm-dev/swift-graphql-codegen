@@ -138,6 +138,9 @@ struct SchemaLoader {
 
     private func decodeIntrospection(_ data: Data, source: URL) throws -> LoadedIntrospection {
         let response = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if let errors = try IntrospectionDocument.errorDescription(in: response) {
+            throw Codegen.Error(description: "GraphQL introspection failed:\n\(errors)")
+        }
         let schemaData: Data
         if let wrapped = response?["data"] as? [String: Any] {
             schemaData = try JSONSerialization.data(withJSONObject: wrapped)

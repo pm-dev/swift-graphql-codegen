@@ -13,10 +13,12 @@ struct IntrospectionRunner {
             throw Codegen.Error(description: "The introspection endpoint did not return an HTTP response.")
         }
         guard (200..<300).contains(response.statusCode) else {
-            throw Codegen.Error(description: """
-            The introspection endpoint returned HTTP \(response.statusCode).
-            \(endpoint)
-            """)
+            var message = "The introspection endpoint returned HTTP \(response.statusCode).\n\(endpoint)"
+            if let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let errors = try? IntrospectionDocument.errorDescription(in: body) {
+                message += "\n\(errors)"
+            }
+            throw Codegen.Error(description: message)
         }
         return data
     }
