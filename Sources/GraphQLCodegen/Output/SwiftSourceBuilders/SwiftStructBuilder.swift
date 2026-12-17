@@ -88,7 +88,8 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
                         description: argument.description
                     )
                 }
-                var assignmentLines = ["self.\(safeName) = \(type)("]
+                let constructor = initializerArguments.contains { $0.name == type } ? ".init" : type
+                var assignmentLines = ["self.\(safeName) = \(constructor)("]
                 for (idx, argument) in initializerArguments.enumerated() {
                     let safeArgumentName = identifier(argument.name)
                     var ln = "\(indentation.string)\(safeArgumentName): \(safeArgumentName)"

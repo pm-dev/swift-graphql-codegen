@@ -108,6 +108,12 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func preservesVariableNamedAfterVariablesType() {
+        let query = ShadowedVariablesQuery(Variables: 7, bounds: Bounds(limits: [1]))
+        #expect(query.variables.Variables == 7)
+    }
+
+    @Test
     func usesInt32ForConfiguredInputsAndResponses() throws {
         let query = CountQuery(offset: Int32.min, bounds: Bounds(limits: [Int32.max]))
         let decode = GraphQLRequest<CountQuery>.defaultDecoder
