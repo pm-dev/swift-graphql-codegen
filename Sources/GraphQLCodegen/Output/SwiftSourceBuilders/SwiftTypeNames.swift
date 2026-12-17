@@ -45,25 +45,9 @@ struct SwiftTypeNames: Sendable {
 
 extension SwiftTypeNames {
     static func resolveFragmentAliases(
-        in scopes: [SelectionSetScope],
-        reserving declarations: [GeneratedTypeDeclaration]
+        for shadowedFragments: Set<SwiftTypeIdentifier>,
+        reserving reservedNames: Set<String>
     ) -> [SwiftTypeIdentifier: String] {
-        var reservedNames = Set(declarations.map(\.name.unescaped))
-        var shadowedFragments: Set<SwiftTypeIdentifier> = []
-        for scope in scopes {
-            for (key, selection) in scope.selectionSet {
-                switch selection {
-                case .field:
-                    // A property can hide the alias in a decoder call even when it declares no nested type.
-                    if key.hasPrefix("__") { reservedNames.insert(key) }
-                case .fragmentSpread(let name, _):
-                    reservedNames.insert(SelectionSetTypePlan.fragmentPropertyName(for: name))
-                    let type = SwiftTypeIdentifier(capitalizing: name)
-                    if scope.visibleTypes[type] != nil { shadowedFragments.insert(type) }
-                }
-            }
-        }
-
         var aliases: [SwiftTypeIdentifier: String] = [:]
         for fragment in shadowedFragments {
             var alias = "__\(fragment.unescaped)Fragment"

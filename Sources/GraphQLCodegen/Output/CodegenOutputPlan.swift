@@ -4,7 +4,6 @@ struct CodegenOutputPlan {
     let schemaWriter: SchemaWriter
 
     let configuration: Configuration
-    let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(
         configuration: Configuration,
@@ -34,18 +33,18 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
         )
-        let scopes = documentsWriter.selectionSetScopes(in: configuration.output.documents)
-        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
-        configuration.output.typeNames.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(
-            in: scopes,
-            reserving: topLevelDeclarations
+        var validator = SwiftOutputValidator(
+            output: configuration.output,
+            documentsWriter: documentsWriter,
+            schemaWriter: schemaWriter,
+            topLevelDeclarations: supportWriter.topLevelDeclarations + declarations
         )
+        configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
+
         self.supportWriter = supportWriter
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-
-        try SwiftOutputValidator(outputPlan: self).validate(scopes: scopes)
     }
 
     func write() throws {
