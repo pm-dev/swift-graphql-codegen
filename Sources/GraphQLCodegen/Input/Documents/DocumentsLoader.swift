@@ -35,12 +35,15 @@ struct DocumentsLoader {
             documentFiles,
             fragmentLookup: &fragmentLookup
         )
+        var responseAliases: Set<String> = []
         let preparedDocuments = try prepare(
             parsedDocuments,
+            responseAliases: &responseAliases,
             fragmentLookup: fragmentLookup
         )
         return Documents(
             documents: preparedDocuments,
+            responseAliases: responseAliases,
             fragmentLookup: fragmentLookup
         )
     }
@@ -94,6 +97,7 @@ struct DocumentsLoader {
 
     private func prepare(
         _ documents: [ParsedDocument],
+        responseAliases: inout Set<String>,
         fragmentLookup: [String: Document.Fragment]
     ) throws -> [Document] {
         var updatedDocuments: [Document] = []
@@ -104,20 +108,12 @@ struct DocumentsLoader {
             for definition in document.definitions {
                 switch definition {
                 case .operation(let operationAST, let operationSourceText):
-                    let expandedText = try OperationTextResolver(
+                    let fragments = try OperationTextResolver(
                         fragmentLookup: fragmentLookup,
-                        operationAST: operationAST,
-                        operationSourceText: operationSourceText
-                    ).expandSourceText()
-                    let canonicalText = try graphQLJS.canonicalize(expandedText)
+                        operationAST: operationAST
+                    ).fragmentSpreadsDeep(responseAliases: &responseAliases)
                     updatedDefinitions.append(
-                        .operation(
-                            Document.Operation(
-                                ast: operationAST,
-                                canonicalText: canonicalText,
-                                documentText: expandedText
-                            )
-                        )
+                        .operation(Document.Operation(ast: operationAST, sourceText: operationSourceText, fragments: fragments))
                     )
                 case .fragment(let name):
                     updatedDefinitions.append(.fragment(name))

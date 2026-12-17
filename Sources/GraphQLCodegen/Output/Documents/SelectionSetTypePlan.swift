@@ -12,6 +12,7 @@ struct SelectionSetTypePlan {
     let declarations: [Declaration]
     let fields: [ResolvedField]
     let hasFragments: Bool
+    let markerKeys: [String]
 
     init<S: Sequence>(
         selectionSet: ResolvedSelectionSet,
@@ -20,6 +21,7 @@ struct SelectionSetTypePlan {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
         var hasFragments = false
+        var markerKeys: [String] = []
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, _):
@@ -32,11 +34,12 @@ struct SelectionSetTypePlan {
                         )
                     )
                 }
-            case .fragmentSpread:
+            case .fragmentSpread(_, let condition):
                 hasFragments = true
+                markerKeys += condition.markerKeys
             }
         }
-        if !fields.isEmpty, conformances.contains(where: { conformance in
+        if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in
             SwiftConformanceName(source: conformance).usesCodingKeys
         }) {
             declarations.append(Declaration(name: .codingKeys, origin: .codingKeys))
@@ -44,5 +47,6 @@ struct SelectionSetTypePlan {
         self.declarations = declarations
         self.fields = fields
         self.hasFragments = hasFragments
+        self.markerKeys = markerKeys
     }
 }

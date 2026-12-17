@@ -11,6 +11,8 @@ struct DocumentsResolver {
 
     let schema: Schema
     let documents: Documents
+    let graphQLJS: GraphQLJS
+    let minifyDocument: Bool
 
     func resolve() throws -> ResolvedDocuments {
         let usedFragments = try usedFragments()
@@ -65,14 +67,17 @@ struct DocumentsResolver {
     ) throws -> [String: ResolvedFragment] {
         var resolvedFragments: [String: ResolvedFragment] = [:]
         for (name, fragment) in usedFragments.sorted(by: { $0.key < $1.key }) {
+            let markers = FragmentMarkers(fragmentName: name)
             let selectionSet = try SelectionSetResolver(
                 onType: schema.fragmentType(fragment.ast),
                 selectionSet: fragment.ast.selectionSet,
                 schema: schema,
-                documents: documents
+                documents: documents,
+                markers: markers
             ).resolve()
             resolvedFragments[name] = ResolvedFragment(
                 fragment: fragment,
+                sourceText: markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start),
                 resolvedSelectionSet: selectionSet
             )
         }
@@ -88,16 +93,28 @@ struct DocumentsResolver {
             for definition in document.definitions {
                 switch definition {
                 case .operation(let operation):
+                    let markers = FragmentMarkers()
                     let selectionSet = try SelectionSetResolver(
                         onType: .OBJECT(schema.operationType(operation)),
                         selectionSet: operation.ast.selectionSet,
                         schema: schema,
-                        documents: documents
+                        documents: documents,
+                        markers: markers
                     ).resolve()
+                    let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start)
+                    let fragments = try operation.fragments.map { fragment in
+                        let name = fragment.ast.name.value
+                        guard let resolved = resolvedFragments[name] else {
+                            throw Codegen.Error(description: "Unable to resolve fragment \\(name)")
+                        }
+                        return resolved.sourceText
+                    }
+                    let text = ([source] + fragments).joined(separator: "\n")
                     resolvedDefinitions.append(
                         .operation(
                             ResolvedOperation(
                                 operation: operation,
+                                documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
                                 resolvedSelectionSet: selectionSet,
                                 fragmentDirectiveVariableNames: fragmentDirectiveVariableNames(
                                     in: selectionSet,

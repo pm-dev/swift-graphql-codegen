@@ -21,19 +21,19 @@ public struct PersistedOperationManifest: Codable, Sendable {
     public let version: Int
     public var operations: [Operation]
 
-    init(documents: Documents, minifyDocument: Bool) {
+    init(documents: ResolvedDocuments) {
         self.format = "apollo-persisted-query-manifest"
         self.version = 1
         self.operations = documents.documents
-            .flatMap(\.definitions)
+            .flatMap(\.resolvedDefinitions)
             .compactMap { definition -> Operation? in
                 guard case .operation(let operation) = definition else { return nil }
-                let documentText = operation.text(minified: minifyDocument)
+                let documentText = operation.documentText
                 return Operation(
                     id: Self.hash(documentText),
                     body: documentText,
-                    name: operation.ast.name?.value,
-                    type: operation.ast.operation.rawValue
+                    name: operation.operation.ast.name?.value,
+                    type: operation.operation.ast.operation.rawValue
                 )
             }
     }

@@ -1,5 +1,6 @@
 struct Documents {
     let documents: [Document]
+    let responseAliases: Set<String>
     let fragmentLookup: [String: Document.Fragment]
 
     func fragment(_ name: String) throws -> Document.Fragment {

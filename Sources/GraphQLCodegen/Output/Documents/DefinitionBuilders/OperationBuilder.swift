@@ -70,7 +70,6 @@ struct OperationBuilder {
     }
 
     private func addDocumentProperty(to operationStruct: inout SwiftStructBuilder) {
-        let documentText = operation.text(minified: configuration.output.documents.operations.minifyDocument)
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
@@ -79,7 +78,7 @@ struct OperationBuilder {
             immutable: true,
             name: "document",
             value: .assigned(
-                SwiftSource(value: documentText).multilineStringLiteral,
+                SwiftSource(value: resolvedOperation.documentText).multilineStringLiteral,
                 type: nil
             )
         )

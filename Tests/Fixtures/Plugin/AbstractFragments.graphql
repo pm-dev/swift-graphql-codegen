@@ -1,0 +1,34 @@
+query Search {
+  results {
+    __typename
+    ...Label
+    ...Other
+  }
+}
+
+fragment Label on Named { name }
+fragment Other on OtherResult { __typename }
+
+query Indirect {
+  results { ...ResultFields }
+}
+
+fragment ResultFields on SearchResult {
+  ...Label
+}
+
+query ConditionalSearch($show: Boolean!) {
+  results {
+    ...Label @include(if: $show)
+    ... on OtherResult { ...Label @skip(if: $show) }
+  }
+}
+
+query NestedSearch {
+  heroes {
+    companion { id }
+    ... on WithCompanion {
+      companion { ...Label }
+    }
+  }
+}
