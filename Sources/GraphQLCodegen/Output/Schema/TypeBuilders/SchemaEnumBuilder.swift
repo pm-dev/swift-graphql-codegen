@@ -1,7 +1,7 @@
 struct SchemaEnumBuilder: SwiftTypeBuildable {
     let `enum`: Schema.Enum
 
-    // Swift cannot synthesize CaseIterable when a case has an @available attribute.
+    /// Swift cannot synthesize CaseIterable when a case has an @available attribute.
     func requiresExplicitAllCases(in output: Configuration.Output) -> Bool {
         let isCaseIterable = output.schema.enums.conformances.contains { SwiftConformanceName(source: $0).includesCaseIterable }
         return isCaseIterable && `enum`.ast.enumValues.contains { $0.deprecation != nil }
