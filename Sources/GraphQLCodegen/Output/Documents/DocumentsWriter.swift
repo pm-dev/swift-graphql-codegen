@@ -69,8 +69,7 @@ struct DocumentsWriter {
     }
 
     func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
-        try validateOutputURLs(configuration: configuration)
-        let generated = documentPlans.map { $0.document.outputURL(configuration) }
+        let generated = try validatedOutputURLs(configuration: configuration)
         return try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
     }
 
@@ -131,21 +130,23 @@ struct DocumentsWriter {
         return try FileManager.default.regularFiles(in: directory, withSuffix: ".graphql.swift")
     }
 
-    private func validateOutputURLs(configuration: Configuration) throws {
+    private func validatedOutputURLs(configuration: Configuration) throws -> [URL] {
         var sourceByOutputURL: [URL: URL] = [:]
-        for plannedDocument in documentPlans {
+        return try documentPlans.map { plannedDocument in
             let document = plannedDocument.document
-            let outputURL = document.outputURL(configuration).standardizedFileURL
-            if let existingSource = sourceByOutputURL[outputURL] {
+            let outputURL = document.outputURL(configuration)
+            let standardizedURL = outputURL.standardizedFileURL
+            if let existingSource = sourceByOutputURL[standardizedURL] {
                 throw Codegen.Error(description: """
                 Multiple GraphQL documents resolve to the same generated output file:
-                Output: \(outputURL)
+                Output: \(standardizedURL)
                 Sources:
                 \(existingSource)
                 \(document.url)
                 """)
             }
-            sourceByOutputURL[outputURL] = document.url
+            sourceByOutputURL[standardizedURL] = document.url
+            return outputURL
         }
     }
 }
