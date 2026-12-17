@@ -1,16 +1,8 @@
 import Foundation
 
 struct SwiftOutputValidator {
-    private struct NestedTypeSource {
-        let description: String
-        let responseKey: String?
-    }
-
     private let outputPlan: CodegenOutputPlan
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
-
-    private var shadowedFragments: Set<SwiftTypeIdentifier> = []
-    private var reservedNames: Set<String> = []
 
     private var output: Configuration.Output {
         outputPlan.configuration.output
@@ -21,20 +13,15 @@ struct SwiftOutputValidator {
         self.schemaTypeNames = Set(outputPlan.schemaWriter.topLevelDeclarations.map(\.name))
     }
 
-    mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
-        reservedNames = Set(outputPlan.topLevelDeclarations.map(\.name.unescaped))
+    func validate(scopes: [SelectionSetScope]) throws {
         try validateTopLevelDeclarations()
         try validateSchemaTypes()
-        try validateDocumentScopes()
-
-        // Resolve names after visiting every scope, including later documents.
-        var aliases: [SwiftTypeIdentifier: String] = [:]
-        for fragment in shadowedFragments {
-            var alias = "__\(fragment.unescaped)Fragment"
-            while reservedNames.contains(alias) { alias.append("_") }
-            aliases[fragment] = alias
+        for scope in scopes {
+            if let operation = scope.rootOperation {
+                try validate(operation, in: scope.documentURL)
+            }
+            try validate(scope)
         }
-        return aliases
     }
 
     private func validateTopLevelDeclarations() throws {
@@ -132,47 +119,18 @@ struct SwiftOutputValidator {
         }
     }
 
-    private mutating func validateDocumentScopes() throws {
-        for documentPlan in outputPlan.documentsWriter.documentPlans {
-            for definition in documentPlan.definitions {
-                switch definition {
-                case .operation(let operation, _):
-                    try validate(operation, in: documentPlan.document)
-                case .fragment(let fragment, _):
-                    try validateSelectionSet(
-                        fragment.resolvedSelectionSet,
-                        conformances: output.documents.fragments.conformances,
-                        visibleNestedTypes: [:],
-                        in: documentPlan.document.url
-                    )
-                }
-            }
-        }
-    }
-
-    private mutating func validate(_ operation: ResolvedOperation, in document: Document) throws {
+    private func validate(_ operation: ResolvedOperation, in documentURL: URL) throws {
         if output.documents.accessLevel == .public, output.support.accessLevel == .internal {
             throw Codegen.Error(description: """
             Public operations expose AnyEncodable through 'extensions'. Set support.accessLevel to public.
             """)
         }
-        var operationTypes = [
-            SwiftTypeIdentifier.data: NestedTypeSource(
-                description: "Generated operation response type: Data",
-                responseKey: nil
-            ),
-        ]
+        let operationTypes = operation.nestedTypes
         let variableDefinitions = operation.operation.ast.variableDefinitions ?? []
-        if !variableDefinitions.isEmpty {
-            operationTypes[.variables] = NestedTypeSource(
-                description: "Generated operation variables type: Variables",
-                responseKey: nil
-            )
-        }
         for variableDefinition in variableDefinitions {
             if variableDefinition.variable.name.value == "extensions" {
                 throw Codegen.Error(description: """
-                \(document.url.path)
+                \(documentURL.path)
                 $extensions conflicts with the operation initializer's 'extensions' parameter.
                 Rename the variable and its references, for example to $inputExtensions.
                 """)
@@ -181,97 +139,59 @@ struct SwiftOutputValidator {
                 generatedTypeReferences(in: variableDefinition.type.typeName),
                 shadowedBy: operationTypes,
                 source: "Operation variable: \(variableDefinition.variable.name.value)",
-                documentURL: document.url
+                documentURL: documentURL
             )
         }
-        try validateSelectionSet(
-            operation.resolvedSelectionSet,
-            conformances: output.documents.operations.responseData.conformances,
-            visibleNestedTypes: operationTypes,
-            in: document.url
-        )
     }
 
-    private mutating func validateSelectionSet(
-        _ selectionSet: ResolvedSelectionSet,
-        conformances: [String],
-        visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
-        in documentURL: URL
-    ) throws {
-        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
-        var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
-        for declaration in typePlan.declarations {
-            switch declaration.origin {
-            case .codingKeys:
-                if let conflictingSource = localTypes[declaration.name],
-                   let responseKey = conflictingSource.responseKey {
+    private func validate(_ scope: SelectionSetScope) throws {
+        var responseKeys: [SwiftTypeIdentifier: String] = [:]
+        for declaration in scope.declarations {
+            if let key = responseKeys[declaration.name] {
+                switch declaration.origin {
+                case .codingKeys:
                     throw responseKeyGeneratedTypeConflictError(
-                        responseKey: responseKey,
+                        responseKey: key,
                         typeName: declaration.name,
-                        documentURL: documentURL
+                        documentURL: scope.documentURL
                     )
-                }
-                localTypes[declaration.name] = NestedTypeSource(
-                    description: "Generated CodingKeys type",
-                    responseKey: nil
-                )
-            case .responseKey(let responseKey):
-                if let conflictingSource = localTypes[declaration.name],
-                   let conflictingResponseKey = conflictingSource.responseKey {
+                case .responseKey(let responseKey):
                     throw conflictingFieldsError(
                         responseKey: responseKey,
-                        conflictingResponseKey: conflictingResponseKey,
+                        conflictingResponseKey: key,
                         typeName: declaration.name,
-                        documentURL: documentURL
+                        documentURL: scope.documentURL
                     )
                 }
-                localTypes[declaration.name] = NestedTypeSource(
-                    description: "Response key: \(responseKey)",
-                    responseKey: responseKey
-                )
+            }
+            if case .responseKey(let key) = declaration.origin {
+                responseKeys[declaration.name] = key
             }
         }
-        let typesVisibleInScope = visibleNestedTypes.merging(localTypes) { _, local in local }
-        for (responseKey, selection) in selectionSet {
+        for (responseKey, selection) in scope.selectionSet {
             switch selection {
             case .field(let field, _):
-                // A property can hide the alias in a decoder call even when it declares no nested type.
-                if responseKey.hasPrefix("__") { reservedNames.insert(responseKey) }
                 try validateReferences(
                     generatedTypeReferences(in: field.type),
-                    shadowedBy: typesVisibleInScope,
+                    shadowedBy: scope.visibleTypes,
                     source: "Response key: \(responseKey)",
-                    documentURL: documentURL
+                    documentURL: scope.documentURL
                 )
             case .fragmentSpread(let fragmentName, _):
-                if conformances.contains(where: { SwiftConformanceName(source: $0).includesEncodable }) {
+                if scope.conformances.contains(where: { SwiftConformanceName(source: $0).includesEncodable }) {
                     throw Codegen.Error(description: """
-                    \(documentURL.path)
+                    \(scope.documentURL.path)
                     Synthesized encoding would nest the fields of '...\(fragmentName)' under an extra key.
                     Remove Encodable or replace Codable with Decodable on this response model.
                     """)
                 }
-                reservedNames.insert(SelectionSetTypePlan.fragmentPropertyName(for: fragmentName))
-                let typeName = SwiftTypeIdentifier(capitalizing: fragmentName)
-                if typesVisibleInScope[typeName] != nil {
-                    shadowedFragments.insert(typeName)
-                }
             }
-        }
-        for field in typePlan.fields {
-            guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
-            try validateSelectionSet(
-                nestedSelectionSet,
-                conformances: conformances,
-                visibleNestedTypes: typesVisibleInScope,
-                in: documentURL
-            )
         }
     }
 
     private func validateReferences(
         _ references: Set<SwiftTypeIdentifier>,
-        shadowedBy declarations: [SwiftTypeIdentifier: NestedTypeSource],
+        shadowedBy declarations: [SwiftTypeIdentifier: String],
         source: String,
         documentURL: URL
     ) throws {
@@ -376,12 +296,12 @@ struct SwiftOutputValidator {
     private func generatedReferenceConflictError(
         reference: SwiftTypeIdentifier,
         source: String,
-        conflictingSource: NestedTypeSource,
+        conflictingSource: String,
         documentURL: URL
     ) -> Codegen.Error {
         Codegen.Error(description: """
         A generated nested Swift type shadows a type referenced by generated code.
-        \(conflictingSource.description)
+        \(conflictingSource)
         Reference source: \(source)
         Swift type name: \(reference.source)
         File: \(documentURL)

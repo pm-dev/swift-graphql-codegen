@@ -3,7 +3,7 @@ struct CodegenOutputPlan {
     let documentsWriter: DocumentsWriter
     let schemaWriter: SchemaWriter
 
-    private(set) var configuration: Configuration
+    let configuration: Configuration
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(
@@ -34,14 +34,18 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
         )
+        let scopes = documentsWriter.selectionSetScopes(in: configuration.output.documents)
+        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
+        configuration.output.typeNames.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(
+            in: scopes,
+            reserving: topLevelDeclarations
+        )
         self.supportWriter = supportWriter
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
 
-        var validator = SwiftOutputValidator(outputPlan: self)
-        self.configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
+        try SwiftOutputValidator(outputPlan: self).validate(scopes: scopes)
     }
 
     func write() throws {
