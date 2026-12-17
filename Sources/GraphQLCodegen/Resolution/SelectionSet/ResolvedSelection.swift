@@ -13,9 +13,8 @@ enum ResolvedSelection: Sendable {
     }
 
     func conditioned(by parent: SelectionCondition) -> Self {
-        // A marker at the spread site already accounts for its entire enclosing path.
-        guard parent != .always, condition.markerKeys.isEmpty else { return self }
-        return withCondition(.all([parent, condition]))
+        guard parent != .always else { return self }
+        return withCondition(condition.conditioned(by: parent))
     }
 
     func withCondition(_ condition: SelectionCondition) -> Self {

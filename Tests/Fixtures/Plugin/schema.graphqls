@@ -96,14 +96,17 @@ type Query {
 }
 
 interface Character {
+  result: SearchResult!
   companion: Viewer!
 }
 
 type Human implements Character & WithCompanion {
+  result: SearchResult!
   companion: Viewer!
 }
 
 type Droid implements Character {
+  result: SearchResult!
   companion: Viewer!
 }
 

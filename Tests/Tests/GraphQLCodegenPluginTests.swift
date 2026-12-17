@@ -47,6 +47,18 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func concreteSpreadMergedWithMarkerStillRequiresHumanParent() throws {
+        let json = Data("""
+        {"heroes":[
+          {"__typename":"Human","result":{"__typename":"Viewer","__gql_0":"Viewer","name":"Ada"}},
+          {"__typename":"Droid","result":{"__typename":"Viewer"}}
+        ]}
+        """.utf8)
+        let heroes = try JSONDecoder().decode(HeroResultsQuery.Data.self, from: json).heroes
+        #expect(heroes.map { $0.result.__Label?.name } == ["Ada", nil])
+    }
+
+    @Test
     func repeatedAbstractSpreadsRespectTheirOwnDirectives() throws {
         let decode = GraphQLRequest<ConditionalSearchQuery>.defaultDecoder
         let json = Data(#"{"data":{"results":[{"__gql_0":"Employee","name":"Ada"}]}}"#.utf8)

@@ -32,3 +32,16 @@ query NestedSearch {
     }
   }
 }
+
+query HeroResults {
+  heroes {
+    __typename
+    result { __typename }
+    ... on Human {
+      result {
+        ...Label
+        ... on Viewer { ...Label }
+      }
+    }
+  }
+}

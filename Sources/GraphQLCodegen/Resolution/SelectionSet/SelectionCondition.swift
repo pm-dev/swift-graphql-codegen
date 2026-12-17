@@ -56,6 +56,15 @@ indirect enum SelectionCondition: Hashable, Sendable {
         }
     }
 
+    func conditioned(by parent: Self) -> Self {
+        guard !markerKeys.isEmpty else { return .all([parent, self]) }
+        // A marker covers only its own spread path. Other alternatives still need the parent.
+        if case .or(let conditions) = self {
+            return .any(conditions.map { $0.conditioned(by: parent) })
+        }
+        return self
+    }
+
     var markerKeys: [String] {
         switch self {
         case .marker(let key): [key]
