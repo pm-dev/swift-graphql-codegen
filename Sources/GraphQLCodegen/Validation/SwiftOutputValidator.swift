@@ -100,6 +100,13 @@ struct SwiftOutputValidator {
                 Change the enum case conversion or rename the GraphQL value.
                 """)
             }
+            if caseName == "allCases", SchemaEnumBuilder(enum: type).requiresExplicitAllCases(in: output) {
+                throw Codegen.Error(description: """
+                GraphQL value '\(name).\(value.name)' conflicts with the generated 'allCases' property.
+                Enums with deprecated cases require an explicit implementation of 'allCases'.
+                Remove CaseIterable from output.schema.enums.conformances.
+                """)
+            }
             if conversion != nil,
                let conflictingValue = graphQLValueByCaseName.updateValue(value.name, forKey: caseName) {
                 throw enumCaseNameConflictError(
