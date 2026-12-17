@@ -14,12 +14,67 @@ struct DocumentsWriter {
             case .fragment(_, _, let declaration), .operation(_, let declaration): declaration
             }
         }
+
+        init(_ definition: ResolvedDefinition, in document: Document, fulfilledFragments: Set<String>) throws {
+            switch definition {
+            case .operation(let operation):
+                let declaration = try GeneratedTypeDeclaration(
+                    name: SwiftTypeIdentifier(operation: operation.operation, in: document),
+                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url)
+                )
+                self = .operation(operation, declaration)
+            case .fragment(let fragment):
+                let name = fragment.fragment.ast.name.value
+                let declaration = GeneratedTypeDeclaration(
+                    name: SwiftTypeIdentifier(capitalizing: name),
+                    origin: .fragment(name: name, file: fragment.fragment.file)
+                )
+                self = .fragment(
+                    fragment,
+                    includesSelectionSet: fulfilledFragments.contains(name),
+                    declaration: declaration
+                )
+            }
+        }
+
+        func buildable(configuration: Configuration, document: Document) throws -> SwiftTypeBuildable {
+            switch self {
+            case .operation(let operation, let declaration):
+                try OperationBuilder(
+                    configuration: configuration,
+                    document: document,
+                    resolvedOperation: operation,
+                    typeName: declaration.name
+                ).buildable()
+            case .fragment(let fragment, let includesSelectionSet, let declaration):
+                try FragmentBuilder(
+                    configuration: configuration,
+                    document: document,
+                    resolvedFragment: fragment,
+                    typeName: declaration.name,
+                    includesSelectionSet: includesSelectionSet
+                ).buildable()
+            }
+        }
     }
 
     struct DocumentPlan {
         let document: Document
         let outputURL: URL
         let definitions: [DefinitionPlan]
+
+        init(
+            _ resolvedDocument: ResolvedDocument,
+            outputLocation: Configuration.Output.DocumentOutputLocation,
+            fulfilledFragments: Set<String>
+        ) throws {
+            let document = resolvedDocument.document
+            self.document = document
+            self.outputURL = outputLocation.outputURL(for: document)
+            self.definitions = try resolvedDocument.resolvedDefinitions.map {
+                try DefinitionPlan($0, in: document, fulfilledFragments: fulfilledFragments)
+            }
+        }
     }
 
     let documentPlans: [DocumentPlan]
@@ -29,39 +84,11 @@ struct DocumentsWriter {
     }
 
     init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
-        self.documentPlans = try resolvedDocuments.documents.map { resolvedDocument in
-            let document = resolvedDocument.document
-            let definitions = try resolvedDocument.resolvedDefinitions.compactMap { definition -> DefinitionPlan? in
-                switch definition {
-                case .operation(let operation):
-                    let declaration = try GeneratedTypeDeclaration(
-                        name: SwiftTypeIdentifier(
-                            operation: operation.operation,
-                            in: document
-                        ),
-                        origin: .operation(
-                            name: operation.operation.ast.name?.value,
-                            file: document.url
-                        )
-                    )
-                    return .operation(operation, declaration)
-                case .fragment(let name):
-                    guard let fragment = resolvedDocuments.fragmentLookup[name] else { return nil }
-                    let declaration = GeneratedTypeDeclaration(
-                        name: SwiftTypeIdentifier(capitalizing: name),
-                        origin: .fragment(name: name, file: fragment.fragment.file)
-                    )
-                    return .fragment(
-                        fragment,
-                        includesSelectionSet: resolvedDocuments.fulfilledFragments.contains(name),
-                        declaration: declaration
-                    )
-                }
-            }
-            return DocumentPlan(
-                document: document,
-                outputURL: outputLocation.outputURL(for: document),
-                definitions: definitions
+        self.documentPlans = try resolvedDocuments.documents.map {
+            try DocumentPlan(
+                $0,
+                outputLocation: outputLocation,
+                fulfilledFragments: resolvedDocuments.fulfilledFragments
             )
         }
     }
@@ -85,30 +112,11 @@ struct DocumentsWriter {
         }
 
         for plannedDocument in documentPlans {
-            let document = plannedDocument.document
             var file = SwiftFileWriter()
             file.setHeader(configuration.output.documents.header)
             file.setImports(configuration.output.documents.importedModules)
             for definition in plannedDocument.definitions {
-                switch definition {
-                case .operation(let resolvedOperation, let declaration):
-                    let operation = OperationBuilder(
-                        configuration: configuration,
-                        document: document,
-                        resolvedOperation: resolvedOperation,
-                        typeName: declaration.name
-                    )
-                    try file.addType(operation.buildable())
-                case .fragment(let resolvedFragment, let includesSelectionSet, let declaration):
-                    let fragment = FragmentBuilder(
-                        configuration: configuration,
-                        document: document,
-                        resolvedFragment: resolvedFragment,
-                        typeName: declaration.name,
-                        includesSelectionSet: includesSelectionSet
-                    )
-                    try file.addType(fragment.buildable())
-                }
+                try file.addType(definition.buildable(configuration: configuration, document: plannedDocument.document))
             }
             try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
         }
