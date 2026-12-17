@@ -83,6 +83,7 @@ input Bounds {
 }
 
 type Query {
+  results: [SearchResult!]!
   count(offset: Int!, bounds: Bounds!): Int!
   flag(enabled: Boolean!, input: Scores!): Boolean!
   choice: Bool!
@@ -95,18 +96,21 @@ type Query {
 }
 
 interface Character {
+  result: SearchResult!
   companion: Viewer!
 }
 
-type Human implements Character {
+type Human implements Character & WithCompanion {
+  result: SearchResult!
   companion: Viewer!
 }
 
 type Droid implements Character {
+  result: SearchResult!
   companion: Viewer!
 }
 
-type Viewer {
+type Viewer implements Named {
   id: ID!
   name: String!
   friends: [Viewer!]!
@@ -115,3 +119,9 @@ type Viewer {
 type Subscription {
   score: Float!
 }
+
+interface Named { name: String! }
+type Post { title: String! }
+union SearchResult = Viewer | Post
+union OtherResult = Viewer | Human
+interface WithCompanion { companion: Viewer! }

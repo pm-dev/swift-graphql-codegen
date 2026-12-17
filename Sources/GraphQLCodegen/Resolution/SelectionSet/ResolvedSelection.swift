@@ -14,7 +14,7 @@ enum ResolvedSelection: Sendable {
 
     func conditioned(by parent: SelectionCondition) -> Self {
         guard parent != .always else { return self }
-        return withCondition(.all([parent, condition]))
+        return withCondition(condition.conditioned(by: parent))
     }
 
     func withCondition(_ condition: SelectionCondition) -> Self {

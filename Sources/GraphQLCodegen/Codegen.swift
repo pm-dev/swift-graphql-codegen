@@ -6,7 +6,7 @@ public struct Codegen: Sendable {
     }
 
     private struct PreparedInput {
-        let documents: Documents
+        let documents: ResolvedDocuments
         let schema: Schema
         let deprecationDiagnostics: [DeprecationUsageValidator.Diagnostic]
     }
@@ -23,10 +23,7 @@ public struct Codegen: Sendable {
     ///
     /// Operation bodies use the document formatting configured for generated operations.
     public func generatePersistedOperationManifestFile(at manifestURL: URL) async throws {
-        let manifest = try PersistedOperationManifest(
-            documents: await prepareInput().documents,
-            minifyDocument: configuration.output.documents.operations.minifyDocument
-        )
+        let manifest = try await PersistedOperationManifest(documents: prepareInput().documents)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(manifest)
@@ -40,13 +37,9 @@ public struct Codegen: Sendable {
     public func run() async throws {
         let start = ContinuousClock.now
         let preparedInput = try await prepareInput()
-        let resolvedDocuments = try DocumentsResolver(
-            schema: preparedInput.schema,
-            documents: preparedInput.documents
-        ).resolve()
         let outputPlan = try CodegenOutputPlan(
             configuration: configuration,
-            resolvedDocuments: resolvedDocuments,
+            resolvedDocuments: preparedInput.documents,
             schema: preparedInput.schema
         )
         for diagnostic in preparedInput.deprecationDiagnostics {
@@ -84,8 +77,14 @@ public struct Codegen: Sendable {
             graphQLJS: graphQLJS
         ).validate()
 
-        return PreparedInput(
+        let resolvedDocuments = try DocumentsResolver(
+            schema: loadedSchema.schema,
             documents: documents,
+            graphQLJS: graphQLJS,
+            minifyDocument: configuration.output.documents.operations.minifyDocument
+        ).resolve()
+        return PreparedInput(
+            documents: resolvedDocuments,
             schema: loadedSchema.schema,
             deprecationDiagnostics: deprecationDiagnostics
         )

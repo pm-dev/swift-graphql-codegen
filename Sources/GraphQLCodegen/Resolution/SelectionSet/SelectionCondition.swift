@@ -5,6 +5,7 @@ indirect enum SelectionCondition: Hashable, Sendable {
     case always
     case never
     case typename(String)
+    case marker(String)
     case ancestorTypename(String, levelsUp: Int)
     case include(String)
     case skip(String)
@@ -51,14 +52,22 @@ indirect enum SelectionCondition: Hashable, Sendable {
         case .ancestorTypename(let name, let levelsUp): .ancestorTypename(name, levelsUp: levelsUp + 1)
         case .and(let conditions): .and(conditions.map(\.inChildObject))
         case .or(let conditions): .or(conditions.map(\.inChildObject))
-        case .always, .never, .include, .skip: self
+        case .always, .never, .marker, .include, .skip: self
+        }
+    }
+
+    var markerKeys: [String] {
+        switch self {
+        case .marker(let key): [key]
+        case .and(let conditions), .or(let conditions): conditions.flatMap(\.markerKeys)
+        default: []
         }
     }
 
     var requiresCurrentTypename: Bool {
         switch self {
         case .typename: true
-        case .always, .never, .ancestorTypename, .include, .skip: false
+        case .always, .never, .marker, .ancestorTypename, .include, .skip: false
         case .and(let conditions), .or(let conditions): conditions.contains { $0.requiresCurrentTypename }
         }
     }
@@ -66,7 +75,7 @@ indirect enum SelectionCondition: Hashable, Sendable {
     var dependsOnDirectiveVariables: Bool {
         switch self {
         case .include, .skip: true
-        case .always, .never, .typename, .ancestorTypename: false
+        case .always, .never, .marker, .typename, .ancestorTypename: false
         case .and(let conditions), .or(let conditions): conditions.contains { $0.dependsOnDirectiveVariables }
         }
     }
@@ -74,7 +83,7 @@ indirect enum SelectionCondition: Hashable, Sendable {
     var directiveVariableNames: Set<String> {
         switch self {
         case .include(let name), .skip(let name): [name]
-        case .always, .never, .typename, .ancestorTypename: []
+        case .always, .never, .marker, .typename, .ancestorTypename: []
         case .and(let conditions), .or(let conditions):
             conditions.reduce(into: Set<String>()) { names, condition in
                 names.formUnion(condition.directiveVariableNames)
@@ -82,10 +91,19 @@ indirect enum SelectionCondition: Hashable, Sendable {
         }
     }
 
+    func conditioned(by parent: Self) -> Self {
+        guard !markerKeys.isEmpty else { return .all([parent, self]) }
+        // A marker covers only its own spread path. Other alternatives still need the parent.
+        if case .or(let conditions) = self {
+            return .any(conditions.map { $0.conditioned(by: parent) })
+        }
+        return self
+    }
+
     func dependsOnAncestorTypename(levelsUp: Int? = nil) -> Bool {
         switch self {
         case .ancestorTypename(_, let conditionLevelsUp): levelsUp == nil || levelsUp == conditionLevelsUp
-        case .always, .never, .typename, .include, .skip: false
+        case .always, .never, .marker, .typename, .include, .skip: false
         case .and(let conditions), .or(let conditions):
             conditions.contains { $0.dependsOnAncestorTypename(levelsUp: levelsUp) }
         }

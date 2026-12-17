@@ -93,7 +93,7 @@ extension SwiftStructBuilder {
         if typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil, includesDecodable {
             try addDecodableInitializer(
                 selectionSet,
-                hasFields: !typePlan.fields.isEmpty,
+                typePlan: typePlan,
                 hasNonnilTypenameField: hasNonnilTypenameField,
                 configuration: configuration
             )
@@ -150,7 +150,7 @@ extension SwiftStructBuilder {
 
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
-        hasFields: Bool,
+        typePlan: SelectionSetTypePlan,
         hasNonnilTypenameField: Bool,
         configuration: Configuration
     ) throws {
@@ -161,17 +161,21 @@ extension SwiftStructBuilder {
         }
 
         var initializerBody: [String] = []
-        if hasFields {
+        let needsContainer = !typePlan.fields.isEmpty || !typePlan.markerKeys.isEmpty
+        if needsContainer {
             initializerBody.append(
                 "let container = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"
             )
         }
-        var codingKeysEnum = hasFields ? SwiftEnumBuilder(
+        var codingKeysEnum = needsContainer ? SwiftEnumBuilder(
             description: nil,
             isPublic: false,
             name: SwiftTypeIdentifier.codingKeys.source,
             conformances: [types[.codingKey]]
         ) : nil
+        for key in typePlan.markerKeys {
+            codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
+        }
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
            let typenameIndex = decodingSelections.firstIndex(where: { $0.key == "__typename" }) {
@@ -255,6 +259,7 @@ extension SwiftStructBuilder {
         switch condition {
         case .always: return "true"
         case .never: return "false"
+        case .marker(let key): return "container.contains(.\(key))"
         case .typename(let typename):
             return "__typename == \(SwiftSource(value: typename).singleLineStringLiteral)"
         case .ancestorTypename(let typename, let levelsUp):

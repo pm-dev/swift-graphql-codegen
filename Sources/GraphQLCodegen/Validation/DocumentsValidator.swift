@@ -42,7 +42,7 @@ struct DocumentsValidator {
         guard !operations.isEmpty else { return }
 
         let errorsJSON = try graphQLJS.validate(
-            operations.map(\.canonicalText),
+            operations.map(\.expandedText),
             schemaJSON: schemaJSON
         )
         let validationErrors = try JSONDecoder().decode([[GraphQLIssue]].self, from: errorsJSON)

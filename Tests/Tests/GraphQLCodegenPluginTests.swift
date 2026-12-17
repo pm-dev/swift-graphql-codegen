@@ -9,6 +9,70 @@ import Testing
 
 struct GraphQLCodegenPluginTests {
     @Test
+    func decodesAbstractFragmentsUsingServerMembership() throws {
+        let json = Data("""
+        {"results":[
+          {"__typename":"Viewer","__gql_0":"Viewer","__gql_1":"Viewer","name":"Leia"},
+          {"__typename":"Post"},
+          {"__typename":"Employee","__gql_0":"Employee","name":"Ada"},
+          {"__typename":"Contractor","name":"Grace","__gql_1":"Contractor"}
+        ]}
+        """.utf8)
+        let results = try JSONDecoder().decode(SearchQuery.Data.self, from: json).results
+        #expect(results.map { $0.__Label?.name } == ["Leia", nil, "Ada", nil])
+        #expect(results.map { $0.__Other?.__typename } == ["Viewer", nil, nil, "Contractor"])
+        let missingName = Data(#"{"results":[{"__typename":"Employee","__gql_0":"Employee"}]}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(SearchQuery.Data.self, from: missingName)
+        }
+    }
+
+    @Test
+    func decodesMarkerInsideFragmentWithoutOtherFields() throws {
+        let json = Data(#"{"results":[{"__gql_0_ResultFields":"Employee","name":"Ada"},{}]}"#.utf8)
+        let results = try JSONDecoder().decode(IndirectQuery.Data.self, from: json).results
+        #expect(results.map { $0.__ResultFields.__Label?.name } == ["Ada", nil])
+    }
+
+    @Test
+    func mergedChildUsesTheMarkerForItsAbstractAncestor() throws {
+        let json = Data("""
+        {"heroes":[
+          {"companion":{"id":"1","__gql_0":"Viewer","name":"Ada"}},
+          {"companion":{"id":"2"}}
+        ]}
+        """.utf8)
+        let heroes = try JSONDecoder().decode(NestedSearchQuery.Data.self, from: json).heroes
+        #expect(heroes.map { $0.companion.__Label?.name } == ["Ada", nil])
+    }
+
+    @Test
+    func concreteSpreadMergedWithMarkerStillRequiresHumanParent() throws {
+        let json = Data("""
+        {"heroes":[
+          {"__typename":"Human","result":{"__typename":"Viewer","__gql_0":"Viewer","name":"Ada"}},
+          {"__typename":"Droid","result":{"__typename":"Viewer"}}
+        ]}
+        """.utf8)
+        let heroes = try JSONDecoder().decode(HeroResultsQuery.Data.self, from: json).heroes
+        #expect(heroes.map { $0.result.__Label?.name } == ["Ada", nil])
+    }
+
+    @Test
+    func repeatedAbstractSpreadsRespectTheirOwnDirectives() throws {
+        let decode = GraphQLRequest<ConditionalSearchQuery>.defaultDecoder
+        let json = Data(#"{"data":{"results":[{"__gql_0":"Employee","name":"Ada"}]}}"#.utf8)
+        for show in [true, false] {
+            guard case .executionResult(let result) = try decode(ConditionalSearchQuery(show: show), json) else {
+                Issue.record("Expected an execution result")
+                return
+            }
+            let data = try #require(result.data)
+            #expect(data.results.first?.__Label?.name == (show ? "Ada" : nil))
+        }
+    }
+
+    @Test
     func decodesFragmentsNamedAfterSwiftScalars() throws {
         let json = Data(#"{"viewer":{"name":"Leia"},"count":7}"#.utf8)
         let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)

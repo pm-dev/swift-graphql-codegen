@@ -6,6 +6,11 @@ struct SelectionSetResolver {
         case always
         case typename(String)
 
+        var isAbstract: Bool {
+            if case .abstract = self { return true }
+            return false
+        }
+
         var condition: SelectionCondition {
             switch self {
             case .abstract(let names): SelectionCondition.any(names.sorted().map(SelectionCondition.typename))
@@ -19,6 +24,8 @@ struct SelectionSetResolver {
     let selectionSet: GraphQLAST.SelectionSet
     let schema: Schema
     let documents: Documents
+    let markers: FragmentMarkers
+    var hasAbstractAncestor = false
     var inheritedDirectives: SelectionCondition = .always
 
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
@@ -66,6 +73,8 @@ struct SelectionSetResolver {
                     schema: schema,
                     schemaCoordinate: .member(type: onType.name, member: field.name.value),
                     documents: documents,
+                    markers: markers,
+                    hasAbstractAncestor: hasAbstractAncestor || typeCondition.isAbstract,
                     fragmentDirectives: fragmentDirectives
                 ).resolve()
                 let condition = SelectionCondition.all([typeCondition.condition, directives])
@@ -84,27 +93,21 @@ struct SelectionSetResolver {
                     fragmentType: fragmentType,
                     onType: onType
                 )
-                switch fragmentTypeCondition {
-                case .always, .typename:
-                    let condition = SelectionCondition.all(
-                        [fragmentTypeCondition.condition, fragmentDirectives]
-                    )
-                    try resolvedSelectionSet.addSelection(
-                        .fragmentSpread(fragmentName, condition: condition),
-                        responseKey: fragmentResponseKey
-                    )
-                case .abstract:
-                    // Because we can't verify whether these fragments are fulfilled, we'll
-                    // roll their fields up to the response type, rather than using the fragment type.
-                    // https://github.com/graphql/graphql-spec/pull/879
-                    let fragmentGroupedSelections = try collect(
-                        selectionSet: fragment.ast.selectionSet,
-                        onType: fragmentType,
-                        typeCondition: fragmentTypeCondition,
-                        directiveCondition: directives
-                    )
-                    try resolvedSelectionSet.merge(fragmentGroupedSelections) { try $0.merging(with: $1) }
+                let match: SelectionCondition
+                if hasAbstractAncestor || fragmentTypeCondition.isAbstract {
+                    // Let the server decide membership, including for types added after generation.
+                    match = .marker(markers.add(
+                        before: fragmentSpread,
+                        on: fragmentType.name,
+                        avoiding: documents.responseAliases
+                    ))
+                } else {
+                    match = fragmentTypeCondition.condition
                 }
+                try resolvedSelectionSet.addSelection(
+                    .fragmentSpread(fragmentName, condition: .all([match, fragmentDirectives])),
+                    responseKey: fragmentResponseKey
+                )
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
                 let fragmentGroupedSelections = try collect(

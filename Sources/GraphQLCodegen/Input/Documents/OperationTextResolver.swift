@@ -1,19 +1,8 @@
 struct OperationTextResolver {
     let fragmentLookup: [String: Document.Fragment]
     let operationAST: GraphQLAST.OperationDefinition
-    let operationSourceText: Substring
 
-    func expandSourceText() throws -> String {
-        var text = String(operationSourceText)
-        let fragmentSpreads = try fragmentSpreadsDeep().map(\.sourceText)
-        if !fragmentSpreads.isEmpty {
-            text.append("\n")
-            text.append(fragmentSpreads.joined(separator: "\n"))
-        }
-        return text
-    }
-
-    private func fragmentSpreadsDeep() throws -> [Document.Fragment] {
+    func fragmentSpreadsDeep(responseAliases: inout Set<String>) throws -> [Document.Fragment] {
         var result: [Document.Fragment] = []
         var visited: Set<String> = []
         var stack: [GraphQLAST.SelectionSet] = [operationAST.selectionSet]
@@ -34,6 +23,7 @@ struct OperationTextResolver {
                     result.append(fragment)
                     stack.append(fragment.ast.selectionSet)
                 case .field(let field):
+                    if let alias = field.alias { responseAliases.insert(alias.value) }
                     if let selectionSet = field.selectionSet {
                         stack.append(selectionSet)
                     }

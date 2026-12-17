@@ -8,11 +8,11 @@ struct Document: Sendable {
 
     struct Operation: Sendable {
         let ast: GraphQLAST.OperationDefinition
-        let canonicalText: String
-        let documentText: String
+        let sourceText: Substring
+        let fragments: [Fragment]
 
-        func text(minified: Bool) -> String {
-            minified ? canonicalText : documentText
+        var expandedText: String {
+            ([String(sourceText)] + fragments.map { String($0.sourceText) }).joined(separator: "\n")
         }
     }
 
