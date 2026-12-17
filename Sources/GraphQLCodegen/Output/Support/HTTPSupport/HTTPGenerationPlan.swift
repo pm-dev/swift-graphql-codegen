@@ -8,15 +8,9 @@ struct HTTPGenerationPlan {
         case postWithoutPersistence
     }
 
-    enum Persistence {
-        case automatic
-        case registered(allowsUnregisteredOperations: Bool)
-        case none
-    }
-
     let enablesGETQueries: Bool
     let includesSubscriptions: Bool
-    let persistence: Persistence
+    let persistence: Configuration.Output.Support.HTTPSupport.PersistedOperations?
 
     var allowsUnregisteredOperations: Bool {
         guard case .registered(let allowsUnregisteredOperations) = persistence else { return false }
@@ -34,18 +28,9 @@ struct HTTPGenerationPlan {
         }
     }
 
-    init(configuration: Configuration, hasSubscription: Bool) {
-        let enablesGETQueries = configuration.output.support.HTTPSupport?.enableGETQueries == true
-        let persistence: Persistence
-        switch configuration.output.support.HTTPSupport?.persistedOperations {
-        case .automatic: persistence = .automatic
-        case .registered(let allowUnregisteredOperations):
-            persistence = .registered(allowsUnregisteredOperations: allowUnregisteredOperations)
-        case .none: persistence = .none
-        }
-        self.enablesGETQueries = enablesGETQueries
-        self.includesSubscriptions = hasSubscription &&
-            configuration.output.support.HTTPSupport?.subscriptionSupport == true
-        self.persistence = persistence
+    init(httpSupport: Configuration.Output.Support.HTTPSupport, hasSubscription: Bool) {
+        self.enablesGETQueries = httpSupport.enableGETQueries
+        self.includesSubscriptions = hasSubscription && httpSupport.subscriptionSupport
+        self.persistence = httpSupport.persistedOperations
     }
 }

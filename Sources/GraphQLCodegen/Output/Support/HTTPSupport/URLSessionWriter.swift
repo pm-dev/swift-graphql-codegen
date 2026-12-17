@@ -1,7 +1,7 @@
 import Foundation
 
 struct URLSessionWriter: SupportOutput {
-    let hasSubscription: Bool
+    let plan: HTTPGenerationPlan
     let configuration: Configuration
     let topLevelTypeNames: [SwiftTypeIdentifier] = []
 
@@ -50,12 +50,8 @@ struct URLSessionWriter: SupportOutput {
         """
     }
 
-    private var includeSubscriptionSupport: Bool {
-        hasSubscription && configuration.output.support.HTTPSupport?.subscriptionSupport == true
-    }
-
     private func requestErrorHandling() -> String {
-        switch configuration.output.support.HTTPSupport?.persistedOperations {
+        switch plan.persistence {
         case .automatic:
             """
             case .requestError(let requestError):
@@ -80,7 +76,7 @@ struct URLSessionWriter: SupportOutput {
     }
 
     private func subscriptions() -> String {
-        guard includeSubscriptionSupport else { return "" }
+        guard plan.includesSubscriptions else { return "" }
         return """
 
 
@@ -337,7 +333,7 @@ struct URLSessionWriter: SupportOutput {
     }
 
     private func automaticPersistedOperationSubscriptionDocumentation() -> String {
-        guard case .automatic = configuration.output.support.HTTPSupport?.persistedOperations else { return "" }
+        guard case .automatic = plan.persistence else { return "" }
         return """
 
             /// - Important: Automatic persisted operations are not supported for subscriptions. Subscription
