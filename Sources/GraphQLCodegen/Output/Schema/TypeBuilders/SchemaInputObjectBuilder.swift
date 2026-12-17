@@ -32,7 +32,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             case .INPUT_OBJECT: "indirect "
             default: ""
             }
-            let typeName = inputField.type.typeName.requiredInputTypeName(using: types)
+            let typeName = inputField.type.typeName.required.inputTypeName(using: types, hasDefaultValue: false)
             builder.addLine("\(indirect)case \(identifier(inputField.name))(\(typeName))")
         }
 
@@ -95,7 +95,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)}")
         builder.addLine("\(indentation)switch key {")
         for inputField in inputObject.ast.inputFields {
-            let typeName = inputField.type.typeName.requiredInputTypeName(using: types)
+            let typeName = inputField.type.typeName.required.inputTypeName(using: types, hasDefaultValue: false)
             let caseName = identifier(inputField.name)
             builder.addLine("\(indentation)case .\(caseName):")
             builder.addLine(

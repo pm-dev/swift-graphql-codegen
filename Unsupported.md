@@ -1,0 +1,156 @@
+# Unsupported inputs and workarounds
+
+Valid GraphQL can produce invalid Swift. Codegen checks the declarations it plans to write.
+The Swift compiler still checks your custom types and imports.
+
+- [Operations and fragments](#operations-and-fragments)
+- [Swift types](#swift-types)
+- [Access levels and HTTP support](#access-levels-and-http-support)
+- [Files and schema sources](#files-and-schema-sources)
+
+## Operations and fragments
+
+### A variable named `$extensions`
+
+Every operation initializer reserves `extensions` for request metadata, even with HTTP support disabled.
+Rename `$extensions` to `$input` and update callers. Keep the server argument named `extensions`.
+
+```graphql
+query Viewer($input: String!) {
+  value(extensions: $input)
+}
+```
+
+### Fragments that depend on a concrete type
+
+Select `__typename` on the object whose type determines whether the fragment applies.
+For example, if `hero` can be a human or a droid, select it alongside the spread.
+
+```graphql
+query Hero {
+  hero {
+    __typename
+    ...HumanDetails
+  }
+}
+
+fragment HumanDetails on Human { name }
+```
+
+Keep `__typename` unconditional and unaliased. Codegen never adds it for you.
+It also rejects aliases that reuse the key, such as `__typename: name`.
+
+### Duplicate fragment names or properties
+
+Define each fragment once across all files. Other operations can spread the same definition.
+
+- `...details` creates a property named `__details`. Rename a conflicting alias to `summary`.
+- `...typename` and `...typenameFragment` both create `__typenameFragment`. Rename one fragment
+  if you spread both on the same object.
+
+### Merged fields with different deprecations
+
+If only one type deprecates `name`, use separate aliases so Swift warns only on the deprecated property.
+
+```graphql
+query Hero {
+  hero {
+    ... on Human { humanName: name }
+    ... on Droid { droidName: name }
+  }
+}
+```
+
+## Swift types
+
+### Conflicting type names
+
+| Conflict | Fix |
+| --- | --- |
+| `query Viewer` and `fragment ViewerQuery` both generate `ViewerQuery` | Rename either definition. |
+| Object aliases `user` and `User` both generate `User` | Change one alias to `profile`. |
+| A nested type hides a fragment, schema type or generated `CodingKeys` | Change the object alias. |
+| A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
+
+**Built-in scalars.** Codegen leaves `String` and the default `Int` unqualified.
+If Swift reports a conflict, rename object aliases such as `string` or `int`.
+With `integerType: .int32`, codegen uses `Swift.Int32` when a generated type hides `Int32`.
+
+### Invalid or duplicate enum cases
+
+Converting macro case to lower camel case can change which names are valid.
+
+| GraphQL value | Swift case | Fix |
+| --- | --- | --- |
+| `_3D_MODEL` | `3dModel` starts with a digit | Disable `output.schema.enums.caseConversion` or use `MODEL_3D`. |
+| `_` | Empty | Rename it. A lone `_` also fails without conversion. |
+| `NEW_HOPE` and `NEW__HOPE` | Both become `newHope` | Use distinct words or disable conversion. |
+
+### Every enum value is deprecated
+
+With `input.deprecationPolicy` set to `exclude`, selecting `status` would leave no cases.
+Swift requires at least one case in a raw-value enum.
+
+```graphql
+enum Status { LEGACY @deprecated(reason: "Retired") }
+type Query { status: Status! }
+```
+
+Keep the default `include` policy, add a non-deprecated value, or stop selecting `status`.
+Unused enums are skipped. The `exclude` policy also rejects direct use of deprecated members.
+
+### A scalar alias refers to itself
+
+Set `prefix: true` to generate `typealias Token = Models.Token`.
+Importing `Models` alone would produce `typealias Token = Token`.
+
+```swift
+Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
+    "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
+])
+```
+
+Mapping `Double` to `.scalar(typeName: "Double")` uses Swift's type directly.
+Codegen automatically qualifies same-name Foundation mappings such as `Foundation.Date`.
+
+## Access levels and HTTP support
+
+### Public declarations expose internal types
+
+All three output groups default to `internal`. When making an API public, expose its dependencies too.
+
+| If you make this public | Also make public |
+| --- | --- |
+| Any operation, because `extensions` uses `AnyEncodable` | Support |
+| A document using a generated enum, input object or scalar alias such as `ID` | Schema |
+| An input using `GraphQLNullable` or `GraphQLHasDefault` | Support |
+
+For `@oneOf`, the selected value is required. A field of type `[String!]` needs no wrapper.
+A field of type `[String]` still uses `GraphQLNullable` for its elements.
+
+### Custom HTTP model conformances
+
+Keep the defaults or include these conformances when HTTP support is enabled.
+
+- Response data needs `Decodable` and `Sendable`.
+- Variables need `Encodable` and `Sendable`.
+
+If you supply your own transport, set `HTTPSupport: nil` to disable these requirements.
+
+## Files and schema sources
+
+### Document filenames
+
+- **Shared output directory** — Rename duplicate filenames such as `Users/Details.graphql` and
+  `Teams/Details.graphql`, or use `.definition` to generate beside each source.
+- **Anonymous operations** — Codegen derives the Swift name from the filename.
+  For `---.graphql`, name the operation or rename the file to `Viewer.graphql`.
+
+### Schema sources
+
+The SwiftPM build-tool plugin cannot fetch a remote schema. Point `schemaSource` at a checked-in
+SDL or introspection JSON file.
+
+Remote endpoints must support September 2026 introspection. For older servers, supply SDL.
+When exporting JSON, request `directives(includeDeprecated: true)` with `isDeprecated` and
+`deprecationReason` to preserve directive deprecations.
