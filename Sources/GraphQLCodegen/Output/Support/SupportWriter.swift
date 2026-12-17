@@ -1,8 +1,8 @@
 import Foundation
 
 struct SupportWriter {
-    let configuration: Configuration
-
+    private let destinationPath: URL
+    private let preamble: [String]
     private let outputs: [any SupportOutput]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {
@@ -36,47 +36,42 @@ struct SupportWriter {
             ),
             JSONValueWriter(configuration: configuration),
         ]
-        if configuration.output.support.HTTPSupport != nil {
-            let httpGenerationPlan = HTTPGenerationPlan(
-                configuration: configuration,
-                hasSubscription: hasSubscription
-            )
+        var preamble: [String] = []
+        if let header = configuration.output.support.header {
+            preamble.append(header)
+        }
+        if let httpSupport = configuration.output.support.HTTPSupport {
+            let plan = HTTPGenerationPlan(httpSupport: httpSupport, hasSubscription: hasSubscription)
+            if plan.persistence != nil {
+                preamble.append("import CryptoKit")
+            }
+            preamble.append("import Foundation")
+
             let httpOutputs: [any SupportOutput] = [
-                DefaultEncodersWriter(plan: httpGenerationPlan, configuration: configuration),
+                DefaultEncodersWriter(plan: plan, configuration: configuration),
                 GraphQLOperationWriter(
                     configuration: configuration,
                     hasMutation: hasMutation,
                     hasSubscription: hasSubscription,
                     requiresResponseDecodingContext: requiresResponseDecodingContext
                 ),
-                EncodersWriter(plan: httpGenerationPlan, configuration: configuration),
-                URLSessionWriter(hasSubscription: hasSubscription, configuration: configuration),
+                EncodersWriter(plan: plan, configuration: configuration),
+                URLSessionWriter(plan: plan, configuration: configuration),
                 GraphQLRequestWriter(
-                    plan: httpGenerationPlan,
+                    plan: plan,
                     configuration: configuration,
                     requiresResponseDecodingContext: requiresResponseDecodingContext
                 ),
             ]
             outputs.append(contentsOf: httpOutputs)
         }
-        self.configuration = configuration
+        self.destinationPath = configuration.output.support.directory
+        self.preamble = preamble
         self.outputs = outputs
     }
 
     func write(using fileOutput: FileOutput) throws {
-        let destinationPath = configuration.output.support.directory
         fileOutput.createDirectory(at: destinationPath)
-
-        var preamble: [String] = []
-        if let header = configuration.output.support.header {
-            preamble.append(header)
-        }
-        if let httpSupport = configuration.output.support.HTTPSupport {
-            if httpSupport.persistedOperations != nil {
-                preamble.append("import CryptoKit")
-            }
-            preamble.append("import Foundation")
-        }
 
         var sections: [String] = []
         if !preamble.isEmpty {
