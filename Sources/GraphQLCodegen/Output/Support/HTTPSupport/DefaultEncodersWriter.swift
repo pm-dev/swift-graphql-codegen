@@ -27,7 +27,7 @@ struct DefaultEncodersWriter: SupportOutput {
         """
         private func persistedOperationHash(_ document: \(types[.string])) -> \(types[.string]) {
             let digits = \(types[.array])("0123456789abcdef")
-            let characters = SHA256.hash(data: \(types[.data])(document.utf8)).flatMap { byte in
+            let characters = \(types[.sha256]).hash(data: \(types[.data])(document.utf8)).flatMap { byte in
                 [digits[\(types[.int])(byte >> 4)], digits[\(types[.int])(byte & 0x0f)]]
             }
             return \(types[.string])(characters)
