@@ -14,13 +14,21 @@ struct GraphQLEnumWriter: SupportOutput {
         extension GraphQLEnum: \(types[.hashable]) where T: \(types[.hashable]) {}
         extension GraphQLEnum: \(types[.sendable]) where T: \(types[.sendable]) {}
 
-        extension GraphQLEnum: \(types[.decodable]) {
+        extension GraphQLEnum: \(types[.codable]) {
             \(accessLevel)init(from decoder: \(types[.decoder])) throws {
                 let rawValue = try decoder.singleValueContainer().decode(String.self)
                 if let value = T(rawValue: rawValue) {
                     self = .known(value)
                 } else {
                     self = .unknown(rawValue)
+                }
+            }
+
+            \(accessLevel)func encode(to encoder: \(types[.encoder])) throws {
+                var container = encoder.singleValueContainer()
+                switch self {
+                case .known(let value): try container.encode(value.rawValue)
+                case .unknown(let rawValue): try container.encode(rawValue)
                 }
             }
         }

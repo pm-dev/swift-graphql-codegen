@@ -109,8 +109,10 @@ struct GraphQLRequestTests {
     @Test
     func convertedEnumCasesPreserveGraphQLWireValues() throws {
         #expect(State.allCases.map(\.rawValue) == ["READY", "IN_PROGRESS", "RUNNING", "STOPPED"])
-        let decoded = try JSONDecoder().decode(GraphQLEnum<State>.self, from: Data(#""READY""#.utf8))
-        #expect(decoded == .known(.ready))
+        let data = Data(#"["READY","FUTURE_STATE"]"#.utf8)
+        let decoded = try JSONDecoder().decode([GraphQLEnum<State>].self, from: data)
+        #expect(decoded == [.known(.ready), .unknown("FUTURE_STATE")])
+        #expect(try JSONEncoder().encode(decoded) == data)
     }
 
     @Test

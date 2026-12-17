@@ -129,12 +129,11 @@ Keep the defaults or include these conformances when HTTP support is enabled.
 
 If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP requirements.
 
-### Model serialization
+### Encoding named fragments
 
-These restrictions apply even when HTTP support is disabled.
-Use `Encodable` for inputs and variables with nullable or default-value wrappers.
-Use `Decodable` for response models with enums or named fragment properties.
-Synthesized encoding would nest fragment properties under extra keys.
+Use `Decodable` for response models that store named fragment properties, even when HTTP support is disabled.
+GraphQL returns the fragment's fields alongside the other selected fields. Swift's synthesized
+encoder would nest them under an extra key such as `__Details`.
 
 ## Files and schema sources
 

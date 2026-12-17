@@ -24,6 +24,26 @@ struct GraphQLHasDefaultTests {
         #expect(String(data: data, encoding: .utf8) == #"{"optional":7}"#)
     }
 
+    @Test(arguments: [
+        "{}",
+        #"{"optional":null}"#,
+        #"{"input":{"optional":null,"required":4},"list":[5,null],"optional":2,"required":1}"#,
+    ])
+    func roundTripsVariablesAndInputs(_ json: String) throws {
+        let data = Data(json.utf8)
+        let variables = try JSONDecoder().decode(DefaultsQuery.Variables.self, from: data)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(try encoder.encode(variables) == data)
+    }
+
+    @Test
+    func rejectsNullForNonNullVariableWithDefault() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(DefaultsQuery.Variables.self, from: Data(#"{"required":null}"#.utf8))
+        }
+    }
+
     @Test
     func useDefaultOmitsValues() throws {
         let data = try JSONEncoder().encode(DefaultsQuery().variables)

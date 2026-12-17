@@ -25,6 +25,23 @@ struct GraphQLNullableWriter: SupportOutput {
                 }
             }
         }
+
+        extension GraphQLNullable: \(types[.decodable]) where T: \(types[.decodable]) {
+            \(accessLevel)init(from decoder: \(types[.decoder])) throws {
+                let container = try decoder.singleValueContainer()
+                self = container.decodeNil() ? .null : .value(try container.decode(T.self))
+            }
+        }
+
+        extension \(types[.keyedDecodingContainer]) {
+            \(accessLevel)func decodeIfPresent<T>(
+                _ type: GraphQLNullable<T>.Type,
+                forKey key: Key
+            ) throws -> GraphQLNullable<T>? where T: \(types[.decodable]) {
+                guard contains(key) else { return nil }
+                return try decode(type, forKey: key)
+            }
+        }
         """
     }
 }
