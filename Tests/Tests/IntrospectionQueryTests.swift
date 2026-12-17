@@ -46,6 +46,16 @@ struct IntrospectionQueryTests {
         #expect(enumValue.deprecation?.reason == "Use NEW_VALUE.")
     }
 
+    @Test(arguments: ["LIST", "NON_NULL"])
+    func explainsTruncatedTypeReferences(kind: String) {
+        let truncated = Data(#"{"kind":"\#(kind)","name":null}"#.utf8)
+        #expect {
+            try JSONDecoder().decode(__Schema.__TypeRef.self, from: truncated)
+        } throws: { error in
+            String(describing: error).contains("greater type depth")
+        }
+    }
+
     @Test
     func rejectsDeprecatedInputValueWithoutReason() {
         let inputValueData = Data(

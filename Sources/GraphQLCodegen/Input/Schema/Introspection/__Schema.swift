@@ -209,7 +209,14 @@ struct __Schema: Decodable {
                 try decoder.singleValueContainer()
             }
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            switch try container.decode(__TypeKind.self, forKey: .kind) {
+            let kind = try container.decode(__TypeKind.self, forKey: .kind)
+            if kind == .LIST || kind == .NON_NULL, !container.contains(.ofType) {
+                throw Codegen.Error(description: """
+                Incomplete introspection type reference. A \(kind) wrapper is missing its 'ofType' selection.
+                Supply an introspection JSON file generated with a greater type depth.
+                """)
+            }
+            switch kind {
             case .SCALAR: self = try .SCALAR(_container().decode(Scalar.self))
             case .OBJECT: self = try .OBJECT(_container().decode(Object.self))
             case .INTERFACE: self = try .INTERFACE(_container().decode(Interface.self))
