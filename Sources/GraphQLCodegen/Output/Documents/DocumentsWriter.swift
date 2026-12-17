@@ -30,21 +30,8 @@ struct DocumentsWriter {
 
     init(configuration: Configuration, resolvedDocuments: ResolvedDocuments) throws {
         var documentPlans: [DocumentPlan] = []
-        var sourceByOutputURL: [URL: URL] = [:]
         for resolvedDocument in resolvedDocuments.documents {
             let document = resolvedDocument.document
-            let outputURL = document.outputURL(configuration)
-            let standardizedURL = outputURL.standardizedFileURL
-            if let existingSource = sourceByOutputURL.updateValue(document.url, forKey: standardizedURL) {
-                throw Codegen.Error(description: """
-                Multiple GraphQL documents resolve to the same generated output file:
-                Output: \(standardizedURL)
-                Sources:
-                \(existingSource)
-                \(document.url)
-                """)
-            }
-
             var definitions: [DefinitionPlan] = []
             for definition in resolvedDocument.resolvedDefinitions {
                 switch definition {
@@ -77,7 +64,7 @@ struct DocumentsWriter {
                 }
             }
             documentPlans.append(
-                DocumentPlan(document: document, outputURL: outputURL, definitions: definitions)
+                DocumentPlan(document: document, outputURL: document.outputURL(configuration), definitions: definitions)
             )
         }
         self.documentPlans = documentPlans
