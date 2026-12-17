@@ -1,3 +1,5 @@
+import OrderedCollections
+
 struct SelectionSetTypePlan {
     struct Declaration {
         enum Origin {
@@ -12,7 +14,7 @@ struct SelectionSetTypePlan {
     let declarations: [Declaration]
     let fields: [ResolvedField]
     let hasFragments: Bool
-    let markerKeys: [String]
+    let markerKeys: OrderedSet<String>
 
     init<S: Sequence>(
         selectionSet: ResolvedSelectionSet,
@@ -21,7 +23,7 @@ struct SelectionSetTypePlan {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
         var hasFragments = false
-        var markerKeys: [String] = []
+        var markerKeys: OrderedSet<String> = []
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, _):
@@ -36,7 +38,7 @@ struct SelectionSetTypePlan {
                 }
             case .fragmentSpread(_, let condition):
                 hasFragments = true
-                markerKeys += condition.markerKeys
+                markerKeys.formUnion(condition.markerKeys)
             }
         }
         if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in

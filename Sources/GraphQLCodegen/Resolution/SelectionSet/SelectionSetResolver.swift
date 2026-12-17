@@ -46,6 +46,7 @@ struct SelectionSetResolver {
         directiveCondition: SelectionCondition
     ) throws -> ResolvedSelectionSet {
         var resolvedSelectionSet = ResolvedSelectionSet()
+        var markerByType: [String: String] = [:]
         for selection in selectionSet.selections {
             let directives = SelectionCondition.all(
                 [directiveCondition, self.directiveCondition(for: selection)]
@@ -96,11 +97,13 @@ struct SelectionSetResolver {
                 let match: SelectionCondition
                 if hasAbstractAncestor || fragmentTypeCondition.isAbstract {
                     // Let the server decide membership, including for types added after generation.
-                    match = .marker(markers.add(
+                    let key = markerByType[fragmentType.name] ?? markers.add(
                         before: fragmentSpread,
                         on: fragmentType.name,
                         avoiding: documents.responseAliases
-                    ))
+                    )
+                    markerByType[fragmentType.name] = key
+                    match = .marker(key)
                 } else {
                     match = fragmentTypeCondition.condition
                 }

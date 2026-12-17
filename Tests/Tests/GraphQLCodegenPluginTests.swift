@@ -1,5 +1,6 @@
 import struct Foundation.Data
 import class Foundation.JSONDecoder
+import struct Swift.Bool
 import enum Swift.DecodingError
 import struct Swift.String
 import typealias Swift.Void
@@ -70,6 +71,20 @@ struct GraphQLCodegenPluginTests {
             let data = try #require(result.data)
             #expect(data.results.first?.__Label?.name == (show ? "Ada" : nil))
         }
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func siblingFragmentsShareMembershipButRespectTheirOwnDirectives(showLabel: Bool, hideKind: Bool) throws {
+        #expect(!SharedMarkerQuery.document.contains("__gql_1"))
+        let query = SharedMarkerQuery(showLabel: showLabel, hideKind: hideKind)
+        let json = Data(#"{"data":{"results":[{"__gql_0":"Employee","name":"Ada","__typename":"Employee"}]}}"#.utf8)
+        guard case .executionResult(let result) = try GraphQLRequest<SharedMarkerQuery>.defaultDecoder(query, json) else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        let item = try #require(result.data?.results.first)
+        #expect(item.__Label?.name == (showLabel ? "Ada" : nil))
+        #expect(item.__Kind?.__typename == (hideKind ? nil : "Employee"))
     }
 
     @Test

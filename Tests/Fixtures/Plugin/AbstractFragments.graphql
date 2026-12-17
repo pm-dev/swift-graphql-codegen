@@ -24,6 +24,15 @@ query ConditionalSearch($show: Boolean!) {
   }
 }
 
+query SharedMarker($showLabel: Boolean!, $hideKind: Boolean!) {
+  results {
+    ...Label @include(if: $showLabel)
+    ...Kind @skip(if: $hideKind)
+  }
+}
+
+fragment Kind on Named { __typename }
+
 query NestedSearch {
   heroes {
     companion { id }
