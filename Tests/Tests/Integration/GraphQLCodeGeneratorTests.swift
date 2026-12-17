@@ -947,7 +947,7 @@ struct GraphQLCodeGeneratorTests {
         }
 
         try await runCodegen(document: "query Viewer { values }", schema: schema, configure: configure)
-        await expectCodegenError(containing: "nest fragment properties") {
+        await expectCodegenError(containing: ["Synthesized encoding", "...Details"]) {
             try await runCodegen(
                 document: "query Viewer { ...Details } fragment Details on Query { name }",
                 schema: schema,

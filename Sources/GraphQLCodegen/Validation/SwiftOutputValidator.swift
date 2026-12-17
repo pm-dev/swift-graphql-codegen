@@ -188,14 +188,6 @@ struct SwiftOutputValidator {
         in documentURL: URL
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
-        let encodes = conformances.contains { SwiftConformanceName(source: $0).includesEncodable }
-        if encodes, typePlan.hasFragments {
-            throw Codegen.Error(description: """
-            \(documentURL.path)
-            Synthesized encoding would nest fragment properties under keys absent from the GraphQL response.
-            Remove Encodable or replace Codable with Decodable on this response model.
-            """)
-        }
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
         for declaration in typePlan.declarations {
             switch declaration.origin {
@@ -239,6 +231,13 @@ struct SwiftOutputValidator {
                     documentURL: documentURL
                 )
             case .fragmentSpread(let fragmentName, _):
+                if conformances.contains(where: { SwiftConformanceName(source: $0).includesEncodable }) {
+                    throw Codegen.Error(description: """
+                    \(documentURL.path)
+                    Synthesized encoding would nest the fields of '...\(fragmentName)' under an extra key.
+                    Remove Encodable or replace Codable with Decodable on this response model.
+                    """)
+                }
                 let typeName = SwiftTypeIdentifier(capitalizing: fragmentName)
                 if let conflictingSource = typesVisibleInScope[typeName] {
                     if let responseKey = conflictingSource.responseKey {
