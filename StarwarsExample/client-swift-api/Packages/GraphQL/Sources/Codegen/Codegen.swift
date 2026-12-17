@@ -45,8 +45,7 @@ enum StarwarsCodegen {
                         accessLevel: .public
                     ),
                     documents: .documents(
-                        importedModules: ["GraphQL"],
-                        operations: .operations(minifyDocument: true)
+                        importedModules: ["GraphQL"]
                     ),
                     support: .support(
                         directory: generatedDirectory,
