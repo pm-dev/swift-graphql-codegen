@@ -9,6 +9,9 @@ struct SwiftOutputValidator {
     private let outputPlan: CodegenOutputPlan
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
 
+    private var shadowedFragments: Set<SwiftTypeIdentifier> = []
+    private var reservedNames: Set<String> = []
+
     private var output: Configuration.Output {
         outputPlan.configuration.output
     }
@@ -18,10 +21,20 @@ struct SwiftOutputValidator {
         self.schemaTypeNames = Set(outputPlan.schemaWriter.topLevelDeclarations.map(\.name))
     }
 
-    func validate() throws {
+    mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
+        reservedNames = Set(outputPlan.topLevelDeclarations.map(\.name.unescaped))
         try validateTopLevelDeclarations()
         try validateSchemaTypes()
         try validateDocumentScopes()
+
+        // Resolve names after visiting every scope, including later documents.
+        var aliases: [SwiftTypeIdentifier: String] = [:]
+        for fragment in shadowedFragments {
+            var alias = "__\(fragment.unescaped)Fragment"
+            while reservedNames.contains(alias) { alias.append("_") }
+            aliases[fragment] = alias
+        }
+        return aliases
     }
 
     private func validateTopLevelDeclarations() throws {
@@ -119,7 +132,7 @@ struct SwiftOutputValidator {
         }
     }
 
-    private func validateDocumentScopes() throws {
+    private mutating func validateDocumentScopes() throws {
         for documentPlan in outputPlan.documentsWriter.documentPlans {
             for definition in documentPlan.definitions {
                 switch definition {
@@ -137,7 +150,7 @@ struct SwiftOutputValidator {
         }
     }
 
-    private func validate(_ operation: ResolvedOperation, in document: Document) throws {
+    private mutating func validate(_ operation: ResolvedOperation, in document: Document) throws {
         if output.documents.accessLevel == .public, output.support.accessLevel == .internal {
             throw Codegen.Error(description: """
             Public operations expose AnyEncodable through 'extensions'. Set support.accessLevel to public.
@@ -179,7 +192,7 @@ struct SwiftOutputValidator {
         )
     }
 
-    private func validateSelectionSet(
+    private mutating func validateSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
         conformances: [String],
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
@@ -222,6 +235,8 @@ struct SwiftOutputValidator {
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, _):
+                // A property can hide the alias in a decoder call even when it declares no nested type.
+                if responseKey.hasPrefix("__") { reservedNames.insert(responseKey) }
                 try validateReferences(
                     generatedTypeReferences(in: field.type),
                     shadowedBy: typesVisibleInScope,
@@ -236,22 +251,10 @@ struct SwiftOutputValidator {
                     Remove Encodable or replace Codable with Decodable on this response model.
                     """)
                 }
+                reservedNames.insert("__" + fragmentName)
                 let typeName = SwiftTypeIdentifier(capitalizing: fragmentName)
-                if let conflictingSource = typesVisibleInScope[typeName] {
-                    if let responseKey = conflictingSource.responseKey {
-                        throw fieldFragmentConflictError(
-                            responseKey: responseKey,
-                            fragmentName: fragmentName,
-                            typeName: typeName,
-                            documentURL: documentURL
-                        )
-                    }
-                    throw generatedReferenceConflictError(
-                        reference: typeName,
-                        source: "Fragment: \(fragmentName)",
-                        conflictingSource: conflictingSource,
-                        documentURL: documentURL
-                    )
+                if typesVisibleInScope[typeName] != nil {
+                    shadowedFragments.insert(typeName)
                 }
             }
         }
@@ -367,23 +370,6 @@ struct SwiftOutputValidator {
         File: \(documentURL)
 
         Use a GraphQL field alias to give one of these fields a response key that produces a distinct Swift type name.
-        """)
-    }
-
-    private func fieldFragmentConflictError(
-        responseKey: String,
-        fragmentName: String,
-        typeName: SwiftTypeIdentifier,
-        documentURL: URL
-    ) -> Codegen.Error {
-        Codegen.Error(description: """
-        A GraphQL response key and fragment name produce conflicting Swift type names.
-        Response key: \(responseKey)
-        Fragment: \(fragmentName)
-        Swift type name: \(typeName.source)
-        File: \(documentURL)
-
-        Use a GraphQL field alias or rename the fragment so they produce distinct Swift type names.
         """)
     }
 

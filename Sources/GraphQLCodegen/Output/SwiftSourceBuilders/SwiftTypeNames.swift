@@ -1,4 +1,5 @@
 struct SwiftTypeNames: Sendable {
+    var fragmentAliases: [SwiftTypeIdentifier: String] = [:]
     var shadowed: Set<String> = []
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
@@ -6,6 +7,11 @@ struct SwiftTypeNames: Sendable {
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
         return shadowed.contains(name) ? qualifiedName(name, in: type.module) : name
+    }
+
+    func fragmentType(_ name: String) -> String {
+        let type = SwiftTypeIdentifier(capitalizing: name)
+        return fragmentAliases[type] ?? type.source
     }
 
     func qualifiedName(_ name: String) -> String {

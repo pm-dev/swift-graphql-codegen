@@ -83,25 +83,24 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func rejectsFieldAndFragmentThatProduceConflictingTypeNames() async {
-        await expectCodegenError(containing: "response key and fragment name") {
-            try await CodegenFixture.generate(
-                document: """
-                query Viewer {
-                  foo: viewer { name }
-                  ...foo
-                }
-                fragment foo on Query { version }
-                """,
-                schema: """
-                type Query {
-                  viewer: Viewer!
-                  version: String!
-                }
-                type Viewer { name: String! }
-                """
-            )
+    func exposesAliasForFragmentShadowedByEnclosingType() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer {
+              avatar: viewer { friend { ...Avatar } }
+            }
+            fragment Avatar on Viewer { name }
+            """,
+            schema: """
+            type Query { viewer: Viewer! }
+            type Viewer { name: String! friend: Viewer! }
+            """
+        ) { configuration in
+            configuration.output.documents.accessLevel = .public
+            configuration.output.support.accessLevel = .public
         }
+        #expect(output.contains("public typealias __AvatarFragment = Avatar"))
+        #expect(output.contains("__Avatar: __AvatarFragment"))
     }
 
     @Test

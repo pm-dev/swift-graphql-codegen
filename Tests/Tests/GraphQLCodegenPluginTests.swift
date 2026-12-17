@@ -73,6 +73,15 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesShadowedFragmentAsItsTopLevelType() throws {
+        let json = Data(#"{"viewer":{"avatar":[{"id":"1"}],"__AvatarFragment":"2","name":"Leia"}}"#.utf8)
+        let viewer = try JSONDecoder().decode(ShadowedFragmentQuery.Data.self, from: json).viewer
+        let fragment: Avatar = viewer.__Avatar
+        #expect(viewer.avatar.first?.id == "1")
+        #expect(fragment.name == "Leia")
+    }
+
+    @Test
     func decodesFragmentsNamedAfterSwiftScalars() throws {
         let json = Data(#"{"viewer":{"name":"Leia"},"count":7}"#.utf8)
         let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)

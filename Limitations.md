@@ -63,8 +63,12 @@ Define each fragment once across all files. Other operations can spread the same
 | --- | --- |
 | `query Viewer` and `fragment ViewerQuery` both generate `ViewerQuery` | Rename either definition. |
 | Object aliases `user` and `User` both generate `User` | Change one alias to `profile`. |
-| A nested type hides a fragment, schema type or generated `CodingKeys` | Change the object alias. |
+| A nested type hides a schema type or generated `CodingKeys` | Change the object alias. |
 | A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
+
+**Named fragments.** When a nested type hides a fragment type, codegen emits a top-level
+typealias for the fragment. For example, a field named `avatar` and a spread named `...Avatar`
+can coexist. The `__Avatar` property still uses the same fragment type as other operations.
 
 **Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the
 scalar reference, such as `Swift.String` or `Swift.Int`. If a type also shadows the module name,

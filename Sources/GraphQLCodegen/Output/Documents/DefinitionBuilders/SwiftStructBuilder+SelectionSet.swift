@@ -65,7 +65,7 @@ extension SwiftStructBuilder {
                     immutable: immutable,
                     name: responseKey,
                     value: .unassigned(
-                        type: SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source +
+                        type: types.fragmentType(fragmentSpreadName) +
                             (condition == .always ? "" : "?"),
                         initialized: configuration.output.documents.memberwiseInitializer ?
                             .direct(defaultValue: nil) : nil
@@ -226,7 +226,7 @@ extension SwiftStructBuilder {
             switch selection {
             case .field: break
             case .fragmentSpread(let fragmentSpreadName, let condition):
-                let fragmentTypeName = SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source
+                let fragmentTypeName = types.fragmentType(fragmentSpreadName)
                 var assignment = "self.\(identifier(responseKey)) = "
                 if condition != .always {
                     if condition.requiresCurrentTypename, !hasNonnilTypenameField {
