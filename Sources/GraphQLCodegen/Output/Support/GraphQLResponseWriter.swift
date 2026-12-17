@@ -14,9 +14,28 @@ struct GraphQLResponseWriter: SupportOutput {
         responseDecodingContext() + """
         \(accessLevel)enum GraphQLResponse<Data>: \(types[.decodable]), \(types[.sendable]) where Data: \(types[.decodable]), Data: \(types[.sendable]) {
             \(accessLevel)struct ExecutionResult: \(types[.sendable]) {
-                \(accessLevel)let data: Data?
-                \(accessLevel)let errors: [GraphQLError]?
+                \(accessLevel)enum Outcome: \(types[.sendable]) {
+                    case success(Data)
+                    case partial(Data, errors: [GraphQLError])
+                    case failure(errors: [GraphQLError])
+                }
+
+                \(accessLevel)let outcome: Outcome
                 \(accessLevel)let extensions: [String: JSONValue]?
+
+                \(accessLevel)var data: Data? {
+                    switch outcome {
+                    case .success(let data), .partial(let data, _): data
+                    case .failure: nil
+                    }
+                }
+
+                \(accessLevel)var errors: [GraphQLError]? {
+                    switch outcome {
+                    case .success: nil
+                    case .partial(_, let errors), .failure(let errors): errors
+                    }
+                }
             }
 
             \(accessLevel)struct RequestError: \(types[.error]), \(types[.sendable]) {
@@ -35,40 +54,26 @@ struct GraphQLResponseWriter: SupportOutput {
 
             \(accessLevel)init(from decoder: \(types[.decoder])) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
-                let errors = try container.decodeIfPresent([GraphQLError].self, forKey: .errors)
+                let errors = try container.decodeIfPresent([GraphQLError].self, forKey: .errors) ?? []
                 let extensions = try container.decodeIfPresent([String: JSONValue].self, forKey: .extensions)
-                if container.contains(.data) {
-                    let data = try container.decodeIfPresent(Data.self, forKey: .data)
-                    guard errors?.isEmpty != true else {
-                        throw \(types[.decodingError]).dataCorruptedError(
-                            forKey: .errors,
-                            in: container,
-                            debugDescription: \"\"\"
-                            The errors entry in the response is a non-empty list of errors
-                            https://spec.graphql.org/September2025/#sec-Execution-Result
-                            \"\"\"
-                        )
-                    }
-                    self = .executionResult(
-                        GraphQLResponse<Data>.ExecutionResult(
-                            data: data,
-                            errors: errors,
-                            extensions: extensions
-                        )
-                    )
+                let outcome: ExecutionResult.Outcome
+                if let data = try container.decodeIfPresent(Data.self, forKey: .data) {
+                    outcome = errors.isEmpty ? .success(data) : .partial(data, errors: errors)
                 } else {
-                    guard let errors, !errors.isEmpty else {
+                    guard !errors.isEmpty else {
                         throw \(types[.decodingError]).dataCorruptedError(
                             forKey: .errors,
                             in: container,
-                            debugDescription: \"\"\"
-                            If the data entry in the response is not present, the errors entry in the response must not be empty
-                            https://spec.graphql.org/September2025/#sec-Request-Error-Result
-                            \"\"\"
+                            debugDescription: "A response with null or missing data requires a non-empty list of errors."
                         )
                     }
-                    self = .requestError(RequestError(errors: errors, extensions: extensions))
+                    guard container.contains(.data) else {
+                        self = .requestError(RequestError(errors: errors, extensions: extensions))
+                        return
+                    }
+                    outcome = .failure(errors: errors)
                 }
+                self = .executionResult(ExecutionResult(outcome: outcome, extensions: extensions))
             }
         }
         """

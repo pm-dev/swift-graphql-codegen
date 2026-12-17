@@ -156,8 +156,7 @@ struct ServerSentEventTests {
                 }
                 return .executionResult(
                     GraphQLResponse<OverflowProbeData>.ExecutionResult(
-                        data: OverflowProbeData(),
-                        errors: nil,
+                        outcome: .success(OverflowProbeData()),
                         extensions: nil
                     )
                 )
