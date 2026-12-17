@@ -10,14 +10,14 @@ struct SwiftConformanceName {
 
     var includesDecodable: Bool {
         switch source {
-        case "Codable", "Decodable", "Swift.Codable", "Swift.Decodable": true
+        case "Codable", "Decodable", "Swift.Codable", "Swift.Decodable", "Swift::Codable", "Swift::Decodable": true
         default: false
         }
     }
 
     var includesEncodable: Bool {
         switch source {
-        case "Codable", "Encodable", "Swift.Codable", "Swift.Encodable": true
+        case "Codable", "Encodable", "Swift.Codable", "Swift.Encodable", "Swift::Codable", "Swift::Encodable": true
         default: false
         }
     }

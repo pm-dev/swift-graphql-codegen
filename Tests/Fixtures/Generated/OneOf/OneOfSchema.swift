@@ -1,6 +1,6 @@
 // @generated
 
-enum SearchFilterInput: Codable, Hashable, Sendable {
+enum SearchFilterInput: Swift::Encodable, Decodable, Hashable, Sendable {
     case name(String)
     @available(*, deprecated, message: "Use name.")
     indirect case search(SearchInput)
@@ -48,7 +48,7 @@ enum SearchFilterInput: Codable, Hashable, Sendable {
     }
 }
 
-enum SearchInput: Codable, Hashable, Sendable {
+enum SearchInput: Swift::Encodable, Decodable, Hashable, Sendable {
     case id(Int)
     @available(*, deprecated, message: "Use id.")
     case name(String)

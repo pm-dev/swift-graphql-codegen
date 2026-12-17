@@ -942,8 +942,8 @@ struct GraphQLCodeGeneratorTests {
         try await runCodegen(document: "query Viewer { status }", schema: schema)
     }
 
-    @Test
-    func decodableOnlyOneOfOmitsEncodingRequirements() async throws {
+    @Test(arguments: ["Decodable", "Swift::Decodable"])
+    func decodableOnlyOneOfOmitsEncodingRequirements(_ conformance: String) async throws {
         let source = try await runCodegen(
             document: "query Viewer($filter: Filter) { name(filter: $filter) }",
             schema: "input Filter @oneOf { id: ID } type Query { name(filter: Filter): String }",
@@ -951,7 +951,7 @@ struct GraphQLCodeGeneratorTests {
         ) {
             $0.output.support.HTTPSupport = nil
             $0.output.documents.operations.variables.conformances = []
-            $0.output.schema.inputObjects.conformances = ["Decodable"]
+            $0.output.schema.inputObjects.conformances = [conformance]
         }
         #expect(source.contains("init(from decoder:"))
         #expect(!source.contains("func encode(to"))

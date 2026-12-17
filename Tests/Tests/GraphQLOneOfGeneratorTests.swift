@@ -40,7 +40,7 @@ struct GraphQLOneOfGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: schemaTypesDirectory,
-                        inputObjects: .inputObjects(conformances: ["Codable", "Hashable", "Sendable"])
+                        inputObjects: .inputObjects(conformances: ["Swift::Encodable", "Decodable", "Hashable", "Sendable"])
                     ),
                     documents: .documents(directory: .directory(operationsDirectory)),
                     support: .support(directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory))

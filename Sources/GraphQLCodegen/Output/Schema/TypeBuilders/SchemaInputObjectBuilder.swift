@@ -37,7 +37,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         }
 
         let conformances = configuration.output.schema.inputObjects.conformances.map { SwiftConformanceName(source: $0) }
-        if conformances.contains(where: { $0.includesDecodable }) {
+        let decodes = conformances.contains(where: { $0.includesDecodable })
+        if decodes {
             addDecodableInitializer(
                 to: &builder,
                 accessLevel: accessLevel,
@@ -46,7 +47,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             )
         }
 
-        if conformances.contains(where: { $0.includesEncodable }) {
+        // Custom protocols can inherit Encodable. Only omit the GraphQL encoder for decode-only inputs.
+        if !decodes || conformances.contains(where: { $0.includesEncodable }) {
             builder.addEmptyLine()
             builder.addLine("\(accessLevel)func encode(to encoder: \(types[.encoder])) throws {")
             builder.addLine("\(indentation)var container = encoder.container(keyedBy: __CodingKeys.self)")
