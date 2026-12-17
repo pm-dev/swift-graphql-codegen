@@ -8,10 +8,11 @@ extension Configuration.Output.Documents {
         ///   use `let`. Pass false to make the property a `var`.
         ///   - immutableVariables: Pass `true` to make the variables property of generated operations
         ///   use `let`. Pass false to make the property a `var`.
-        ///   - minifyDocument: Pass `true` to remove descriptions and ignored characters from the generated
-        ///   `document`, optimizing for a smaller transport payload. Pass `false` to preserve source formatting,
-        ///   which makes the document easier to read while debugging and reduces merge conflicts when parallel
-        ///   edits change different lines of the document.
+        ///   - minifyDocument: By default, generated documents preserve source formatting. Set this to
+        ///   `true` to remove descriptions and ignored characters, reducing the size of full-document requests.
+        ///   Minification puts more text on the same line, making merge conflicts more likely in checked-in
+        ///   Swift files. It saves less bandwidth with automatic persisted queries (APQ) because cache hits
+        ///   send only the hash. Changing the document text also changes its persisted operation identifier.
         ///   - conformances: A list of protocols each generated operation will conform to.
         ///   - variables: Options controlling generated code for the variables struct.
         ///   - responseData: Options controlling generated code for the response "Data" struct.
@@ -19,7 +20,7 @@ extension Configuration.Output.Documents {
         public static func operations(
             immutableExtensions: Bool = true,
             immutableVariables: Bool = true,
-            minifyDocument: Bool = true,
+            minifyDocument: Bool = false,
             conformances: [String] = [],
             variables: Variables = .variables(),
             responseData: ResponseData = .responseData()

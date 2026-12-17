@@ -5,7 +5,9 @@ struct SetStateMutation: GraphQLMutation {
     static let operationName: String? = "SetState"
 
     static let document = #"""
-    mutation SetState($state:State!){setState(state:$state)}
+    mutation SetState($state: State!) {
+      setState(state: $state)
+    }
     """#
 
     let variables: Variables

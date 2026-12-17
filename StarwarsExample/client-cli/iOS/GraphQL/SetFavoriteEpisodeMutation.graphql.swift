@@ -6,7 +6,9 @@ struct SetFavoriteEpisodeMutation: GraphQLMutation {
     static let operationName: String? = "SetFavoriteEpisode"
 
     static let document = #"""
-    mutation SetFavoriteEpisode($episode:Episode!){setFavoriteEpisode(episode:$episode)}
+    mutation SetFavoriteEpisode($episode: Episode!) {
+      setFavoriteEpisode(episode: $episode)
+    }
     """#
 
     let variables: Variables

@@ -5,7 +5,26 @@ struct NodeQuery: GraphQLQuery {
     static let operationName: String? = "Node"
 
     static let document = #"""
-    query Node($state:State!){node(state:$state){__typename ...person ...service}}fragment person on Person{...entityFields email}fragment service on Service{...entityFields purpose owner}fragment entityFields on Entity{id name}
+    query Node($state: State!) {
+      node(state: $state) {
+        __typename
+        ...person
+        ...service
+      }
+    }
+    fragment person on Person {
+      ...entityFields
+      email
+    }
+    fragment service on Service {
+      ...entityFields
+      purpose
+      owner
+    }
+    fragment entityFields on Entity {
+      id
+      name
+    }
     """#
 
     let variables: Variables

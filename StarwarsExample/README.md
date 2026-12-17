@@ -8,7 +8,8 @@ HTTP requests send the full document by default. These clients opt into two diff
 - The plugin and CLI clients set `output.support.httpSupport.persistedOperations.strategy` to `"automatic"`
   for `/graphql`. Remove the `persistedOperations` object and regenerate to send full documents to that endpoint.
 - The Swift API client uses `.registered(allowUnregisteredOperations: true)` and generates the manifest
-  for `/graphql-registered`. That endpoint accepts only registered operations.
+  for `/graphql-registered`. It explicitly enables `minifyDocument` to keep the existing registered IDs.
+  The CLI and plugin clients preserve source formatting by default.
 
 ## Swift API Client
 
