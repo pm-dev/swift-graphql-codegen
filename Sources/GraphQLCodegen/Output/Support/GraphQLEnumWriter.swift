@@ -5,10 +5,16 @@ struct GraphQLEnumWriter: SupportOutput {
 
     var source: String {
         """
-        \(accessLevel)enum GraphQLEnum<T>: \(types[.decodable]), \(types[.hashable]), \(types[.sendable]) where T: \(types[.hashable]) & \(types[.rawRepresentable]) & \(types[.sendable]), T.RawValue == String {
+        \(accessLevel)enum GraphQLEnum<T> where T: \(types[.rawRepresentable]), T.RawValue == String {
             case known(T)
             case unknown(String)
+        }
 
+        extension GraphQLEnum: \(types[.equatable]) where T: \(types[.equatable]) {}
+        extension GraphQLEnum: \(types[.hashable]) where T: \(types[.hashable]) {}
+        extension GraphQLEnum: \(types[.sendable]) where T: \(types[.sendable]) {}
+
+        extension GraphQLEnum: \(types[.decodable]) {
             \(accessLevel)init(from decoder: \(types[.decoder])) throws {
                 let rawValue = try decoder.singleValueContainer().decode(String.self)
                 if let value = T(rawValue: rawValue) {

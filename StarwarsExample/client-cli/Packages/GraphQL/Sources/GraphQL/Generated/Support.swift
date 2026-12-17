@@ -19,10 +19,16 @@ public struct AnyEncodable: Encodable, Sendable {
     }
 }
 
-public enum GraphQLEnum<T>: Decodable, Hashable, Sendable where T: Hashable & RawRepresentable & Sendable, T.RawValue == String {
+public enum GraphQLEnum<T> where T: RawRepresentable, T.RawValue == String {
     case known(T)
     case unknown(String)
+}
 
+extension GraphQLEnum: Equatable where T: Equatable {}
+extension GraphQLEnum: Hashable where T: Hashable {}
+extension GraphQLEnum: Sendable where T: Sendable {}
+
+extension GraphQLEnum: Decodable {
     public init(from decoder: Decoder) throws {
         let rawValue = try decoder.singleValueContainer().decode(String.self)
         if let value = T(rawValue: rawValue) {
@@ -68,10 +74,16 @@ public struct GraphQLError: Decodable, Sendable {
     public let extensions: [String: JSONValue]?
 }
 
-public enum GraphQLHasDefault<T>: Encodable, Hashable, Sendable where T: Encodable & Hashable & Sendable {
+public enum GraphQLHasDefault<T> {
     case useDefault
     case value(T)
+}
 
+extension GraphQLHasDefault: Equatable where T: Equatable {}
+extension GraphQLHasDefault: Hashable where T: Hashable {}
+extension GraphQLHasDefault: Sendable where T: Sendable {}
+
+extension GraphQLHasDefault: Encodable where T: Encodable {
     public func encode(to encoder: Encoder) throws {
         switch self {
         case .useDefault:
@@ -93,7 +105,7 @@ extension KeyedEncodingContainer {
     public mutating func encode<T>(
         _ value: GraphQLHasDefault<T>,
         forKey key: Key
-    ) throws where T: Encodable & Hashable & Sendable {
+    ) throws where T: Encodable {
         switch value {
         case .useDefault: break
         case .value(let value): try encode(value, forKey: key)
@@ -101,10 +113,16 @@ extension KeyedEncodingContainer {
     }
 }
 
-public enum GraphQLNullable<T>: Encodable, Hashable, Sendable where T: Encodable & Hashable & Sendable {
+public enum GraphQLNullable<T> {
     case null
     case value(T)
+}
 
+extension GraphQLNullable: Equatable where T: Equatable {}
+extension GraphQLNullable: Hashable where T: Hashable {}
+extension GraphQLNullable: Sendable where T: Sendable {}
+
+extension GraphQLNullable: Encodable where T: Encodable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
