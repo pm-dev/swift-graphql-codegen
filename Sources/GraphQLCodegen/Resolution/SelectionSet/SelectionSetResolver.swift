@@ -47,6 +47,12 @@ struct SelectionSetResolver {
             let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives])
             switch selection {
             case .field(let field):
+                if field.name.value == "__schema" || field.name.value == "__type" {
+                    throw Codegen.Error(description: """
+                    Schema introspection field '\(field.name.value)' is unsupported in generated client operations.
+                    Use a schema source to load the schema during code generation.
+                    """)
+                }
                 guard field.alias?.value != "__typename" else {
                     throw Codegen.Error(description: "The response key '__typename' is reserved for the __typename field.")
                 }

@@ -21,6 +21,12 @@ query Viewer($input: String!) {
 }
 ```
 
+### Schema introspection
+
+Generated client operations support `__typename`. To inspect the schema, use an introspection
+endpoint or a saved introspection response as the schema source. Codegen rejects `__schema` and
+`__type` in client operations.
+
 ### Fragments that depend on a concrete type
 
 Select `__typename` on the object whose type determines whether the fragment applies.

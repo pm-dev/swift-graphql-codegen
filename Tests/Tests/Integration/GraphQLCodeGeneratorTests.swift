@@ -247,6 +247,16 @@ struct GraphQLCodeGeneratorTests {
         #expect(output.contains("let name: String?"))
     }
 
+    @Test(arguments: [
+        "info: __schema { queryType { name } }",
+        #"__type(name: "Query") { name }"#,
+    ])
+    func diagnosesSchemaIntrospectionInClientOperations(selection: String) async {
+        await expectCodegenError(containing: "unsupported in generated client operations") {
+            try await runCodegen(document: "query Viewer { \(selection) }", schema: "type Query { value: String }")
+        }
+    }
+
     @Test
     func rejectsAliasesImpersonatingTypename() async {
         await expectCodegenError(containing: "reserved for the __typename field") {
