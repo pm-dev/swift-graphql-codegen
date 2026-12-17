@@ -191,11 +191,14 @@ extension SwiftStructBuilder {
                 var assignment = "self.\(identifier(responseKey)) = "
                 let nestedSelectionSet = field.type.unwrappedMap()
                 let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
-                let isShadowed = propertyNames.contains(type.namedType)
-                let qualify = isShadowed && nestedSelectionSet != nil
+                let name = type.namedType
+                let isShadowed = propertyNames.contains(name)
+                // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
+                let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.shadowed.contains("Self")
+                    && name != identifier("Type") && name != identifier("Protocol")
                 var typeName = (condition == .always ? type : type.required).formatted(qualifiedBySelf: qualify)
                 if isShadowed && !qualify {
-                    // A schema scalar such as ID has no module qualifier. Resolve it in a type context.
+                    // Resolve the type outside the expression where a property can hide it.
                     var alias = "__Decoded_\(responseKey)"
                     while decodingTypes.shadowed.contains(alias) { alias = "_" + alias }
                     initializerBody.append("typealias \(alias) = \(typeName)")

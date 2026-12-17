@@ -243,6 +243,20 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesShadowedNestedTypesWhenSelfIsAlsoShadowed() throws {
+        let json = Data("""
+        {
+          "Self": {"Friends":[{"id":"1"}],"Self":"2","name":"Leia"},
+          "viewer": {"id":"3"},
+          "other": {"id":"4"}
+        }
+        """.utf8)
+        let data = try JSONDecoder().decode(ShadowedSelfQuery.Data.self, from: json)
+        #expect(data.Self.Friends.first?.id == "1")
+        #expect(data.Self.Self == "2")
+    }
+
+    @Test
     func decodesNestedTypesShadowedByTheirOwnOrSiblingProperties() throws {
         let json = Data("""
         {
