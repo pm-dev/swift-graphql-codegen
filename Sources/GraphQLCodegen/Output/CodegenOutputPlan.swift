@@ -19,10 +19,11 @@ struct CodegenOutputPlan {
             resolvedDocuments: resolvedDocuments,
             scalars: configuration.output.schema.scalars
         )
-        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
+        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
+        shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
-            shadowed: Set(declarations.map(\.name.unescaped)),
+            shadowed: shadowed,
             passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType
         )
@@ -37,7 +38,7 @@ struct CodegenOutputPlan {
             output: configuration.output,
             documentsWriter: documentsWriter,
             schemaWriter: schemaWriter,
-            topLevelDeclarations: supportWriter.topLevelDeclarations + declarations
+            supportWriter: supportWriter
         )
         configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
 

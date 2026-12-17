@@ -1,16 +1,6 @@
 import Foundation
 
 struct DocumentsWriter {
-    private struct FragmentAlias: SwiftTypeBuildable {
-        let name: String
-        let fragment: SwiftTypeIdentifier
-
-        func build(configuration: Configuration) -> [String] {
-            let access = configuration.output.documents.accessLevel == .public ? "public " : ""
-            return ["\(access)typealias \(name) = \(fragment.source)"]
-        }
-    }
-
     enum DefinitionPlan {
         case fragment(ResolvedFragment, GeneratedTypeDeclaration)
         case operation(ResolvedOperation, GeneratedTypeDeclaration)
@@ -77,16 +67,24 @@ struct DocumentsWriter {
         }
     }
 
-    let documentPlans: [DocumentPlan]
+    private struct FragmentAlias: SwiftTypeBuildable {
+        let name: String
+        let fragment: SwiftTypeIdentifier
 
-    var topLevelDeclarations: [GeneratedTypeDeclaration] {
-        documentPlans.flatMap(\.definitions).map(\.declaration)
+        func build(configuration: Configuration) -> [String] {
+            let access = configuration.output.documents.accessLevel == .public ? "public " : ""
+            return ["\(access)typealias \(name) = \(fragment.source)"]
+        }
     }
+
+    let documentPlans: [DocumentPlan]
+    let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
         self.documentPlans = try resolvedDocuments.documents.map {
             try DocumentPlan($0, outputLocation: outputLocation)
         }
+        self.topLevelDeclarations = documentPlans.flatMap { $0.definitions.map(\.declaration) }
     }
 
     func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {

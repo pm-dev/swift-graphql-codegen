@@ -18,12 +18,14 @@ struct SwiftOutputValidator {
         output: Configuration.Output,
         documentsWriter: DocumentsWriter,
         schemaWriter: SchemaWriter,
-        topLevelDeclarations: [GeneratedTypeDeclaration]
+        supportWriter: SupportWriter
     ) {
         self.output = output
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = topLevelDeclarations
+        self.topLevelDeclarations = supportWriter.topLevelDeclarations
+            + documentsWriter.topLevelDeclarations
+            + schemaWriter.topLevelDeclarations
         self.schemaTypeNames = Set(schemaWriter.topLevelDeclarations.map(\.name))
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
