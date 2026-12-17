@@ -176,6 +176,8 @@ extension SwiftStructBuilder {
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
         }
+        var decodingTypes = types
+        decodingTypes.shadowed.formUnion(selectionSet.keys)
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
            let typenameIndex = decodingSelections.firstIndex(where: { $0.key == "__typename" }) {
@@ -189,8 +191,16 @@ extension SwiftStructBuilder {
                 let nestedSelectionSet = field.type.unwrappedMap()
                 let nestedType = SwiftTypeIdentifier(capitalizing: responseKey)
                 let isShadowed = nestedSelectionSet != nil && selectionSet[nestedType.unescaped] != nil
-                let type = field.sourceTypeName(responseKey: responseKey, types: types)
-                let typeName = (condition == .always ? type : type.required).formatted(qualifiedBySelf: isShadowed)
+                let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
+                var typeName = (condition == .always ? type : type.required).formatted(qualifiedBySelf: isShadowed)
+                if case .scalar(let name) = field.type.leaf,
+                   selectionSet[name] != nil, type.namedType == identifier(name) {
+                    // A schema scalar such as ID has no module qualifier. Resolve it in a type context.
+                    var alias = "__Decoded_\(responseKey)"
+                    while decodingTypes.shadowed.contains(alias) { alias = "_" + alias }
+                    initializerBody.append("typealias \(alias) = \(typeName)")
+                    typeName = alias
+                }
                 let method = condition == .always ? "decode" : "decodeIfPresent"
                 let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
                 if let nestedSelectionSet,

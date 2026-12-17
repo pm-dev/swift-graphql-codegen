@@ -123,6 +123,20 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesScalarPropertiesNamedAfterTheirTypes() throws {
+        let json = Data("""
+        {
+          "viewer":{"ID":"1","__Decoded_ID":"Leia","name":"Leia"},
+          "UUID":"DEADBEEF-0000-4000-8000-000000000000",
+          "value":"DEADBEEF-0000-4000-8000-000000000001"
+        }
+        """.utf8)
+        let data = try JSONDecoder().decode(ShadowedScalarPropertiesQuery.Data.self, from: json)
+        #expect(data.viewer.ID == "1")
+        #expect(data.UUID.uuidString == "DEADBEEF-0000-4000-8000-000000000000")
+    }
+
+    @Test
     func decodesBuiltInScalarsAlongsideSchemaTypesWithTheSameSwiftNames() throws {
         let query = ScalarNamesQuery(enabled: true, input: Scores(values: [1.5]))
         let json = Data("""
