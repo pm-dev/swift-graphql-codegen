@@ -1,12 +1,17 @@
 struct SwiftTypeNames: Sendable {
-    var shadowed: Set<String> = []
     var schemaTypeNames: Set<SwiftTypeIdentifier> = []
+    var documentTypeNames: Set<SwiftTypeIdentifier> = []
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
+    func isShadowed(_ name: String) -> Bool {
+        let identifier = SwiftTypeIdentifier(swiftName: name)
+        return schemaTypeNames.contains(identifier) || documentTypeNames.contains(identifier)
+    }
+
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
-        return shadowed.contains(name) ? "\(type.module).\(name)" : name
+        return isShadowed(name) ? "\(type.module).\(name)" : name
     }
 
     func qualifiedName(_ name: String) -> String {
@@ -27,8 +32,8 @@ struct SwiftTypeNames: Sendable {
         case "ID": return name
         default:
             guard let spelling = passThroughScalars[name] else { return nil }
-            if spelling == name, !shadowed.contains(name) { return name }
-            if shadowed.contains("Swift") { return "Swift::\(name)" }
+            if spelling == name, !isShadowed(name) { return name }
+            if isShadowed("Swift") { return "Swift::\(name)" }
             return spelling == name ? "Swift.\(name)" : spelling
         }
     }
