@@ -72,7 +72,7 @@ struct HeroQuery: GraphQLQuery {
 
 - Response models mirror the shape of the response JSON.
 - Values decode directly into stored properties rather than a backing dictionary.
-- Named fragments remain separate types so you can extend and reuse them across operations.
+- Every referenced named fragment generates a separate Swift type so you can extend and reuse it across operations.
 - Only schema types referenced by an operation are generated.
 
 See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs
@@ -217,6 +217,37 @@ See [schema source requirements](Limitations.md#schema-sources).
 By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
 deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
+
+### Reusing named fragments
+
+Suppose `Result` is a union of `User` and `Post`. Only `User` implements `Named`, which declares
+`name: String!`.
+
+```graphql
+query Search { result { ...Label } }
+fragment Label on Named { name }
+```
+
+The generated result exposes `__Label: Label?`. Access the name through `result.__Label?.name`
+and extend `Label` once for every operation that uses it.
+
+```swift
+import SwiftUI
+
+extension Label {
+    func view() -> some View { Text(name) }
+}
+```
+
+When the client cannot determine whether an interface or union condition matches, codegen
+automatically adds an aliased `__typename` inside an inline fragment at the spread site.
+If the server adds an `Employee` to `Result` that implements `Named`, the marker lets existing
+generated code decode its label. A `Post` still gets `nil`, even if another selection returns
+a field called `name`. The marker stays private to the decoder.
+
+When upgrading, replace direct access to previously flattened fields with access through
+the fragment property. Regenerate Swift and persisted operation manifests together because
+the added selections change operation text and IDs.
 
 ### Conditional selections
 

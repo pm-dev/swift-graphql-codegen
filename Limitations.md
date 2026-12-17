@@ -43,8 +43,9 @@ query Hero {
 fragment HumanDetails on Human { name }
 ```
 
-Keep `__typename` unconditional and unaliased. Codegen never adds it for you.
-It also rejects aliases that reuse the key, such as `__typename: name`.
+Keep `__typename` unconditional and unaliased for concrete type checks. Codegen rejects aliases
+that reuse the key, such as `__typename: name`. For ambiguous interface and union conditions,
+codegen adds a separate [aliased marker](README.md#reusing-named-fragments) automatically.
 
 ### Duplicate fragment names or properties
 

@@ -2,7 +2,6 @@ import OrderedCollections
 
 struct DocumentsResolver {
     private struct Usage {
-        var fulfilledFragments: Set<String> = []
         var hasMutation = false
         var hasSubscription = false
         var requiresResponseDecodingContext = false
@@ -15,13 +14,11 @@ struct DocumentsResolver {
     let minifyDocument: Bool
 
     func resolve() throws -> ResolvedDocuments {
-        let usedFragments = try usedFragments()
-        let resolvedFragments = try resolveFragments(usedFragments)
+        let resolvedFragments = try resolveFragments()
         let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments)
-        let usage = try usage(in: resolvedDocuments, resolvedFragments: resolvedFragments)
+        let usage = try usage(in: resolvedDocuments)
         return try ResolvedDocuments(
             documents: resolvedDocuments,
-            fulfilledFragments: usage.fulfilledFragments,
             hasMutation: usage.hasMutation,
             hasSubscription: usage.hasSubscription,
             requiresIndirectNullable: requiresIndirectNullable(in: usage.usedTypes),
@@ -30,43 +27,9 @@ struct DocumentsResolver {
         )
     }
 
-    private func usedFragments() throws -> [String: Document.Fragment] {
-        var selectionSets: [GraphQLAST.SelectionSet] = []
-        for document in documents.documents {
-            for definition in document.definitions {
-                switch definition {
-                case .operation(let operation): selectionSets.append(operation.ast.selectionSet)
-                case .fragment: break
-                }
-            }
-        }
-        var usedFragments: [String: Document.Fragment] = [:]
-        while let selectionSet = selectionSets.popLast() {
-            for selection in selectionSet.selections {
-                switch selection {
-                case .field(let field):
-                    if let selectionSet = field.selectionSet {
-                        selectionSets.append(selectionSet)
-                    }
-                case .fragmentSpread(let fragmentSpread):
-                    let fragmentSpreadName = fragmentSpread.name.value
-                    guard usedFragments[fragmentSpreadName] == nil else { continue }
-                    let fragment = try documents.fragment(fragmentSpreadName)
-                    usedFragments[fragmentSpreadName] = fragment
-                    selectionSets.append(fragment.ast.selectionSet)
-                case .inlineFragment(let inlineFragment):
-                    selectionSets.append(inlineFragment.selectionSet)
-                }
-            }
-        }
-        return usedFragments
-    }
-
-    private func resolveFragments(
-        _ usedFragments: [String: Document.Fragment]
-    ) throws -> [String: ResolvedFragment] {
+    private func resolveFragments() throws -> [String: ResolvedFragment] {
         var resolvedFragments: [String: ResolvedFragment] = [:]
-        for (name, fragment) in usedFragments.sorted(by: { $0.key < $1.key }) {
+        for (name, fragment) in documents.referencedFragments.sorted(by: { $0.key < $1.key }) {
             let markers = FragmentMarkers(fragmentName: name)
             let selectionSet = try SelectionSetResolver(
                 onType: schema.fragmentType(fragment.ast),
@@ -160,10 +123,7 @@ struct DocumentsResolver {
         return names
     }
 
-    private func usage(
-        in resolvedDocuments: [ResolvedDocument],
-        resolvedFragments: [String: ResolvedFragment]
-    ) throws -> Usage {
+    private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {
         var usage = Usage()
         var selectionSets: [ResolvedSelectionSet] = []
         for resolvedDocument in resolvedDocuments {
@@ -181,7 +141,7 @@ struct DocumentsResolver {
                     case .query: break
                     case .subscription: usage.hasSubscription = true
                     }
-                case .fragment: break
+                case .fragment(let fragment): selectionSets.append(fragment.resolvedSelectionSet)
                 }
             }
         }
@@ -189,13 +149,10 @@ struct DocumentsResolver {
         while let selectionSet = selectionSets.popLast() {
             for selection in selectionSet.values {
                 switch selection {
-                case .fragmentSpread(let name, let condition):
+                case .fragmentSpread(_, let condition):
                     if condition.dependsOnAncestorTypename() {
                         usage.requiresResponseDecodingContext = true
                     }
-                    guard usage.fulfilledFragments.insert(name).inserted else { continue }
-                    let resolvedFragment = resolvedFragments[name]!
-                    selectionSets.append(resolvedFragment.resolvedSelectionSet)
                 case .field(let field, _):
                     switch field.type.leaf {
                     case .map(let nested): selectionSets.append(nested)

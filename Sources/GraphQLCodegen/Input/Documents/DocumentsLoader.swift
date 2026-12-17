@@ -35,17 +35,7 @@ struct DocumentsLoader {
             documentFiles,
             fragmentLookup: &fragmentLookup
         )
-        var responseAliases: Set<String> = []
-        let preparedDocuments = try prepare(
-            parsedDocuments,
-            responseAliases: &responseAliases,
-            fragmentLookup: fragmentLookup
-        )
-        return Documents(
-            documents: preparedDocuments,
-            responseAliases: responseAliases,
-            fragmentLookup: fragmentLookup
-        )
+        return try prepare(parsedDocuments, fragmentLookup: fragmentLookup)
     }
 
     private func parse(
@@ -97,9 +87,10 @@ struct DocumentsLoader {
 
     private func prepare(
         _ documents: [ParsedDocument],
-        responseAliases: inout Set<String>,
         fragmentLookup: [String: Document.Fragment]
-    ) throws -> [Document] {
+    ) throws -> Documents {
+        var responseAliases: Set<String> = []
+        var referencedFragments: [String: Document.Fragment] = [:]
         var updatedDocuments: [Document] = []
         updatedDocuments.reserveCapacity(documents.count)
         for document in documents {
@@ -112,6 +103,9 @@ struct DocumentsLoader {
                         fragmentLookup: fragmentLookup,
                         operationAST: operationAST
                     ).fragmentSpreadsDeep(responseAliases: &responseAliases)
+                    for fragment in fragments {
+                        referencedFragments[fragment.ast.name.value] = fragment
+                    }
                     updatedDefinitions.append(
                         .operation(Document.Operation(ast: operationAST, sourceText: operationSourceText, fragments: fragments))
                     )
@@ -128,6 +122,10 @@ struct DocumentsLoader {
                 )
             )
         }
-        return updatedDocuments
+        return Documents(
+            documents: updatedDocuments,
+            responseAliases: responseAliases,
+            referencedFragments: referencedFragments
+        )
     }
 }
