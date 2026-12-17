@@ -8,12 +8,12 @@ struct SwiftOutputValidator {
 
     let outputPlan: CodegenOutputPlan
 
-    private var configuration: Configuration {
-        outputPlan.configuration
+    private var output: Configuration.Output {
+        outputPlan.configuration.output
     }
 
     private var schemaTypeNames: Set<SwiftTypeIdentifier> {
-        configuration.output.typeNames.schemaTypeNames
+        output.typeNames.schemaTypeNames
     }
 
     func validate() throws {
@@ -36,7 +36,6 @@ struct SwiftOutputValidator {
     }
 
     private func validateSchemaTypes() throws {
-        let output = configuration.output
         for plan in outputPlan.schemaWriter.typePlans {
             switch plan {
             case .enum(let type):
@@ -88,7 +87,7 @@ struct SwiftOutputValidator {
             """)
         }
 
-        let conversion = configuration.output.schema.enums.caseConversion
+        let conversion = output.schema.enums.caseConversion
         var graphQLValueByCaseName: [String: String] = [:]
         for value in type.ast.enumValues {
             let caseName = conversion?.convert(value.name) ?? value.name
@@ -121,7 +120,7 @@ struct SwiftOutputValidator {
                     guard includesSelectionSet else { continue }
                     try validateSelectionSet(
                         fragment.resolvedSelectionSet,
-                        conformances: configuration.output.documents.fragments.conformances,
+                        conformances: output.documents.fragments.conformances,
                         visibleNestedTypes: [:],
                         in: documentPlan.document.url
                     )
@@ -131,7 +130,7 @@ struct SwiftOutputValidator {
     }
 
     private func validate(_ operation: ResolvedOperation, in document: Document) throws {
-        if configuration.output.documents.accessLevel == .public, configuration.output.support.accessLevel == .internal {
+        if output.documents.accessLevel == .public, output.support.accessLevel == .internal {
             throw Codegen.Error(description: """
             Public operations expose AnyEncodable through 'extensions'. Set support.accessLevel to public.
             """)
@@ -166,7 +165,7 @@ struct SwiftOutputValidator {
         }
         try validateSelectionSet(
             operation.resolvedSelectionSet,
-            conformances: configuration.output.documents.operations.responseData.conformances,
+            conformances: output.documents.operations.responseData.conformances,
             visibleNestedTypes: operationTypes,
             in: document.url
         )
@@ -259,8 +258,8 @@ struct SwiftOutputValidator {
         documentURL: URL
     ) throws {
         for reference in references {
-            if configuration.output.documents.accessLevel == .public,
-               configuration.output.schema.accessLevel == .internal,
+            if output.documents.accessLevel == .public,
+               output.schema.accessLevel == .internal,
                schemaTypeNames.contains(reference) {
                 throw Codegen.Error(description: """
                 \(documentURL.path)

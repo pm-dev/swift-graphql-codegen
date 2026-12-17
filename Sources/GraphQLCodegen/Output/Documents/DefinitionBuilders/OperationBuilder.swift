@@ -11,6 +11,10 @@ struct OperationBuilder {
         resolvedOperation.operation
     }
 
+    private var types: SwiftTypeNames {
+        configuration.output.typeNames
+    }
+
     private var isPublic: Bool {
         configuration.output.documents.accessLevel == .public
     }
@@ -28,7 +32,7 @@ struct OperationBuilder {
     }
 
     private func makeOperationStruct() -> SwiftStructBuilder {
-        var conformances = configuration.output.documents.operations.conformances.map(configuration.output.typeNames.conformance)
+        var conformances = configuration.output.documents.operations.conformances.map(types.conformance)
         if configuration.output.support.HTTPSupport != nil {
             switch operation.ast.operation {
             case .query: conformances.append("GraphQLQuery")
@@ -60,7 +64,7 @@ struct OperationBuilder {
             name: "operationName",
             value: .assigned(
                 value,
-                type: "\(configuration.output.typeNames[.string])?"
+                type: "\(types[.string])?"
             )
         )
     }
@@ -90,7 +94,7 @@ struct OperationBuilder {
             immutable: configuration.output.documents.operations.immutableExtensions,
             name: "extensions",
             value: .unassigned(
-                type: "[\(configuration.output.typeNames[.string]): AnyEncodable]?",
+                type: "[\(types[.string]): AnyEncodable]?",
                 initialized: .direct(defaultValue: "nil")
             )
         )
@@ -128,7 +132,6 @@ struct OperationBuilder {
             return "GraphQLResponseDecodingContext(directiveVariables: [\(entries.joined(separator: ", "))])"
         }
         let indentation = configuration.output.indentation.string
-        let types = configuration.output.typeNames
         var lines = [
             "GraphQLResponseDecodingContext(directiveVariables: {",
             "\(indentation)var directiveVariables: [\(types[.string]): \(types[.bool])] = [:]",
@@ -177,7 +180,7 @@ struct OperationBuilder {
                 name: "variables",
                 value: .assigned(
                     "nil",
-                    type: "\(configuration.output.typeNames[.never])?"
+                    type: "\(types[.never])?"
                 )
             )
             return
@@ -195,7 +198,7 @@ struct OperationBuilder {
                     variableDefinitions.map { variableDefinition in
                         .init(
                             name: variableDefinition.variable.name.value,
-                            type: variableDefinition.typeName(using: configuration.output.typeNames),
+                            type: variableDefinition.typeName(using: types),
                             description: variableDefinition.description?.value,
                             defaultValue: variableDefinition.type.typeName.inputDefaultValue(
                                 variableDefinition.defaultValue?.description
@@ -216,7 +219,7 @@ struct OperationBuilder {
             isPublic: isPublic,
             name: SwiftTypeIdentifier.variables.source,
             conformances: configuration.output.documents.operations.variables.conformances
-                .map(configuration.output.typeNames.conformance)
+                .map(types.conformance)
         )
         for variableDefinition in variableDefinitions {
             variablesStruct.addProperty(
@@ -226,7 +229,7 @@ struct OperationBuilder {
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
                 name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName(using: configuration.output.typeNames), initialized: nil)
+                value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil)
             )
         }
         operationStruct.addNestedType(variablesStruct)
@@ -238,7 +241,7 @@ struct OperationBuilder {
             isPublic: isPublic,
             name: SwiftTypeIdentifier.data.source,
             conformances: configuration.output.documents.operations.responseData.conformances
-                .map(configuration.output.typeNames.conformance)
+                .map(types.conformance)
         )
         do {
             try structBuilder.addSelectionSet(
