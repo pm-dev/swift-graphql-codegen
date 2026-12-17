@@ -6,7 +6,8 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
         description: String?,
         isPublic: Bool,
         name: String,
-        conformances: [String]
+        conformances: [String],
+        generateAllCases: Bool = false
     ) {
         self.builder = SwiftTypeBuilder(
             description: description,
@@ -15,18 +16,19 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
             name: identifier(name),
             conformances: conformances
         )
-        if conformances.contains(where: { SwiftConformanceName(source: $0).includesCaseIterable }) {
+        if generateAllCases {
             self.iterableCases = []
         }
     }
 
     func build(configuration: Configuration) -> [String] {
         var builder = builder
-        // Swift cannot synthesize CaseIterable when a case has an @available attribute.
-        if let iterableCases, let suppression = builder.deprecationSuppression {
+        if let iterableCases {
             let accessLevel = builder.isPublic ? "public " : ""
             builder.addEmptyLine()
-            builder.addLine(suppression)
+            if let suppression = builder.deprecationSuppression {
+                builder.addLine(suppression)
+            }
             builder.addLine("\(accessLevel)static var allCases: [Self] { [\(iterableCases.joined(separator: ", "))] }")
         }
         return builder.build(configuration: configuration)

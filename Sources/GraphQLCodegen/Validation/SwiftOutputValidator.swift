@@ -100,9 +100,7 @@ struct SwiftOutputValidator {
                 Change the enum case conversion or rename the GraphQL value.
                 """)
             }
-            if caseName == "allCases",
-               output.schema.enums.conformances.contains(where: { SwiftConformanceName(source: $0).includesCaseIterable }),
-               type.ast.enumValues.contains(where: { $0.deprecation != nil }) {
+            if caseName == "allCases", SchemaEnumBuilder(enum: type).requiresExplicitAllCases(in: output) {
                 throw Codegen.Error(description: """
                 GraphQL value '\(name).\(value.name)' conflicts with the generated 'allCases' property.
                 Enums with deprecated cases require an explicit implementation of 'allCases'.
