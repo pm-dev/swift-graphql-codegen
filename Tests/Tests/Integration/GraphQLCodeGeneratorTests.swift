@@ -874,6 +874,22 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func qualifiesShadowedIntAndRejectsTopLevelString() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { int: viewer { count } count }",
+            schema: "type Query { viewer: Query! count: Int! }"
+        )
+        #expect(output.contains("let count: Swift.Int"))
+
+        await expectCodegenError(containing: "shadows Swift.String") {
+            try await runCodegen(
+                document: "query Viewer { ...string } fragment string on Query { count }",
+                schema: "type Query { count: Int! }"
+            )
+        }
+    }
+
+    @Test
     func rejectsSchemaTypesShadowedByFixedOperationTypes() async {
         let collisions = [
             (

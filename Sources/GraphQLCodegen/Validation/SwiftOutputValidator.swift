@@ -27,6 +27,13 @@ struct SwiftOutputValidator {
     private func validateTopLevelDeclarations() throws {
         var declarationByTypeName: [SwiftTypeIdentifier: GeneratedTypeDeclaration] = [:]
         for declaration in outputPlan.topLevelDeclarations {
+            let name = declaration.name.unescaped
+            if name == "String" || name == "Int" {
+                throw Codegen.Error(description: """
+                Generated type '\(name)' shadows Swift.\(name) in generated support code.
+                Rename the fragment or schema type.
+                """)
+            }
             if let conflictingDeclaration = declarationByTypeName[declaration.name] {
                 throw conflictingTopLevelDeclarationsError(
                     declaration,
@@ -95,7 +102,7 @@ struct SwiftOutputValidator {
         for value in type.ast.enumValues {
             let caseName = conversion?.convert(value.name) ?? value.name
             // GraphQL names already contain only ASCII letters, digits and underscores.
-            guard let first = caseName.first, !first.isNumber, caseName != "_" else {
+            guard let first = caseName.first, !first.isNumber else {
                 throw Codegen.Error(description: """
                 GraphQL value '\(name).\(value.name)' produces an invalid Swift enum case '\(caseName)'.
                 Change the enum case conversion or rename the GraphQL value.

@@ -21,3 +21,11 @@ subscription ScoreUpdates {
 query Count($offset: Int!, $bounds: Bounds!) {
   count(offset: $offset, bounds: $bounds)
 }
+
+query EscapedNames {
+  choice
+  string: viewer { name }
+  _: __typename
+  init: __typename
+  ...CurrentValue
+}

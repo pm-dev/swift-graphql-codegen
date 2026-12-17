@@ -1,6 +1,6 @@
 scalar UUID
 
-enum Bool { YES NO }
+enum Bool { YES NO _ }
 scalar Double
 
 scalar CodingKey
