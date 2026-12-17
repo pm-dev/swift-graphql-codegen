@@ -41,28 +41,28 @@ struct URLSessionWriter: SupportOutput {
             """
         }
         return """
-                func execute(_ request: GraphQLRequest<Operation>) async throws -> GraphQLResponse<Operation.Data> {
+                func execute(_ urlRequest: \(types[.urlRequest])) async throws -> GraphQLResponse<Operation.Data> {
         \(attempt.indented(by: 3))
                     return try decoder(request.operation, data)
                 }
 
-                var result = try await execute(request)
+                var result = try await execute(request.urlRequest)
                 if case .requestError(let error) = result,
-                   let retry = request.persistedOperationRetry,
                    error.errors.contains(where: { error in
                        if case .string("PERSISTED_QUERY_NOT_FOUND")? = error.extensions?["code"] {
                            return true
                        }
                        return error.message == "PersistedQueryNotFound"
-                   }) {
-                    result = try await execute(request.updated(for: retry))
+                   }),
+                   let retry = try request.persistedOperationRetry() {
+                    result = try await execute(retry)
                 }
         """
     }
 
     private var attempt: String {
         """
-        let (data, response) = try await data(for: request.urlRequest)
+        let (data, response) = try await data(for: \(plan.automatic ? "urlRequest" : "request.urlRequest"))
         guard let httpResponse = response as? \(types[.httpURLResponse]) else {
             throw HTTPError.invalidType(response)
         }

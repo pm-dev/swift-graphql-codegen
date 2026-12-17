@@ -1,13 +1,4 @@
 struct HTTPGenerationPlan {
-    enum Mode {
-        case getWithAutomaticPersistence
-        case getWithRegisteredPersistence
-        case getWithoutPersistence
-        case postWithAutomaticPersistence
-        case postWithRegisteredPersistence
-        case postWithoutPersistence
-    }
-
     let enablesGETQueries: Bool
     let includesSubscriptions: Bool
     let persistence: Configuration.Output.Support.HTTPSupport.PersistedOperations?
@@ -22,15 +13,9 @@ struct HTTPGenerationPlan {
         return false
     }
 
-    var mode: Mode {
-        switch (enablesGETQueries, persistence) {
-        case (true, .automatic): .getWithAutomaticPersistence
-        case (true, .registered): .getWithRegisteredPersistence
-        case (true, .none): .getWithoutPersistence
-        case (false, .automatic): .postWithAutomaticPersistence
-        case (false, .registered): .postWithRegisteredPersistence
-        case (false, .none): .postWithoutPersistence
-        }
+    var automatic: Bool {
+        if case .automatic = persistence { return true }
+        return false
     }
 
     init(httpSupport: Configuration.Output.Support.HTTPSupport, hasSubscription: Bool) {

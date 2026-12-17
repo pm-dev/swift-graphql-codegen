@@ -720,139 +720,85 @@ extension URLSession {
     }
 }
 
-private extension URL {
-    func appending(queryItems: [URLEncodedQueryItem]) -> URL {
-        var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
-        let percentEncodedQuery = queryItems.map(\.percentEncoded).joined(separator: "&")
-        if let existingQuery = components.percentEncodedQuery, !existingQuery.isEmpty {
-            components.percentEncodedQuery = existingQuery + "&" + percentEncodedQuery
-        } else {
-            components.percentEncodedQuery = percentEncodedQuery
-        }
-        return components.url!
-    }
-}
-
-
-/// A `GraphQLRequest` represents a `URLRequest` for a GraphQL operation.
 public struct GraphQLRequest<Operation: GraphQLOperation> {
-
-    /// The `URLRequest` used to execute a GraphQL request. Callers may mutate this property
-    /// after initialization to set authorization headers, timeouts, and other request options.
+    /// Customize headers, timeouts, or other options before sending.
     public var urlRequest: URLRequest
-
-    /// The GraphQL endpoint the request will be made to.
-    public let endpoint: URL
-
-    /// The GraphQL operation executed in the request.
     public let operation: Operation
-}
 
-extension GraphQLRequest {
-    /// The decoding function used by default for an operation and its GraphQL response.
-    public static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
-        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
+    public enum Method {
+        case get(URLQueryEncoder = DefaultURLQueryEncoder())
+        case post(HTTPBodyEncoder = JSONBodyEncoder())
     }
 
-    /// Describes how the `GraphQLRequest` should encode a `GraphQLQuery` operation into its `URLRequest`.
-    public enum QueryStrategy {
-
-        /// Instructs the request to be a GET request, encoding the operation into the url query component.
-        case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-        /// Instructs the request to be a POST request, encoding the operation into the http body.
-        case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-    }
-
-    /// Initializes a new `GraphQLRequest` with a query operation
-    /// - Parameters:
-    ///   - query: The GraphQLQuery operation the request is for.
-    ///   - endpoint: The GraphQL server endpoint.
-    ///   - useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-    ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-    ///   - accept: The value to use in the "accept" header field. By default this is
-    ///   "application/graphql-response+json, application/json;q=0.9". This field is required by the spec:
-    ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
     public init(
         query: Operation,
         endpoint: URL,
+        method: Method = .get(),
         useRegisteredOperation: Bool = true,
-        strategy: QueryStrategy = .GET(),
         accept: String = "application/graphql-response+json, application/json;q=0.9"
     ) throws where Operation: GraphQLQuery {
-        switch strategy {
-        case .GET(let queryEncoder):
-            let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
-            )
-            self.urlRequest = URLRequest(url: url)
-            self.urlRequest.httpMethod = "GET"
-        case .POST(let bodyEncoder):
-            self.urlRequest = URLRequest(url: endpoint)
-            self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
-            self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        }
-        self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = query
+        let payload = GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: method, into: &request)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        self.urlRequest = request
     }
 
-    /// Initializes a POST request for a registered single-response GraphQL operation.
     public init(
         operation: Operation,
         endpoint: URL,
-        useRegisteredOperation: Bool = true,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
+        useRegisteredOperation: Bool = true,
         accept: String = "application/graphql-response+json, application/json;q=0.9"
     ) throws where Operation: GraphQLSingleResponseOperation {
-        self.urlRequest = URLRequest(url: endpoint)
-        self.urlRequest.httpMethod = "POST"
-        self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation))
-        self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = operation
+        let payload = GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: .post(bodyEncoder), into: &request)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        self.urlRequest = request
     }
 
-    /// Describes how the `GraphQLRequest` should encode a `GraphQLSubscription` operation into its
-    /// `URLRequest`.
-    public enum SubscriptionStrategy {
-
-        /// Instructs the request to be a GET request.
-        case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-        /// Instructs the request to be a POST request.
-        case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-    }
-
-    /// Initializes a new `GraphQLRequest` with a subscription operation
-    /// - Parameters:
-    ///   - subscription: The GraphQLSubscription operation the request is for.
-    ///   - endpoint: The GraphQL server endpoint.
-    ///   - useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-    ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
     public init(
         subscription: Operation,
         endpoint: URL,
-        useRegisteredOperation: Bool = true,
-        strategy: SubscriptionStrategy = .GET()
+        method: Method = .get(),
+        useRegisteredOperation: Bool = true
     ) throws where Operation: GraphQLSubscription {
-        switch strategy {
-        case .GET(let queryEncoder):
-            let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
-            )
-            self.urlRequest = URLRequest(url: url)
-            self.urlRequest.httpMethod = "GET"
-        case .POST(let bodyEncoder):
-            self.urlRequest = URLRequest(url: endpoint)
-            self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
-            self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        }
-        self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = subscription
+        let payload = GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: method, into: &request)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        self.urlRequest = request
+    }
+
+    private static func encode(
+        _ payload: GraphQLRequestPayload,
+        using method: Method,
+        into request: inout URLRequest
+    ) throws {
+        switch method {
+        case .get(let queryEncoder):
+            var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+            let query = try queryEncoder.encode(payload).map(\.percentEncoded).joined(separator: "&")
+            if let existing = components.percentEncodedQuery, !existing.isEmpty {
+                components.percentEncodedQuery = existing + "&" + query
+            } else {
+                components.percentEncodedQuery = query
+            }
+            request.url = components.url!
+            request.httpMethod = "GET"
+        case .post(let bodyEncoder):
+            request.httpMethod = "POST"
+            request.httpBody = try bodyEncoder.encode(payload)
+            request.setValue(bodyEncoder.contentType, forHTTPHeaderField: "Content-Type")
+        }
+    }
+
+    /// The decoding function used by default for an operation and its GraphQL response.
+    public static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
+        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
     }
 }
