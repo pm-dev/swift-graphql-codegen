@@ -24,6 +24,43 @@ struct OutputTransactionTests {
     }
 
     @Test
+    func preservesUnchangedOutputAcrossCaseOnlyRenames() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let configuration = configuration(for: fixture)
+        try await Codegen(configuration).run()
+        let directory = fixture.output.appending(path: "Operations")
+        let original = try Data(contentsOf: directory.appending(path: "Value.graphql.swift"))
+        try FileManager.default.moveItem(
+            at: fixture.operations.appending(path: "Value.graphql"),
+            to: fixture.operations.appending(path: "value.graphql")
+        )
+        try await Codegen(configuration).run()
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["value.graphql.swift"])
+        #expect(try Data(contentsOf: directory.appending(path: "value.graphql.swift")) == original)
+    }
+
+    @Test
+    func preservesDirectoryAtGeneratedDocumentPath() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let directory = fixture.output.appending(path: "Operations/Value.graphql.swift", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "README.md")
+        let contents = Data("Keep this file.".utf8)
+        try contents.write(to: file)
+
+        let configuration = configuration(for: fixture)
+        await #expect(throws: CocoaError.self) {
+            try await Codegen(configuration).run()
+        }
+        #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test
     func removesObsoleteGeneratedDocumentsAndPreservesOtherFiles() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

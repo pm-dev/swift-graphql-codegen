@@ -73,6 +73,10 @@ struct DocumentsWriter {
         if case .directory(let url) = configuration.output.documents.directory {
             fileOutput.createDirectory(at: url)
         }
+        let generated = documentPlans.map { $0.document.outputURL(configuration) }
+        let removed = try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
+        fileOutput.removeFiles(at: removed)
+
         for plannedDocument in documentPlans {
             let document = plannedDocument.document
             var file = SwiftFileWriter()
@@ -101,9 +105,6 @@ struct DocumentsWriter {
             }
             try file.write(to: document.outputURL(configuration), configuration: configuration, using: fileOutput)
         }
-        let generated = documentPlans.map { $0.document.outputURL(configuration) }
-        let removed = try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
-        fileOutput.removeFiles(at: removed)
     }
 
     private func previouslyGeneratedFileURLs(configuration: Configuration) throws -> Set<URL> {

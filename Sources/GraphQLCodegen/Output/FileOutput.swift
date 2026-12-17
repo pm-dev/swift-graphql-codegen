@@ -42,6 +42,7 @@ final class FileOutput {
     private let temporaryDirectory = FileManager.default.temporaryDirectory
     private var directoriesToCreate: Set<URL> = []
     private var urlsToRemove: Set<URL> = []
+    private var removalPaths: Set<String> = []
     private var stagedFiles: [StagedFile] = []
 
     func createDirectory(at destination: URL) {
@@ -50,6 +51,7 @@ final class FileOutput {
 
     func removeFiles(at urls: Set<URL>) {
         urlsToRemove.formUnion(urls)
+        removalPaths.formUnion(urls.lazy.map(normalizedPath))
     }
 
     func write(_ lines: [String], to url: URL) throws {
@@ -58,14 +60,24 @@ final class FileOutput {
     }
 
     func write(_ data: Data, to url: URL) throws {
+        // A case-only rename can read identical bytes from a file scheduled for removal.
         if fileExists(at: url),
-           try Data(contentsOf: url, options: .mappedIfSafe) == data {
+           try Data(contentsOf: url, options: .mappedIfSafe) == data,
+           !isScheduledForRemoval(url) {
             return
         }
 
         let tempURL = temporaryURL()
         try data.write(to: tempURL)
         stagedFiles.append(StagedFile(temporaryURL: tempURL, finalURL: url))
+    }
+
+    private func normalizedPath(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().path.folding(options: .caseInsensitive, locale: nil)
+    }
+
+    private func isScheduledForRemoval(_ url: URL) -> Bool {
+        !removalPaths.isEmpty && removalPaths.contains(normalizedPath(url))
     }
 
     private func execute() throws {
