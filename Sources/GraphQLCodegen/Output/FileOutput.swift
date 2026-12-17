@@ -52,22 +52,28 @@ final class FileOutput {
         urlsToRemove.formUnion(urls)
     }
 
-    func write(_ lines: [String], to url: URL, skipIfUnchanged: Bool) throws {
+    func write(_ lines: [String], to url: URL) throws {
         let contents = lines.joined(separator: "\n") + "\n"
-        try write(Data(contents.utf8), to: url, skipIfUnchanged: skipIfUnchanged)
+        try write(Data(contents.utf8), to: url)
     }
 
-    func write(_ data: Data, to url: URL, skipIfUnchanged: Bool = true) throws {
-        // Read even on a forced write so a directory at the destination cannot be replaced.
+    func write(_ data: Data, to url: URL) throws {
+        // A case-only rename can read identical bytes from a file scheduled for removal.
         if fileExists(at: url),
            try Data(contentsOf: url, options: .mappedIfSafe) == data,
-           skipIfUnchanged {
+           !isScheduledForRemoval(url) {
             return
         }
 
         let tempURL = temporaryURL()
         try data.write(to: tempURL)
         stagedFiles.append(StagedFile(temporaryURL: tempURL, finalURL: url))
+    }
+
+    private func isScheduledForRemoval(_ url: URL) -> Bool {
+        guard !urlsToRemove.isEmpty else { return false }
+        let path = url.resolvingSymlinksInPath().path
+        return urlsToRemove.contains { $0.resolvingSymlinksInPath().path.caseInsensitiveCompare(path) == .orderedSame }
     }
 
     private func execute() throws {
