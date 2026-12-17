@@ -45,6 +45,17 @@ struct GraphQLResponseTests {
         #expect(requestError.errors.count == 1)
     }
 
+    @Test(arguments: [
+        #"{"data":null}"#,
+        #"{"data":{},"errors":null}"#,
+        #"{"data":{},"errors":[]}"#,
+    ])
+    func rejectsInvalidExecutionResults(json: String) {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(GraphQLResponse<Payload>.self, from: Data(json.utf8))
+        }
+    }
+
     @Test
     func rejectsNegativeErrorPathListIndices() {
         #expect(throws: DecodingError.self) {

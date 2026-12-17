@@ -137,16 +137,16 @@ enum GraphQLResponse<Data>: Decodable, Sendable where Data: Decodable, Data: Sen
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let errors = try container.decodeIfPresent([GraphQLError].self, forKey: .errors)
+        let errors = container.contains(.errors) ? try container.decode([GraphQLError].self, forKey: .errors) : nil
         let extensions = try container.decodeIfPresent([String: JSONValue].self, forKey: .extensions)
         if container.contains(.data) {
             let data = try container.decodeIfPresent(Data.self, forKey: .data)
-            guard errors?.isEmpty != true else {
+            guard errors?.isEmpty != true, data != nil || errors != nil else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .errors,
                     in: container,
                     debugDescription: """
-                    The errors entry in the response is a non-empty list of errors
+                    A null result requires errors. If present, errors must be a non-empty list.
                     https://spec.graphql.org/September2025/#sec-Execution-Result
                     """
                 )
