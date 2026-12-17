@@ -1381,6 +1381,21 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func usesModuleSelectorWhenNestedTypeShadowsSwift() async throws {
+        let fields = try await runCodegen(
+            document: "query Viewer { swift: viewer { name } amount }",
+            schema: """
+            scalar Double
+            type Query { viewer: Viewer! amount: Double! }
+            type Viewer { name: String! }
+            """
+        ) {
+            $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: "Swift.Double")
+        }
+        #expect(fields.contains("let amount: Swift::Double"))
+    }
+
+    @Test
     func parseErrorsNameTheSource() async {
         await expectCodegenError(containing: "Viewer.graphql") {
             try await runCodegen(document: "query Viewer {", schema: "type Query { flag: Boolean }")

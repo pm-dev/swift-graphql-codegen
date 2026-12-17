@@ -1,6 +1,4 @@
 struct SwiftConformanceName {
-    private let name: Substring
-    private let modifier: String
     private let type: StandardLibraryType?
 
     var includesCaseIterable: Bool {
@@ -25,14 +23,8 @@ struct SwiftConformanceName {
 
     init(source: String) {
         let unchecked = "@unchecked "
-        self.modifier = source.hasPrefix(unchecked) ? unchecked : ""
-        self.name = source.dropFirst(modifier.count)
-        let type = StandardLibraryType(rawValue: String(name.withoutSwiftModulePrefix))
-        self.type = !modifier.isEmpty && type != .sendable ? nil : type
-    }
-
-    func rendered(using types: SwiftTypeNames) -> String {
-        guard let type, name == type.rawValue else { return modifier + name }
-        return modifier + types[type]
+        let name = source.trimmingPrefix(unchecked).withoutSwiftModulePrefix
+        let type = StandardLibraryType(rawValue: String(name))
+        self.type = source.hasPrefix(unchecked) && type != .sendable ? nil : type
     }
 }

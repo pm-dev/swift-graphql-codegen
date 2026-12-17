@@ -14,7 +14,7 @@ struct SwiftTypeNames: Sendable {
     }
 
     func conformance(_ name: String) -> String {
-        SwiftConformanceName(source: name).rendered(using: self)
+        name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
     }
 
     func nativeType(for name: String) -> String? {
@@ -25,8 +25,9 @@ struct SwiftTypeNames: Sendable {
         case "String", "ID": return name
         default:
             guard let spelling = passThroughScalars[name] else { return nil }
-            if spelling != name { return spelling }
-            return shadowed.contains(name) ? "Swift.\(name)" : name
+            if spelling == name, !shadowed.contains(name) { return name }
+            if shadowed.contains("Swift") { return "Swift::\(name)" }
+            return spelling == name ? "Swift.\(name)" : spelling
         }
     }
 }
