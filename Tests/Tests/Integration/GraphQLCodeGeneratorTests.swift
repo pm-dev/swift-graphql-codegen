@@ -291,6 +291,32 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func generatesFragmentTypeOnlyWhenAResponseReferencesIt() async throws {
+        let schema = """
+        interface Named { name: String! }
+        type User implements Named { name: String! }
+        type Post { title: String! }
+        union Result = User | Post
+        type Query { result: Result! user: User! }
+        """
+        let document = """
+        fragment Label on Named { name }
+        query Search { result { __typename ...Label } }
+        """
+
+        let inlined = try await runCodegen(document: document, schema: schema)
+        #expect(inlined.contains("let name: String?"))
+        #expect(!inlined.contains("struct Label"))
+
+        let shared = try await runCodegen(
+            document: document + "\nquery Viewer { user { ...Label } }",
+            schema: schema
+        )
+        #expect(shared.contains("struct Label:"))
+        #expect(shared.contains("let __Label: Label"))
+    }
+
+    @Test
     func requiresTypenameForNamedFragmentSpreadInsideConditionalType() async {
         await expectCodegenError(containing: "'__typename' needed in selection set under the 'hero' field") {
             try await runCodegen(

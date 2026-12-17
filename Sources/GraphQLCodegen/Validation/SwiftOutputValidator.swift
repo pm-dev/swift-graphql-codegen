@@ -118,8 +118,7 @@ struct SwiftOutputValidator {
                 switch definition {
                 case .operation(let operation, _):
                     try validate(operation, in: documentPlan.document)
-                case .fragment(let fragment, let includesSelectionSet, _):
-                    guard includesSelectionSet else { continue }
+                case .fragment(let fragment, _):
                     try validateSelectionSet(
                         fragment.resolvedSelectionSet,
                         conformances: output.documents.fragments.conformances,

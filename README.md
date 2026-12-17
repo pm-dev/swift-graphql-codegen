@@ -72,7 +72,8 @@ struct HeroQuery: GraphQLQuery {
 
 - Response models mirror the shape of the response JSON.
 - Values decode directly into stored properties rather than a backing dictionary.
-- Named fragments remain separate types so you can extend and reuse them across operations.
+- Named fragments generate reusable Swift types when at least one response model references them.
+  If every use inlines the fragment’s fields into the enclosing model, codegen omits the empty Swift struct.
 - Only schema types referenced by an operation are generated.
 
 See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs

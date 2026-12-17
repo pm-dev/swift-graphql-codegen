@@ -2,20 +2,16 @@ import Foundation
 
 struct DocumentsWriter {
     enum DefinitionPlan {
-        case fragment(
-            ResolvedFragment,
-            includesSelectionSet: Bool,
-            declaration: GeneratedTypeDeclaration
-        )
+        case fragment(ResolvedFragment, GeneratedTypeDeclaration)
         case operation(ResolvedOperation, GeneratedTypeDeclaration)
 
         var declaration: GeneratedTypeDeclaration {
             switch self {
-            case .fragment(_, _, let declaration), .operation(_, let declaration): declaration
+            case .fragment(_, let declaration), .operation(_, let declaration): declaration
             }
         }
 
-        init(_ definition: ResolvedDefinition, in document: Document, fulfilledFragments: Set<String>) throws {
+        init?(_ definition: ResolvedDefinition, in document: Document, fulfilledFragments: Set<String>) throws {
             switch definition {
             case .operation(let operation):
                 let declaration = try GeneratedTypeDeclaration(
@@ -25,15 +21,12 @@ struct DocumentsWriter {
                 self = .operation(operation, declaration)
             case .fragment(let fragment):
                 let name = fragment.fragment.ast.name.value
+                guard fulfilledFragments.contains(name) else { return nil }
                 let declaration = GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(capitalizing: name),
                     origin: .fragment(name: name, file: fragment.fragment.file)
                 )
-                self = .fragment(
-                    fragment,
-                    includesSelectionSet: fulfilledFragments.contains(name),
-                    declaration: declaration
-                )
+                self = .fragment(fragment, declaration)
             }
         }
 
@@ -46,13 +39,12 @@ struct DocumentsWriter {
                     resolvedOperation: operation,
                     typeName: declaration.name
                 ).buildable()
-            case .fragment(let fragment, let includesSelectionSet, let declaration):
+            case .fragment(let fragment, let declaration):
                 try FragmentBuilder(
                     configuration: configuration,
                     document: document,
                     resolvedFragment: fragment,
-                    typeName: declaration.name,
-                    includesSelectionSet: includesSelectionSet
+                    typeName: declaration.name
                 ).buildable()
             }
         }
@@ -71,7 +63,7 @@ struct DocumentsWriter {
             let document = resolvedDocument.document
             self.document = document
             self.outputURL = outputLocation.outputURL(for: document)
-            self.definitions = try resolvedDocument.resolvedDefinitions.map {
+            self.definitions = try resolvedDocument.resolvedDefinitions.compactMap {
                 try DefinitionPlan($0, in: document, fulfilledFragments: fulfilledFragments)
             }
         }
