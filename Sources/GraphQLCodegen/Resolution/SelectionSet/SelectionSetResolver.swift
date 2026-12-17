@@ -22,7 +22,7 @@ struct SelectionSetResolver {
     var inheritedDirectives: SelectionCondition = .always
 
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
-    /// https://spec.graphql.org/September2025/#sec-Field-Collection
+    /// https://spec.graphql.org/September2026/#sec-Field-Collection
     func resolve() throws -> ResolvedSelectionSet {
         try collect(
             selectionSet: selectionSet,

@@ -2,7 +2,7 @@
 /// Decodes schema types for Swift generation. GraphQL.js reads directives from the original JSON.
 ///
 /// Keep this boundary model aligned with:
-/// https://spec.graphql.org/September2025/#sec-Schema-Introspection.Schema-Introspection-Schema
+/// https://spec.graphql.org/September2026/#sec-Schema-Introspection.Schema-Introspection-Schema
 struct __Schema: Decodable {
     enum __NamedType: Decodable {
         case SCALAR(Scalar)
@@ -39,7 +39,7 @@ struct __Schema: Decodable {
         struct Union: Decodable {
             let description: String?
             let name: String
-            let possibleTypes: [__TypeRef.Object] // https://spec.graphql.org/September2025/#sec-Unions.Type-Validation
+            let possibleTypes: [__TypeRef.Object] // https://spec.graphql.org/September2026/#sec-Unions.Type-Validation
         }
 
         struct Enum: Decodable {

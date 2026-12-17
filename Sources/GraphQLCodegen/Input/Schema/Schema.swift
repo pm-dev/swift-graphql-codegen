@@ -59,7 +59,6 @@ struct Schema {
                 throw Codegen.Error(description: """
                 Unexpectedly querying a field \(field.responseKey) directly from a union type \(union.ast.name).
                 Fields may not be queried directly from union types.
-                https://spec.graphql.org/September2025/#sel-EAHdJCApHCCiDzyP
                 """)
             }
         }
@@ -189,7 +188,6 @@ struct Schema {
             throw Codegen.Error(description: """
             Selected a field \(typeRef) whose type is an input object.
             Input objects are not supported as field types
-            https://spec.graphql.org/September2025/#sec-Input-Objects.Result-Coercion
             """)
         }
     }
@@ -219,7 +217,6 @@ struct Schema {
             throw Codegen.Error(description: """
             Fragment was specified on type `\(name)`.
             Fragments must be specified on a valid object, interface or union type.
-            https://spec.graphql.org/September2025/#sel-GAFddJABeBiC2vU
             """)
         }
     }

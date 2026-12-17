@@ -11,7 +11,7 @@ private struct LoadedIntrospection {
 }
 
 /// Type names are guaranteed to be unique
-/// https://spec.graphql.org/September2025/#sel-DAHTCKBDLA5BotN
+/// https://spec.graphql.org/September2026/#sec-Schema
 struct TypeASTCache {
     var scalars: [String: __Schema.__NamedType.Scalar] = [:]
     var objects: [String: __Schema.__NamedType.Object] = [:]
