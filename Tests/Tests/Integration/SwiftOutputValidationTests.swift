@@ -345,6 +345,26 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
+    func rejectsAllCasesOnlyWhenGeneratingAnExplicitProperty() async throws {
+        let document = "query Viewer { status }"
+        let schema = "enum Status { ALL_CASES OLD @deprecated } type Query { status: Status! }"
+        try await CodegenFixture.generate(document: document, schema: schema) {
+            $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
+        }
+        try await CodegenFixture.generate(document: document, schema: schema) {
+            $0.input.deprecationPolicy = .exclude
+            $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
+            $0.output.schema.enums.conformances.append("CaseIterable")
+        }
+        await expectCodegenError(containing: ["Status.ALL_CASES", "allCases", "Remove CaseIterable"]) {
+            try await CodegenFixture.generate(document: document, schema: schema) {
+                $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
+                $0.output.schema.enums.conformances.append("Swift.CaseIterable")
+            }
+        }
+    }
+
+    @Test
     func rejectsEnumCaseNamesThatCollideAfterConversion() async {
         await expectCodegenError(
             containing: [
