@@ -2,6 +2,7 @@ import Foundation
 import OrderedCollections
 
 struct OperationBuilder {
+    let httpPlan: HTTPGenerationPlan?
     let configuration: Configuration
     let document: Document
     let resolvedOperation: ResolvedOperation
@@ -9,6 +10,10 @@ struct OperationBuilder {
 
     private var operation: Document.Operation {
         resolvedOperation.operation
+    }
+
+    private var usesHTTP: Bool {
+        httpPlan?.kinds.contains(operation.ast.operation) == true
     }
 
     private var types: SwiftTypeNames {
@@ -23,7 +28,7 @@ struct OperationBuilder {
         var operationStruct = makeOperationStruct()
         addOperationNameProperty(to: &operationStruct)
         addDocumentProperty(to: &operationStruct)
-        if configuration.output.support.HTTPSupport?.persistedOperations != nil {
+        if usesHTTP, httpPlan?.persistence != nil {
             operationStruct.addProperty(
                 description: nil,
                 deprecation: nil,
@@ -44,7 +49,7 @@ struct OperationBuilder {
 
     private func makeOperationStruct() -> SwiftStructBuilder {
         var conformances = configuration.output.documents.operations.conformances.map(types.conformance)
-        if configuration.output.support.HTTPSupport != nil {
+        if usesHTTP {
             switch operation.ast.operation {
             case .query: conformances.append("GraphQLQuery")
             case .mutation: conformances.append("GraphQLMutation")

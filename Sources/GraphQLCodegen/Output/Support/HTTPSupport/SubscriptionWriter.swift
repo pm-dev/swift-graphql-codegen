@@ -55,7 +55,7 @@ struct SubscriptionWriter: SupportOutput {
                     throw HTTPError.invalidType(response)
                 }
                 guard (200..<300).contains(httpResponse.statusCode) else {
-                    throw HTTPError.badResponse(httpResponse, nil)
+                    throw HTTPError.badSubscriptionResponse(httpResponse)
                 }
                 guard response.mimeType?.caseInsensitiveCompare("text/event-stream") == .orderedSame else {
                     throw SubscriptionError.invalidContentType(response.mimeType)

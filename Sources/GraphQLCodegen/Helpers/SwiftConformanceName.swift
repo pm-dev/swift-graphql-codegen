@@ -28,3 +28,9 @@ struct SwiftConformanceName {
         self.type = source.hasPrefix(unchecked) && type != .sendable ? nil : type
     }
 }
+
+extension Sequence where Element == String {
+    var includesDecodable: Bool {
+        contains { SwiftConformanceName(source: $0).includesDecodable }
+    }
+}

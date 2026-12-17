@@ -10,7 +10,9 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
+        let httpPlan = try HTTPGenerationPlan(configuration: configuration, documents: resolvedDocuments)
         let documentsWriter = try DocumentsWriter(
+            httpPlan: httpPlan,
             outputLocation: configuration.output.documents.directory,
             resolvedDocuments: resolvedDocuments
         )
@@ -29,10 +31,9 @@ struct CodegenOutputPlan {
         )
         let supportWriter = SupportWriter(
             configuration: configuration,
-            hasMutation: resolvedDocuments.hasMutation,
-            hasSubscription: resolvedDocuments.hasSubscription,
+            httpPlan: httpPlan,
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
-            requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
+            decodingRequirements: resolvedDocuments.decodingRequirements
         )
         var validator = SwiftOutputValidator(
             output: configuration.output,

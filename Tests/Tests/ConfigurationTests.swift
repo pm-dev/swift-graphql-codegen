@@ -28,12 +28,8 @@ struct ConfigurationTests {
 
     @Test(arguments: ["Decodable", "Sendable"])
     func rejectsResponseDataMissingRequiredHTTPConformance(_ missingConformance: String) async {
-        let configuration = configuration(
-            responseDataConformances: ["Decodable", "Sendable"].filter { $0 != missingConformance }
-        )
-
         do {
-            try await Codegen(configuration).run()
+            try await generate(responseDataConformances: ["Decodable", "Sendable"].filter { $0 != missingConformance })
             Issue.record("Expected HTTP response data to require \(missingConformance)")
         } catch {
             #expect(String(describing: error) == """
@@ -44,12 +40,8 @@ struct ConfigurationTests {
 
     @Test(arguments: ["Encodable", "Sendable"])
     func rejectsVariablesMissingRequiredHTTPConformance(_ missingConformance: String) async {
-        let configuration = configuration(
-            variableConformances: ["Encodable", "Sendable"].filter { $0 != missingConformance }
-        )
-
         do {
-            try await Codegen(configuration).run()
+            try await generate(variableConformances: ["Encodable", "Sendable"].filter { $0 != missingConformance })
             Issue.record("Expected HTTP variables to require \(missingConformance)")
         } catch {
             #expect(String(describing: error) == """
@@ -59,60 +51,53 @@ struct ConfigurationTests {
     }
 
     @Test(arguments: ["", "Swift.", "Swift::"], [false, true])
-    func acceptsEquivalentRequiredHTTPConformances(_ prefix: String, codable: Bool) async {
+    func acceptsEquivalentRequiredHTTPConformances(_ prefix: String, codable: Bool) async throws {
         let response = codable ? "Codable" : "Decodable"
         let variables = codable ? "Codable" : "Encodable"
-        let configuration = configuration(
-            responseDataConformances: [prefix + response, "@unchecked \(prefix)Sendable"],
-            variableConformances: [prefix + variables, "\(prefix)Sendable"]
+        try await generate(
+            responseDataConformances: ["\(prefix)\(response)", "@unchecked \(prefix)Sendable"],
+            variableConformances: ["\(prefix)\(variables)", "\(prefix)Sendable"]
         )
-
-        await expectSchemaValidationError(for: configuration)
     }
 
     @Test
-    func allowsMissingOperationConformancesWithoutHTTPSupport() async {
-        let configuration = configuration(
-            responseDataConformances: [],
-            variableConformances: [],
-            httpSupport: nil
-        )
-
-        await expectSchemaValidationError(for: configuration)
+    func allowsMissingOperationConformancesWithoutHTTPSupport() async throws {
+        try await generate(responseDataConformances: [], variableConformances: [], httpSupport: nil)
     }
 
-    private func configuration(
+    @Test
+    func skipsHTTPRequirementsForDisabledSubscriptions() async throws {
+        try await generate(
+            document: "subscription Watch($id: ID!) { ticks(id: $id) }",
+            responseDataConformances: [],
+            variableConformances: []
+        )
+    }
+
+    @Test
+    func ignoresVariablesUsedOnlyByDisabledSubscriptions() async throws {
+        try await generate(
+            document: "query Read { version } subscription Watch($id: ID!) { ticks(id: $id) }",
+            variableConformances: []
+        )
+    }
+
+    private func generate(
+        document: String = "query Read($id: ID!) { value(id: $id) }",
         responseDataConformances: [String] = ["Decodable", "Sendable"],
         variableConformances: [String] = ["Encodable", "Sendable"],
         httpSupport: Configuration.Output.Support.HTTPSupport? = .httpSupport()
-    ) -> Configuration {
-        Configuration.configuration(
-            input: .input(
-                schemaSource: .SDLSchemaFile(URL(string: "https://example.com/schema.graphqls")!),
-                documentDirectories: []
-            ),
-            output: .output(
-                schema: .schema(directory: URL(fileURLWithPath: "/tmp/schema")),
-                documents: .documents(
-                    operations: .operations(
-                        variables: .variables(conformances: variableConformances),
-                        responseData: .responseData(conformances: responseDataConformances)
-                    )
-                ),
-                support: .support(
-                    directory: URL(fileURLWithPath: "/tmp/support"),
-                    HTTPSupport: httpSupport
-                )
-            )
-        )
-    }
-
-    private func expectSchemaValidationError(for configuration: Configuration) async {
-        do {
-            try await Codegen(configuration).run()
-            Issue.record("Expected codegen to reject the nonlocal schema URL")
-        } catch {
-            #expect(String(describing: error).contains("must be a local file"))
+    ) async throws {
+        try await CodegenFixture.generate(
+            document: document,
+            schema: """
+            type Query { version: String! value(id: ID!): String! }
+            type Subscription { ticks(id: ID!): Int! }
+            """
+        ) { configuration in
+            configuration.output.documents.operations.responseData.conformances = responseDataConformances
+            configuration.output.documents.operations.variables.conformances = variableConformances
+            configuration.output.support.HTTPSupport = httpSupport
         }
     }
 }

@@ -4,9 +4,9 @@ struct GraphQLRequestWriter: SupportOutput {
         case query
         case subscription
 
-        var constraint: String {
+        func constraint(in plan: HTTPGenerationPlan) -> String {
             switch self {
-            case .operation: "GraphQLSingleResponseOperation"
+            case .operation: plan.getQueries ? "GraphQLMutation" : plan.singleResponseProtocol
             case .query: "GraphQLQuery"
             case .subscription: "GraphQLSubscription"
             }
@@ -15,7 +15,6 @@ struct GraphQLRequestWriter: SupportOutput {
 
     let plan: HTTPGenerationPlan
     let configuration: Configuration
-    let requiresResponseDecodingContext: Bool
     let topLevelTypeNames = [SwiftTypeIdentifier(swiftName: "GraphQLRequest")]
 
     var source: String {
@@ -28,14 +27,14 @@ struct GraphQLRequestWriter: SupportOutput {
         ]
         if plan.automatic {
             members.append(
-                plan.enablesGETQueries
+                plan.getQueries
                     ? "private let retry: (endpoint: \(types[.url]), method: Method)?"
                     : "private let retry: HTTPBodyEncoder?"
             )
         }
-        if plan.enablesGETQueries {
+        if plan.usesGET {
             members.append(method)
-            if plan.automatic {
+            if plan.automatic && plan.getQueries {
                 members.append("""
                 \(accessLevel)enum AutomaticPersistedOperations {
                     case disabled
@@ -43,9 +42,13 @@ struct GraphQLRequestWriter: SupportOutput {
                 }
                 """)
             }
+        }
+        if plan.getQueries {
             members.append(initializer(for: .query))
         }
-        members.append(initializer(for: .operation))
+        if plan.kinds.contains(.mutation) || (plan.hasSingleResponse && !plan.getQueries) {
+            members.append(initializer(for: .operation))
+        }
         if plan.includesSubscriptions {
             members.append(initializer(for: .subscription))
         }
@@ -62,10 +65,10 @@ struct GraphQLRequestWriter: SupportOutput {
     }
 
     private var retryRequest: String {
-        let resetURL = plan.enablesGETQueries ? "\n    request.url = retry.endpoint" : ""
-        let encoder = plan.enablesGETQueries ? "retry.method" : "retry"
+        let resetURL = plan.getQueries ? "\n    request.url = retry.endpoint" : ""
+        let encoder = plan.getQueries ? "retry.method" : (plan.usesGET ? ".post(retry)" : "retry")
         return """
-        func persistedOperationRetry() throws -> \(types[.urlRequest])? where Operation: GraphQLSingleResponseOperation {
+        func persistedOperationRetry() throws -> \(types[.urlRequest])? where Operation: \(plan.singleResponseProtocol) {
             guard let retry else { return nil }
             let payload = GraphQLRequestPayload(operation, phase: .retry)
             var request = urlRequest\(resetURL)
@@ -76,7 +79,7 @@ struct GraphQLRequestWriter: SupportOutput {
     }
 
     private var needsSharedEncoder: Bool {
-        plan.enablesGETQueries || plan.automatic || plan.includesSubscriptions
+        plan.usesGET || plan.automatic || (plan.includesSubscriptions && plan.hasSingleResponse)
     }
 
     private var method: String {
@@ -89,7 +92,7 @@ struct GraphQLRequestWriter: SupportOutput {
     }
 
     private var postArgument: String {
-        plan.enablesGETQueries ? ".post(bodyEncoder)" : "bodyEncoder"
+        plan.usesGET ? ".post(bodyEncoder)" : "bodyEncoder"
     }
 
     private var post: String {
@@ -101,8 +104,8 @@ struct GraphQLRequestWriter: SupportOutput {
     }
 
     private var encoder: String {
-        let parameter = plan.enablesGETQueries ? "method: Method" : "bodyEncoder: HTTPBodyEncoder"
-        let implementation = plan.enablesGETQueries ? """
+        let parameter = plan.usesGET ? "method: Method" : "bodyEncoder: HTTPBodyEncoder"
+        let implementation = plan.usesGET ? """
         switch method {
         case .get(let queryEncoder):
         \(get.indented())
@@ -122,7 +125,7 @@ struct GraphQLRequestWriter: SupportOutput {
     }
 
     private var get: String {
-        let clearBody = plan.automatic ? """
+        let clearBody = plan.automatic && plan.getQueries ? """
 
         request.httpBody = nil
         request.setValue(nil, forHTTPHeaderField: "Content-Type")
@@ -142,7 +145,7 @@ struct GraphQLRequestWriter: SupportOutput {
 
     private func initializer(for entry: EntryPoint) -> String {
         let name = entry.rawValue
-        let usesMethod = plan.enablesGETQueries && entry != .operation
+        let usesMethod = plan.usesGET && entry != .operation
         var parameters = [
             "\(name): Operation",
             "endpoint: \(types[.url])",
@@ -166,7 +169,7 @@ struct GraphQLRequestWriter: SupportOutput {
                     """)
                 } else {
                     parameters.append("automaticPersistedOperations: \(types[.bool]) = true")
-                    let retry = plan.enablesGETQueries ? "(endpoint, .post(bodyEncoder))" : "bodyEncoder"
+                    let retry = plan.getQueries ? "(endpoint, .post(bodyEncoder))" : "bodyEncoder"
                     body.append("self.retry = automaticPersistedOperations ? \(retry) : nil")
                 }
                 payload = "GraphQLRequestPayload(\(name), phase: retry == nil ? nil : .initial)"
@@ -195,7 +198,7 @@ struct GraphQLRequestWriter: SupportOutput {
         return """
         \(accessLevel)init(
         \(parameters.joined(separator: ",\n").indented())
-        ) throws where Operation: \(entry.constraint) {
+        ) throws where Operation: \(entry.constraint(in: plan)) {
         \(body.joined(separator: "\n").indented())
         }
         """
@@ -203,7 +206,7 @@ struct GraphQLRequestWriter: SupportOutput {
 
     private func defaultDecoderDeclaration() -> String {
         let decoderBody =
-            if requiresResponseDecodingContext {
+            if plan.requiresResponseDecodingContext {
                 """
                         { operation, data in
                             let decoder = \(types[.jsonDecoder])()

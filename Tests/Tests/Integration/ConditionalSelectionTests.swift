@@ -104,9 +104,92 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift"
         )
 
+        #expect(!output.contains("ancestorTypename"))
         #expect(output.contains("struct GraphQLResponseDecodingContext"))
         #expect(output.contains("var responseDecodingContext: GraphQLResponseDecodingContext { get }"))
         #expect(output.contains("decoder.userInfo[.graphQLResponseDecodingContext]"))
+    }
+
+    @Test
+    func preservesDirectiveContextForHandwrittenQueriesReusingSubscriptionData() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Version { version }
+            subscription WatchViewer($show: Boolean!) {
+              viewer { id ...Details @include(if: $show) }
+            }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            type Query { version: String! }
+            type Subscription { viewer: Viewer! }
+            type Viewer { id: ID!, name: String! }
+            """,
+            outputRelativePath: "Support/Support.swift"
+        )
+
+        #expect(!output.contains("GraphQLSubscription"))
+        #expect(output.contains("var responseDecodingContext: GraphQLResponseDecodingContext { get }"))
+        #expect(output.contains("decoder.userInfo[.graphQLResponseDecodingContext] = operation.responseDecodingContext"))
+    }
+
+    @Test
+    func omitsDecodingContextWhenModelsHaveNoDecoders() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            subscription Hero($show: Boolean!) {
+              hero {
+                __typename
+                companion { id }
+                ... on Human { companion { ...Details @include(if: $show) } }
+              }
+            }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            type Query { version: String! }
+            type Subscription { hero: Character! }
+            interface Character { companion: Viewer! }
+            type Human implements Character { companion: Viewer! }
+            type Droid implements Character { companion: Viewer! }
+            type Viewer { id: ID!, name: String! }
+            """,
+            outputRelativePath: "Support/Support.swift"
+        ) {
+            $0.output.documents.operations.responseData.conformances = []
+            $0.output.documents.fragments.conformances = []
+        }
+
+        #expect(!output.contains("GraphQLResponseDecodingContext"))
+    }
+
+    @Test
+    func tracksAncestorTypenamesWithoutDirectiveVariables() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Hero {
+              hero {
+                __typename
+                companion { id }
+                ... on Human { companion { ...Details } }
+              }
+            }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { companion: Viewer! }
+            type Human implements Character { companion: Viewer! }
+            type Droid implements Character { companion: Viewer! }
+            type Viewer { id: ID!, name: String! }
+            """,
+            outputRelativePath: "Support/Support.swift"
+        )
+
+        #expect(output.contains("enum GraphQLResponseDecodingContext"))
+        #expect(output.contains("static func withAncestorTypename"))
+        #expect(!output.contains("directiveVariables"))
+        #expect(!output.contains("graphQLResponseDecodingContext"))
     }
 
     @Test

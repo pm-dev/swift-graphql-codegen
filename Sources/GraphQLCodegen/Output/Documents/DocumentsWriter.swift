@@ -29,10 +29,15 @@ struct DocumentsWriter {
             }
         }
 
-        func buildable(configuration: Configuration, document: Document) throws -> SwiftTypeBuildable {
+        func buildable(
+            configuration: Configuration,
+            document: Document,
+            httpPlan: HTTPGenerationPlan?
+        ) throws -> SwiftTypeBuildable {
             switch self {
             case .operation(let operation, let declaration):
                 try OperationBuilder(
+                    httpPlan: httpPlan,
                     configuration: configuration,
                     document: document,
                     resolvedOperation: operation,
@@ -80,7 +85,14 @@ struct DocumentsWriter {
     let documentPlans: [DocumentPlan]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
-    init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
+    private let httpPlan: HTTPGenerationPlan?
+
+    init(
+        httpPlan: HTTPGenerationPlan?,
+        outputLocation: Configuration.Output.DocumentOutputLocation,
+        resolvedDocuments: ResolvedDocuments
+    ) throws {
+        self.httpPlan = httpPlan
         self.documentPlans = try resolvedDocuments.documents.map {
             try DocumentPlan($0, outputLocation: outputLocation)
         }
@@ -110,7 +122,11 @@ struct DocumentsWriter {
             file.setHeader(configuration.output.documents.header)
             file.setImports(configuration.output.documents.importedModules)
             for definition in plannedDocument.definitions {
-                try file.addType(definition.buildable(configuration: configuration, document: plannedDocument.document))
+                try file.addType(definition.buildable(
+                    configuration: configuration,
+                    document: plannedDocument.document,
+                    httpPlan: httpPlan
+                ))
                 if case .fragment(_, let declaration) = definition,
                    let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
                     file.addType(FragmentAlias(name: alias, fragment: declaration.name))

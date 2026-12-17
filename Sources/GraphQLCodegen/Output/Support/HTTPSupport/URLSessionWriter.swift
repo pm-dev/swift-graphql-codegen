@@ -11,15 +11,33 @@ struct URLSessionWriter: SupportOutput {
         extension \(types[.urlSession]) {
             \(accessLevel)enum HTTPError: \(types[.error]) {
                 case invalidType(\(types[.urlResponse]))
-                case invalidContentType(\(types[.string])?)
-                case badResponse(\(types[.httpURLResponse]), \(types[.data])?)
-            }
+        \(responseErrors)
+            }\(singleResponse)
+        }
+        """
+    }
+
+    private var responseErrors: String {
+        var cases: [String] = []
+        if plan.hasSingleResponse {
+            cases.append("case invalidContentType(\(types[.string])?)")
+            cases.append("case badResponse(\(types[.httpURLResponse]), \(types[.data]))")
+        }
+        if plan.includesSubscriptions {
+            cases.append("case badSubscriptionResponse(\(types[.httpURLResponse]))")
+        }
+        return cases.joined(separator: "\n").indented(by: 2)
+    }
+
+    private var singleResponse: String {
+        guard plan.hasSingleResponse else { return "" }
+        return """
 
             /// Executes a single-response GraphQL operation.
             /// - Parameters:
             ///   - request: The request containing the `URLRequest` to be performed.
             ///   - decoder: The function used to decode response data for the operation.
-            \(accessLevel)func request<Operation: GraphQLSingleResponseOperation>(
+            \(accessLevel)func request<Operation: \(plan.singleResponseProtocol)>(
                 _ request: GraphQLRequest<Operation>,
                 decoder: (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
             ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {
@@ -29,7 +47,6 @@ struct URLSessionWriter: SupportOutput {
                 case .requestError(let error): throw error
                 }
             }
-        }
         """
     }
 

@@ -2,9 +2,7 @@ import OrderedCollections
 
 struct DocumentsResolver {
     private struct Usage {
-        var hasMutation = false
-        var hasSubscription = false
-        var requiresResponseDecodingContext = false
+        var decodingRequirements = ResolvedDocuments.DecodingRequirements()
         var usedTypes: Set<String> = []
     }
 
@@ -12,6 +10,8 @@ struct DocumentsResolver {
     let documents: Documents
     let graphQLJS: GraphQLJS
     let minifyDocument: Bool
+    let decodeResponses: Bool
+    let decodeFragments: Bool
 
     func resolve() throws -> ResolvedDocuments {
         let resolvedFragments = try resolveFragments()
@@ -19,10 +19,8 @@ struct DocumentsResolver {
         let usage = try usage(in: resolvedDocuments)
         return try ResolvedDocuments(
             documents: resolvedDocuments,
-            hasMutation: usage.hasMutation,
-            hasSubscription: usage.hasSubscription,
             requiresIndirectNullable: requiresIndirectNullable(in: usage.usedTypes),
-            requiresResponseDecodingContext: usage.requiresResponseDecodingContext,
+            decodingRequirements: usage.decodingRequirements,
             usedTypes: usage.usedTypes
         )
     }
@@ -103,19 +101,21 @@ struct DocumentsResolver {
         resolvedFragments: [String: ResolvedFragment]
     ) -> Set<String> {
         var names: Set<String> = []
-        var selectionSets = [selectionSet]
+        guard decodeResponses || decodeFragments else { return [] }
+        var selectionSets = [(selectionSet, decodeResponses)]
         var visitedFragments: Set<String> = []
-        while let selectionSet = selectionSets.popLast() {
+        while let (selectionSet, decodable) = selectionSets.popLast() {
             for selection in selectionSet.values {
                 switch selection {
                 case .fragmentSpread(let name, let condition):
-                    names.formUnion(condition.directiveVariableNames)
-                    guard visitedFragments.insert(name).inserted,
+                    if decodable { names.formUnion(condition.directiveVariableNames) }
+                    guard decodeFragments,
+                          visitedFragments.insert(name).inserted,
                           let fragment = resolvedFragments[name] else { continue }
-                    selectionSets.append(fragment.resolvedSelectionSet)
+                    selectionSets.append((fragment.resolvedSelectionSet, true))
                 case .field(let field, _):
                     if let nestedSelectionSet = field.type.unwrappedMap() {
-                        selectionSets.append(nestedSelectionSet)
+                        selectionSets.append((nestedSelectionSet, decodable))
                     }
                 }
             }
@@ -125,37 +125,33 @@ struct DocumentsResolver {
 
     private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {
         var usage = Usage()
-        var selectionSets: [ResolvedSelectionSet] = []
+        var selectionSets: [(ResolvedSelectionSet, Bool)] = []
         for resolvedDocument in resolvedDocuments {
             for definition in resolvedDocument.resolvedDefinitions {
                 switch definition {
                 case .operation(let resolvedOperation):
-                    selectionSets.append(resolvedOperation.resolvedSelectionSet)
-                    usage.requiresResponseDecodingContext = usage.requiresResponseDecodingContext ||
-                        resolvedOperation.requiresResponseDecodingContext
+                    selectionSets.append((resolvedOperation.resolvedSelectionSet, decodeResponses))
+                    if resolvedOperation.requiresResponseDecodingContext {
+                        usage.decodingRequirements.directiveVariables = true
+                    }
                     for variableDefinition in resolvedOperation.operation.ast.variableDefinitions ?? [] {
                         try addUsedInputTypes(variableDefinition, to: &usage.usedTypes)
                     }
-                    switch resolvedOperation.operation.ast.operation {
-                    case .mutation: usage.hasMutation = true
-                    case .query: break
-                    case .subscription: usage.hasSubscription = true
-                    }
-                case .fragment(let fragment): selectionSets.append(fragment.resolvedSelectionSet)
+                case .fragment(let fragment): selectionSets.append((fragment.resolvedSelectionSet, decodeFragments))
                 }
             }
         }
 
-        while let selectionSet = selectionSets.popLast() {
+        while let (selectionSet, decodable) = selectionSets.popLast() {
             for selection in selectionSet.values {
                 switch selection {
                 case .fragmentSpread(_, let condition):
-                    if condition.dependsOnAncestorTypename() {
-                        usage.requiresResponseDecodingContext = true
+                    if decodable, condition.dependsOnAncestorTypename() {
+                        usage.decodingRequirements.ancestorTypenames = true
                     }
                 case .field(let field, _):
                     switch field.type.leaf {
-                    case .map(let nested): selectionSets.append(nested)
+                    case .map(let nested): selectionSets.append((nested, decodable))
                     case .scalar(let name): usage.usedTypes.insert(name)
                     }
                 }
