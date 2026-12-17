@@ -6,7 +6,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "bundle": "esbuild index.js --bundle --format=iife --global-name=GraphQL --minify --platform=browser --outfile=../GraphQLCodegen/Resources/graphql.bundle.js"
+    "bundle": "license=$(cat node_modules/graphql/LICENSE) && esbuild index.js --bundle --format=iife --global-name=GraphQL --minify --platform=browser --banner:js=\"/* $license */\" --outfile=../GraphQLCodegen/Resources/graphql.bundle.js"
   },
   "keywords": [],
   "author": "",
