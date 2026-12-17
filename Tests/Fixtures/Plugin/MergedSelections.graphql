@@ -37,6 +37,7 @@ query Friends($hide: Boolean!) {
 query Details($show: Boolean! = true) {
   viewer {
     id @skip(if: false)
+    ...CompanionDetails @skip(if: true)
     ...CompanionDetails @include(if: $show)
   }
 }
