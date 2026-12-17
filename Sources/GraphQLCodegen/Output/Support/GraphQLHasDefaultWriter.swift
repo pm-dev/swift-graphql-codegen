@@ -43,6 +43,22 @@ struct GraphQLHasDefaultWriter: SupportOutput {
                 }
             }
         }
+
+        extension GraphQLHasDefault: \(types[.decodable]) where T: \(types[.decodable]) {
+            \(accessLevel)init(from decoder: \(types[.decoder])) throws {
+                self = .value(try decoder.singleValueContainer().decode(T.self))
+            }
+        }
+
+        extension \(types[.keyedDecodingContainer]) {
+            \(accessLevel)func decode<T>(
+                _ type: GraphQLHasDefault<T>.Type,
+                forKey key: Key
+            ) throws -> GraphQLHasDefault<T> where T: \(types[.decodable]) {
+                guard contains(key) else { return .useDefault }
+                return .value(try decode(T.self, forKey: key))
+            }
+        }
         """
     }
 }

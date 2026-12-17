@@ -127,7 +127,18 @@ Keep the defaults or include these conformances when HTTP support is enabled.
 - Response data needs `Decodable` and `Sendable`.
 - Variables need `Encodable` and `Sendable`.
 
-If you supply your own transport, set `HTTPSupport: nil` to disable these requirements.
+If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP requirements.
+
+### Encoding named fragments
+
+```graphql
+query Viewer { ...Details }
+fragment Details on Query { name }
+```
+
+| GraphQL response data (`Decodable`) | Synthesized Swift encoding (`Codable`, rejected) |
+| --- | --- |
+| `{"name":"Leia"}` | `{"__Details":{"name":"Leia"}}` |
 
 ## Files and schema sources
 

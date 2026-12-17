@@ -1,6 +1,6 @@
 // @generated
 
-struct DefaultsInput: Encodable, Hashable, Sendable {
+struct DefaultsInput: Codable, Hashable, Sendable {
 
     let required: GraphQLHasDefault<Int>
 

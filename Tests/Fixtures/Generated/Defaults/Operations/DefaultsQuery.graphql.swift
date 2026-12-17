@@ -28,7 +28,7 @@ struct DefaultsQuery {
         self.extensions = extensions
     }
 
-    struct Variables: Encodable, Sendable {
+    struct Variables: Codable, Sendable {
 
         let input: GraphQLHasDefault<DefaultsInput>
 

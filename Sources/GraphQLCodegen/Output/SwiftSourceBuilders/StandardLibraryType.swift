@@ -18,6 +18,7 @@ enum StandardLibraryType: String {
     case hashable = "Hashable"
     case int = "Int"
     case int32 = "Int32"
+    case keyedDecodingContainer = "KeyedDecodingContainer"
     case keyedEncodingContainer = "KeyedEncodingContainer"
     case never = "Never"
     case rawRepresentable = "RawRepresentable"
@@ -46,8 +47,8 @@ enum StandardLibraryType: String {
         switch self {
         case .array, .asyncThrowingStream, .bool, .caseIterable, .codable, .codingKey, .codingUserInfoKey,
              .decodable, .decoder, .decodingError, .double, .encodable, .encoder, .encodingError, .equatable,
-             .error, .hashable, .int, .int32, .keyedEncodingContainer, .never, .rawRepresentable, .sendable, .span, .string,
-             .task, .taskLocal, .uint8, .utf8, .utf8Span, .void:
+             .error, .hashable, .int, .int32, .keyedDecodingContainer, .keyedEncodingContainer, .never, .rawRepresentable,
+             .sendable, .span, .string, .task, .taskLocal, .uint8, .utf8, .utf8Span, .void:
             "Swift"
         case .characterSet, .data, .httpURLResponse, .jsonDecoder, .jsonEncoder, .url, .urlComponents, .urlRequest,
              .urlResponse, .urlSession:

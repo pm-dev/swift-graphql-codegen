@@ -55,9 +55,12 @@ struct GraphQLDefaultValuesGeneratorTests {
                         directory: generatedDirectory.appending(
                             path: "SchemaTypes",
                             directoryHint: .isDirectory
-                        )
+                        ),
+                        inputObjects: .inputObjects(conformances: ["Codable", "Hashable", "Sendable"])
                     ),
-                    documents: .documents(directory: .definition),
+                    documents: .documents(
+                        operations: .operations(variables: .variables(conformances: ["Codable", "Sendable"]))
+                    ),
                     support: .support(
                         directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory),
                         HTTPSupport: nil

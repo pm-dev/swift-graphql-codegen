@@ -939,6 +939,24 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func checksCodableAgainstTheSelectedResponseShape() async throws {
+        let schema = "enum Status { ACTIVE } type Query { name: String! values: [Status!]! }"
+        func configure(_ configuration: inout Configuration) {
+            configuration.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
+            configuration.output.documents.fragments.conformances = ["Codable", "Sendable"]
+        }
+
+        try await runCodegen(document: "query Viewer { values }", schema: schema, configure: configure)
+        await expectCodegenError(containing: ["Synthesized encoding", "...Details"]) {
+            try await runCodegen(
+                document: "query Viewer { ...Details } fragment Details on Query { name }",
+                schema: schema,
+                configure: configure
+            )
+        }
+    }
+
+    @Test
     func rejectsConflictingTopLevelTypeNames() async {
         await expectCodegenError(containing: "conflicting top-level Swift type names") {
             try await runCodegen(

@@ -28,13 +28,21 @@ extension GraphQLEnum: Equatable where T: Equatable {}
 extension GraphQLEnum: Hashable where T: Hashable {}
 extension GraphQLEnum: Sendable where T: Sendable {}
 
-extension GraphQLEnum: Decodable {
+extension GraphQLEnum: Codable {
     public init(from decoder: Decoder) throws {
         let rawValue = try decoder.singleValueContainer().decode(String.self)
         if let value = T(rawValue: rawValue) {
             self = .known(value)
         } else {
             self = .unknown(rawValue)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .known(let value): try container.encode(value.rawValue)
+        case .unknown(let rawValue): try container.encode(rawValue)
         }
     }
 }
@@ -112,6 +120,22 @@ extension KeyedEncodingContainer {
     }
 }
 
+extension GraphQLHasDefault: Decodable where T: Decodable {
+    public init(from decoder: Decoder) throws {
+        self = .value(try decoder.singleValueContainer().decode(T.self))
+    }
+}
+
+extension KeyedDecodingContainer {
+    public func decode<T>(
+        _ type: GraphQLHasDefault<T>.Type,
+        forKey key: Key
+    ) throws -> GraphQLHasDefault<T> where T: Decodable {
+        guard contains(key) else { return .useDefault }
+        return .value(try decode(T.self, forKey: key))
+    }
+}
+
 public enum GraphQLNullable<T> {
     case null
     case value(T)
@@ -128,6 +152,23 @@ extension GraphQLNullable: Encodable where T: Encodable {
         case .null: try container.encodeNil()
         case .value(let t): try container.encode(t)
         }
+    }
+}
+
+extension GraphQLNullable: Decodable where T: Decodable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self = container.decodeNil() ? .null : .value(try container.decode(T.self))
+    }
+}
+
+extension KeyedDecodingContainer {
+    public func decodeIfPresent<T>(
+        _ type: GraphQLNullable<T>.Type,
+        forKey key: Key
+    ) throws -> GraphQLNullable<T>? where T: Decodable {
+        guard contains(key) else { return nil }
+        return try decode(type, forKey: key)
     }
 }
 
