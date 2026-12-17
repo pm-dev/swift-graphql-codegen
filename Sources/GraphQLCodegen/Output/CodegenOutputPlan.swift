@@ -21,7 +21,8 @@ struct CodegenOutputPlan {
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
             shadowed: Set(declarations.map(\.name.unescaped)),
-            passThroughScalars: schemaWriter.passThroughScalars
+            passThroughScalars: schemaWriter.passThroughScalars,
+            integerType: configuration.output.schema.scalars.integerType
         )
         let supportWriter = SupportWriter(
             configuration: configuration,

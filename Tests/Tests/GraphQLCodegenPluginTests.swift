@@ -7,6 +7,21 @@ import Testing
 
 struct GraphQLCodegenPluginTests {
     @Test
+    func usesInt32ForConfiguredInputsAndResponses() throws {
+        let query = CountQuery(offset: Int32.min, bounds: Bounds(limits: [Int32.max]))
+        let decode = GraphQLRequest<CountQuery>.defaultDecoder
+        guard case .executionResult(let result) = try decode(query, Data(#"{"data":{"count":2147483647}}"#.utf8)) else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        let count: Int32 = try #require(result.data).count
+        #expect(count == .max)
+        #expect(throws: DecodingError.self) {
+            try decode(query, Data(#"{"data":{"count":2147483648}}"#.utf8))
+        }
+    }
+
+    @Test
     func decodesBuiltInScalarsAlongsideSchemaTypesWithTheSameSwiftNames() throws {
         let query = ScalarNamesQuery(enabled: true, input: Scores(values: [1.5]))
         let json = Data("""

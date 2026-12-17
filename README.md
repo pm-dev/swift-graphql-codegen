@@ -206,7 +206,7 @@ swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --o
 If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
 Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
 HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
-Codegen leaves `String` and `Int` unqualified. If an object field or alias such as
+Codegen leaves `String` and the default `Int` unqualified. If an object field or alias such as
 `string` or `int` creates a nested type that shadows one of them, choose a different alias.
 
 If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
@@ -256,6 +256,15 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 - [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
+
+### Choosing the Swift type for GraphQL `Int`
+
+Codegen uses Swift `Int` for GraphQL `Int` variables, input fields, and response fields by default.
+To enforce GraphQL’s signed 32-bit range, set `output.schema.scalars.integerType` to `"int32"` in
+`graphql-codegen.json` or pass `scalars: .scalars(integerType: .int32)` to `.schema(...)` in Swift.
+
+With this option, generated models use `Int32` and decoding fails for values below
+`-2,147,483,648` or above `2,147,483,647`. Omit the option or set it to `"int"` to keep the default.
 
 ### Document output ownership
 

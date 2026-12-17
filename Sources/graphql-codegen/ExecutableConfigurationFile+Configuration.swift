@@ -129,6 +129,12 @@ extension ExecutableConfigurationFile {
         if let importedModules = output.schema.importedModules {
             schema.importedModules = importedModules
         }
+        if let value = output.schema.scalars?.integerType {
+            guard let integerType = Configuration.Output.Schema.Scalars.IntegerType(rawValue: value) else {
+                throw ConfigurationError(description: "Unsupported integerType '\(value)'. Expected 'int' or 'int32'.")
+            }
+            schema.scalars.integerType = integerType
+        }
         if let scalarMapping = output.schema.scalars?.scalarMapping {
             schema.scalars.scalarMapping = scalarMapping.mapValues { scalar in
                 let module = scalar.module.map { module in

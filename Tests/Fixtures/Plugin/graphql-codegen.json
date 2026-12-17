@@ -6,6 +6,7 @@
   "output": {
     "schema": {
       "scalars": {
+        "integerType": "int32",
         "scalarMapping": {
           "UUID": {
             "typeName": "UUID",

@@ -17,3 +17,7 @@ query ScalarNames($enabled: Boolean!, $input: Scores!) {
 subscription ScoreUpdates {
   score
 }
+
+query Count($offset: Int!, $bounds: Bounds!) {
+  count(offset: $offset, bounds: $bounds)
+}

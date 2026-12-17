@@ -93,10 +93,28 @@ struct ExecutableConfigurationFileTests {
             }
             """
         )
+        #expect(configuration.output.schema.scalars.integerType == .int)
         let scalar = try #require(configuration.output.schema.scalars.scalarMapping["UUID"])
         #expect(scalar.typeName == "UUID")
         #expect(scalar.module?.name == "Foundation")
         #expect(scalar.module?.prefix == false)
+    }
+
+    @Test
+    func rejectsUnsupportedIntegerType() {
+        #expect(throws: ExecutableConfigurationFile.ConfigurationError.self) {
+            try configuration(
+                from: """
+                {
+                  "input": { "schemaSource": "schema.graphqls", "documentDirectories": [] },
+                  "output": {
+                    "schema": { "directory": "Schema", "scalars": { "integerType": "int64" } },
+                    "support": { "directory": "Support" }
+                  }
+                }
+                """
+            )
+        }
     }
 
     @Test
