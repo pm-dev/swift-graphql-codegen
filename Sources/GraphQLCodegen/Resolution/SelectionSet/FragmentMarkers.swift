@@ -1,6 +1,6 @@
 import Foundation
 
-/// Markers belong to spread sites, since multiple paths can contribute to the same response object.
+/// Sibling spreads can share a marker. Separate paths to the same response object need distinct markers.
 final class FragmentMarkers {
     private let scope: String
     private var insertions: [(offset: Int, text: String)] = []
