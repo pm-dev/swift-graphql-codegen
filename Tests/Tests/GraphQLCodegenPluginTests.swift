@@ -11,7 +11,7 @@ struct GraphQLCodegenPluginTests {
     func decodesFragmentsNamedAfterSwiftScalars() throws {
         let json = Data(#"{"viewer":{"name":"Leia"},"count":7}"#.utf8)
         let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)
-        #expect(result.__String.viewer.name == "Leia")
+        #expect(result.__Swift.__String.viewer.name == "Leia")
         #expect(result.__Int.count == 7)
     }
 

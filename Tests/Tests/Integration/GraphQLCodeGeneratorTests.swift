@@ -888,7 +888,7 @@ struct GraphQLCodeGeneratorTests {
         #expect(topLevel.contains("count: Swift.Int"))
     }
 
-    @Test(arguments: ["Int", "Bool", "Double"])
+    @Test(arguments: ["Int", "Int32", "Bool", "Double"])
     func qualifiesScalarAliasesShadowedByFragments(_ typeName: String) async throws {
         let output = try await runCodegen(
             document: """
@@ -903,6 +903,18 @@ struct GraphQLCodeGeneratorTests {
         }
         #expect(output.contains("typealias Label = Swift.String"))
         #expect(output.contains("typealias ID = Swift.\(typeName)"))
+    }
+
+    @Test
+    func preservesScalarMappingToFragmentNamedError() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { payload ...Error } fragment Error on Query { message }",
+            schema: "scalar ErrorPayload type Query { payload: ErrorPayload! message: String! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.schema.scalars.scalarMapping["ErrorPayload"] = .scalar(typeName: "Error")
+        }
+        #expect(output.contains("typealias ErrorPayload = Error"))
     }
 
     @Test
@@ -1378,17 +1390,17 @@ struct GraphQLCodeGeneratorTests {
         #expect(output.contains("typealias Label = String"))
     }
 
-    @Test
-    func preservesReferencesToOtherGeneratedScalarsWithoutAModule() async throws {
+    @Test(arguments: ["URL", "Double"])
+    func preservesReferencesToOtherGeneratedScalarsWithoutAModule(_ target: String) async throws {
         let output = try await runCodegen(
-            document: "query Viewer { url imageURL }",
-            schema: "scalar URL scalar ImageURL type Query { url: URL! imageURL: ImageURL! }",
+            document: "query Viewer { value alias }",
+            schema: "scalar \(target) scalar Alias type Query { value: \(target)! alias: Alias! }",
             outputRelativePath: "SchemaTypes/Schema.swift"
         ) {
-            $0.output.schema.scalars.scalarMapping["ImageURL"] = .scalar(typeName: "URL")
+            $0.output.schema.scalars.scalarMapping["Alias"] = .scalar(typeName: target)
         }
-        #expect(output.contains("typealias URL = String"))
-        #expect(output.contains("typealias ImageURL = URL"))
+        #expect(output.contains("typealias \(target) = String"))
+        #expect(output.contains("typealias Alias = \(target)"))
     }
 
     @Test(arguments: ["Double", "Swift.Double", "Swift::Double"])

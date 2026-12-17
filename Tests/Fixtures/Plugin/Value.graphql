@@ -8,8 +8,12 @@ fragment CurrentValue on Query {
 }
 
 query ShadowedScalars {
-  ...String
+  ...Swift
   ...Int
+}
+
+fragment Swift on Query {
+  ...String
 }
 
 fragment String on Query {

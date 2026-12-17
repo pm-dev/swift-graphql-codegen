@@ -66,8 +66,9 @@ Define each fragment once across all files. Other operations can spread the same
 | A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
 
 **Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the
-scalar reference, such as `Swift.String` or `Swift.Int`. In handwritten code in the same module,
-use the same qualification for names shadowed by top-level types.
+scalar reference, such as `Swift.String` or `Swift.Int`. If a type also shadows the module name,
+codegen uses a module selector such as `Swift::String`. Use the same qualification in handwritten
+code in the same module.
 
 ### Invalid or duplicate enum cases
 
