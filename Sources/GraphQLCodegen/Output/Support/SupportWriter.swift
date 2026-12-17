@@ -57,13 +57,16 @@ struct SupportWriter {
                 ),
                 EncodersWriter(plan: plan, configuration: configuration),
                 URLSessionWriter(plan: plan, configuration: configuration),
-                GraphQLRequestWriter(
-                    plan: plan,
-                    configuration: configuration,
-                    requiresResponseDecodingContext: requiresResponseDecodingContext
-                ),
             ]
             outputs.append(contentsOf: httpOutputs)
+            if plan.includesSubscriptions {
+                outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))
+            }
+            outputs.append(GraphQLRequestWriter(
+                plan: plan,
+                configuration: configuration,
+                requiresResponseDecodingContext: requiresResponseDecodingContext
+            ))
         }
         self.destinationPath = configuration.output.support.directory
         self.preamble = preamble

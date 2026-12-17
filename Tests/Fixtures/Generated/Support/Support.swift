@@ -519,44 +519,47 @@ extension URLSession {
         _ request: GraphQLRequest<Operation>,
         decoder: (Operation, Data) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
     ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {
-        let (data, response) = try await data(for: request.urlRequest)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw HTTPError.invalidType(response)
+        func execute(_ request: GraphQLRequest<Operation>) async throws -> GraphQLResponse<Operation.Data> {
+            let (data, response) = try await data(for: request.urlRequest)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw HTTPError.invalidType(response)
+            }
+            let contentType = httpResponse.value(forHTTPHeaderField: "content-type")
+            let mediaType = contentType?.split(separator: ";", maxSplits: 1).first.map {
+                $0.trimmingCharacters(in: .whitespaces)
+            }
+            let isGraphQLResponse = mediaType?.caseInsensitiveCompare(
+                "application/graphql-response+json"
+            ) == .orderedSame
+            let isJSONResponse = mediaType?.caseInsensitiveCompare("application/json") == .orderedSame
+            guard isGraphQLResponse || isJSONResponse else {
+                throw HTTPError.invalidContentType(contentType)
+            }
+            guard isGraphQLResponse || (200..<300).contains(httpResponse.statusCode) else {
+                throw HTTPError.badResponse(httpResponse, data)
+            }
+            return try decoder(request.operation, data)
         }
-        let contentType = httpResponse.value(forHTTPHeaderField: "content-type")
-        let mediaType = contentType?.split(separator: ";", maxSplits: 1).first.map {
-            $0.trimmingCharacters(in: .whitespaces)
+
+        var result = try await execute(request)
+        if case .requestError(let error) = result,
+           let retry = request.persistedOperationRetry,
+           error.errors.contains(where: { error in
+               if case .string("PERSISTED_QUERY_NOT_FOUND")? = error.extensions?["code"] {
+                   return true
+               }
+               return error.message == "PersistedQueryNotFound"
+           }) {
+            result = try await execute(request.updated(for: retry))
         }
-        let isGraphQLResponse = mediaType?.caseInsensitiveCompare(
-            "application/graphql-response+json"
-        ) == .orderedSame
-        let isJSONResponse = mediaType?.caseInsensitiveCompare("application/json") == .orderedSame
-        guard isGraphQLResponse || isJSONResponse else {
-            throw HTTPError.invalidContentType(contentType)
-        }
-        guard isGraphQLResponse || (200..<300).contains(httpResponse.statusCode) else {
-            throw HTTPError.badResponse(httpResponse, data)
-        }
-        switch try decoder(request.operation, data) {
+        switch result {
         case .executionResult(let executionResult): return executionResult
-        case .requestError(let requestError):
-            let containsPersistedQueryNotFound = requestError.errors.contains { error in
-                if case .string("PERSISTED_QUERY_NOT_FOUND")? = error.extensions?["code"] {
-                    return true
-                }
-                return error.message == "PersistedQueryNotFound"
-            }
-            if containsPersistedQueryNotFound,
-               let retry = request.persistedOperationRetry {
-                return try await self.request(
-                    try request.updated(for: retry),
-                    decoder: decoder
-                )
-            }
-            throw requestError
+        case .requestError(let error): throw error
         }
     }
+}
 
+extension URLSession {
     enum SubscriptionError: Error {
         case eventTooLarge(maximumByteCount: Int)
         case invalidContentType(String?)
@@ -630,25 +633,24 @@ extension URLSession {
                             )
                         }
                         guard let event else { continue }
-                        switch event.name {
-                        case .next:
-                            switch try decoder(operation, event.data) {
-                            case .executionResult(let executionResult):
-                                switch continuation.yield(executionResult) {
-                                case .enqueued: break
-                                case .dropped:
-                                    throw SubscriptionError.resultBufferOverflow(
-                                        maximumBufferedResultCount: maximumBufferedResultCount
-                                    )
-                                case .terminated: return
-                                @unknown default: return
-                                }
-                            case .requestError(let requestError): throw requestError
-                        }
-                        case .complete:
+                        guard case .next(let data) = event else {
                             continuation.finish()
                             return
-                        case .other: continue
+                        }
+
+                        let result = switch try decoder(operation, data) {
+                        case .executionResult(let result): result
+                        case .requestError(let error): throw error
+                        }
+
+                        switch continuation.yield(result) {
+                        case .enqueued: break
+                        case .dropped:
+                            throw SubscriptionError.resultBufferOverflow(
+                                maximumBufferedResultCount: maximumBufferedResultCount
+                            )
+                        case .terminated: return
+                        @unknown default: return
                         }
                     }
                     throw SubscriptionError.missingCompleteEvent
@@ -662,9 +664,9 @@ extension URLSession {
         }
     }
 
-    private struct ServerSentEvent {
-        let data: Data
-        let name: ServerSentEventName
+    private enum ServerSentEvent {
+        case next(Data)
+        case complete
     }
 
     private enum ServerSentEventName {
@@ -695,8 +697,11 @@ extension URLSession {
             }
             guard !bytes.isEmpty else {
                 defer { reset() }
-                guard hasDataField || name == .complete else { return nil }
-                return ServerSentEvent(data: data, name: name)
+                switch name {
+                case .next: return hasDataField ? .next(data) : nil
+                case .complete: return .complete
+                case .other: return nil
+                }
             }
             guard bytes[0] != colon else { return nil }
 
