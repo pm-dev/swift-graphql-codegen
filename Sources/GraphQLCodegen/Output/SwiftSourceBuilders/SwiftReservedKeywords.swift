@@ -3,6 +3,7 @@ func identifier(_ identifier: String) -> String {
 }
 
 private let swiftReservedKeywords: Set = [
+    "_",
     "Any",
     "Self",
     "as",

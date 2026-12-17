@@ -191,7 +191,7 @@ extension SwiftStructBuilder {
                     decode.append("decode(")
                     typename = field.sourceTypeName(responseKey: responseKey, types: types).formatted()
                 }
-                decode.append("\(typename).self, forKey: .\(responseKey))")
+                decode.append("\(typename).self, forKey: .\(identifier(responseKey)))")
                 if let nestedSelectionSet = field.type.unwrappedMap(),
                    ancestorTypenameFragment(in: nestedSelectionSet) != nil {
                     let parentTypename = currentTypenameFragment == nil ? "nil" : "__typename"

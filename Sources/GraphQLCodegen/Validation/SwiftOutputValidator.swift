@@ -27,6 +27,13 @@ struct SwiftOutputValidator {
     private func validateTopLevelDeclarations() throws {
         var declarationByTypeName: [SwiftTypeIdentifier: GeneratedTypeDeclaration] = [:]
         for declaration in outputPlan.topLevelDeclarations {
+            let name = declaration.name.unescaped
+            if name == "String" || name == "Int" {
+                throw Codegen.Error(description: """
+                Generated type '\(name)' shadows Swift.\(name) in generated support code.
+                Rename the fragment or schema type.
+                """)
+            }
             if let conflictingDeclaration = declarationByTypeName[declaration.name] {
                 throw conflictingTopLevelDeclarationsError(
                     declaration,

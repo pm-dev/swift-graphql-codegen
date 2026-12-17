@@ -16,12 +16,14 @@ enum StandardLibraryType: String {
     case equatable = "Equatable"
     case error = "Error"
     case hashable = "Hashable"
+    case int = "Int"
     case int32 = "Int32"
     case keyedEncodingContainer = "KeyedEncodingContainer"
     case never = "Never"
     case rawRepresentable = "RawRepresentable"
     case sendable = "Sendable"
     case span = "Span"
+    case string = "String"
     case task = "Task"
     case taskLocal = "TaskLocal"
     case uint8 = "UInt8"
@@ -44,8 +46,8 @@ enum StandardLibraryType: String {
         switch self {
         case .array, .asyncThrowingStream, .bool, .caseIterable, .codable, .codingKey, .codingUserInfoKey,
              .decodable, .decoder, .decodingError, .double, .encodable, .encoder, .encodingError, .equatable,
-             .error, .hashable, .int32, .keyedEncodingContainer, .never, .rawRepresentable, .sendable, .span, .task,
-             .taskLocal, .uint8, .utf8, .utf8Span, .void:
+             .error, .hashable, .int, .int32, .keyedEncodingContainer, .never, .rawRepresentable, .sendable, .span, .string,
+             .task, .taskLocal, .uint8, .utf8, .utf8Span, .void:
             "Swift"
         case .characterSet, .data, .httpURLResponse, .jsonDecoder, .jsonEncoder, .url, .urlComponents, .urlRequest,
              .urlResponse, .urlSession:

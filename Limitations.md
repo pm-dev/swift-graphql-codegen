@@ -72,9 +72,8 @@ query Hero {
 | A nested type hides a fragment, schema type or generated `CodingKeys` | Change the object alias. |
 | A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
 
-**Built-in scalars.** Codegen leaves `String` and the default `Int` unqualified.
-If Swift reports a conflict, rename object aliases such as `string` or `int`.
-With `integerType: .int32`, codegen uses `Swift.Int32` when a generated type hides `Int32`.
+**Built-in scalars.** Nested types named `String` or `Int` cause codegen to qualify the corresponding
+scalar as `Swift.String` or `Swift.Int`. Rename top-level types that shadow `String` or `Int` in support code.
 
 ### Invalid or duplicate enum cases
 

@@ -21,8 +21,9 @@ struct SwiftTypeNames: Sendable {
         switch name {
         case "Boolean": return self[.bool]
         case "Float": return self[.double]
-        case "Int": return integerType == .int32 ? self[.int32] : name
-        case "String", "ID": return name
+        case "Int": return integerType == .int32 ? self[.int32] : self[.int]
+        case "String": return self[.string]
+        case "ID": return name
         default:
             guard passThroughScalars.contains(name) else { return nil }
             return shadowed.contains(name) ? "Swift.\(name)" : name
