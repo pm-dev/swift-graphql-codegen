@@ -6,14 +6,16 @@ struct SwiftOutputValidator {
         let responseKey: String?
     }
 
-    let outputPlan: CodegenOutputPlan
+    private let outputPlan: CodegenOutputPlan
+    private let schemaTypeNames: Set<SwiftTypeIdentifier>
 
     private var output: Configuration.Output {
         outputPlan.configuration.output
     }
 
-    private var schemaTypeNames: Set<SwiftTypeIdentifier> {
-        output.typeNames.schemaTypeNames
+    init(outputPlan: CodegenOutputPlan) {
+        self.outputPlan = outputPlan
+        self.schemaTypeNames = Set(outputPlan.schemaWriter.topLevelDeclarations.map(\.name))
     }
 
     func validate() throws {

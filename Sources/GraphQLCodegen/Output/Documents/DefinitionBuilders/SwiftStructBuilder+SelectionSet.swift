@@ -33,7 +33,7 @@ extension SwiftStructBuilder {
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
         var configuration = configuration
-        configuration.output.typeNames.documentTypeNames.formUnion(typePlan.declarations.map(\.name))
+        configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
         let types = configuration.output.typeNames
         let selectionSet = try selectionSet.withSwiftPropertyNames()
 

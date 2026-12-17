@@ -17,12 +17,10 @@ struct CodegenOutputPlan {
             resolvedDocuments: resolvedDocuments,
             scalars: configuration.output.schema.scalars
         )
-        let schemaDeclarations = schemaWriter.topLevelDeclarations
-        let documentDeclarations = documentsWriter.topLevelDeclarations
+        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
-            schemaTypeNames: Set(schemaDeclarations.map(\.name)),
-            documentTypeNames: Set(documentDeclarations.map(\.name)),
+            shadowed: Set(declarations.map(\.name.unescaped)),
             passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType
         )
@@ -37,7 +35,7 @@ struct CodegenOutputPlan {
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = supportWriter.topLevelDeclarations + documentDeclarations + schemaDeclarations
+        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
 
         try SwiftOutputValidator(outputPlan: self).validate()
     }
