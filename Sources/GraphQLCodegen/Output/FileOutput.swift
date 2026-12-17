@@ -42,6 +42,7 @@ final class FileOutput {
     private let temporaryDirectory = FileManager.default.temporaryDirectory
     private var directoriesToCreate: Set<URL> = []
     private var urlsToRemove: Set<URL> = []
+    private var removalPaths: Set<String> = []
     private var stagedFiles: [StagedFile] = []
 
     func createDirectory(at destination: URL) {
@@ -50,6 +51,7 @@ final class FileOutput {
 
     func removeFiles(at urls: Set<URL>) {
         urlsToRemove.formUnion(urls)
+        removalPaths.formUnion(urls.lazy.map(normalizedPath))
     }
 
     func write(_ lines: [String], to url: URL) throws {
@@ -70,10 +72,12 @@ final class FileOutput {
         stagedFiles.append(StagedFile(temporaryURL: tempURL, finalURL: url))
     }
 
+    private func normalizedPath(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().path.folding(options: .caseInsensitive, locale: nil)
+    }
+
     private func isScheduledForRemoval(_ url: URL) -> Bool {
-        guard !urlsToRemove.isEmpty else { return false }
-        let path = url.resolvingSymlinksInPath().path
-        return urlsToRemove.contains { $0.resolvingSymlinksInPath().path.caseInsensitiveCompare(path) == .orderedSame }
+        !removalPaths.isEmpty && removalPaths.contains(normalizedPath(url))
     }
 
     private func execute() throws {
