@@ -131,9 +131,14 @@ If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP r
 
 ### Encoding named fragments
 
-Use `Decodable` for response models that store named fragment properties, even when HTTP support is disabled.
-GraphQL returns the fragment's fields alongside the other selected fields. Swift's synthesized
-encoder would nest them under an extra key such as `__Details`.
+```graphql
+query Viewer { ...Details }
+fragment Details on Query { name }
+```
+
+| GraphQL response data (`Decodable`) | Synthesized Swift encoding (`Codable`, rejected) |
+| --- | --- |
+| `{"name":"Leia"}` | `{"__Details":{"name":"Leia"}}` |
 
 ## Files and schema sources
 
