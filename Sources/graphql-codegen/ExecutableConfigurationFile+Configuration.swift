@@ -2,39 +2,11 @@ import Foundation
 import GraphQLCodegen
 
 extension ExecutableConfigurationFile {
-    private static func deprecationPolicy(_ value: String) throws -> Configuration.Input.DeprecationPolicy {
-        switch value {
-        case "include":
-            .include
-        case "exclude":
-            .exclude
-        default:
-            throw ConfigurationError(description: "Unsupported deprecation policy: \(value)")
+    private static func option<T: RawRepresentable>(_ value: String, name: String) throws -> T where T.RawValue == String {
+        guard let option = T(rawValue: value) else {
+            throw ConfigurationError(description: "Unsupported \(name): \(value)")
         }
-    }
-
-    private static func accessLevel(_ value: String) throws -> Configuration.Output.AccessLevel {
-        switch value {
-        case "internal":
-            .internal
-        case "public":
-            .public
-        default:
-            throw ConfigurationError(description: "Unsupported access level: \(value)")
-        }
-    }
-
-    private static func casing(
-        _ value: String
-    ) throws -> Configuration.Output.Schema.Enums.CaseConversion.Case {
-        switch value {
-        case "lowerCamel":
-            .lowerCamel
-        case "macro":
-            .macro
-        default:
-            throw ConfigurationError(description: "Unsupported enum case conversion: \(value)")
-        }
+        return option
     }
 
     /// Converts this file representation into a configuration, resolving relative file URLs.
@@ -57,7 +29,7 @@ extension ExecutableConfigurationFile {
             documentDirectories: resolveDocumentDirectories(relativeTo: directory)
         )
         if let deprecationPolicy = input.deprecationPolicy {
-            configuredInput.deprecationPolicy = try Self.deprecationPolicy(deprecationPolicy)
+            configuredInput.deprecationPolicy = try Self.option(deprecationPolicy, name: "deprecation policy")
         }
 
         var configuredOutput = try Configuration.Output.output(
@@ -155,8 +127,8 @@ extension ExecutableConfigurationFile {
             }
             if let caseConversion = enums.caseConversion {
                 schema.enums.caseConversion = try .conversion(
-                    from: Self.casing(caseConversion.from),
-                    to: Self.casing(caseConversion.to)
+                    from: Self.option(caseConversion.from, name: "enum case conversion"),
+                    to: Self.option(caseConversion.to, name: "enum case conversion")
                 )
             }
         }
@@ -169,7 +141,7 @@ extension ExecutableConfigurationFile {
             }
         }
         if let accessLevel = output.schema.accessLevel {
-            schema.accessLevel = try Self.accessLevel(accessLevel)
+            schema.accessLevel = try Self.option(accessLevel, name: "access level")
         }
         return schema
     }
@@ -236,7 +208,7 @@ extension ExecutableConfigurationFile {
             }
         }
         if let accessLevel = configuredDocuments.accessLevel {
-            documents.accessLevel = try Self.accessLevel(accessLevel)
+            documents.accessLevel = try Self.option(accessLevel, name: "access level")
         }
         if let memberwiseInitializer = configuredDocuments.memberwiseInitializer {
             documents.memberwiseInitializer = memberwiseInitializer
@@ -265,7 +237,7 @@ extension ExecutableConfigurationFile {
             support.header = nil
         }
         if let accessLevel = output.support.accessLevel {
-            support.accessLevel = try Self.accessLevel(accessLevel)
+            support.accessLevel = try Self.option(accessLevel, name: "access level")
         }
         if let httpSupport = output.support.httpSupport {
             if httpSupport.enabled == false {
