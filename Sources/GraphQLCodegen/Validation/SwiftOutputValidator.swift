@@ -6,6 +6,8 @@ struct SwiftOutputValidator {
         let responseKey: String?
     }
 
+    private static let enumWrapper = SwiftTypeIdentifier(swiftName: "GraphQLEnum")
+
     private let outputPlan: CodegenOutputPlan
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
 
@@ -66,20 +68,27 @@ struct SwiftOutputValidator {
                 Include deprecated fields or add a non-deprecated field to the schema.
                 """)
             case .inputObject(let input):
-                if output.schema.accessLevel == .public, output.support.accessLevel == .internal {
-                    try validatePublicInput(input)
-                }
+                try validateInput(input)
             }
         }
     }
 
-    private func validatePublicInput(_ input: Schema.InputObject) throws {
+    private func validateInput(_ input: Schema.InputObject) throws {
+        let output = configuration.output
+        let decodes = output.schema.inputObjects.conformances.contains { SwiftConformanceName(source: $0).includesDecodable }
         for field in input.ast.inputFields {
             let type = field.type.typeName
             let usesSupport = input.ast.isOneOf
                 ? type.required.usesNullableWrapper
                 : type.usesNullableWrapper || field.defaultValue != nil
-            if usesSupport {
+            guard usesSupport else { continue }
+            if decodes {
+                throw Codegen.Error(description: """
+                Input '\(input.ast.name).\(field.name)' uses an encode-only nullable or default-value wrapper.
+                Remove Decodable or replace Codable with Encodable in schema.inputObjects.conformances.
+                """)
+            }
+            if output.schema.accessLevel == .public, output.support.accessLevel == .internal {
                 throw Codegen.Error(description: """
                 Public input '\(input.ast.name).\(field.name)' exposes an internal support type.
                 Set support.accessLevel to public or make the schema internal.
@@ -158,7 +167,16 @@ struct SwiftOutputValidator {
                 responseKey: nil
             )
         }
+        let decodesVariables = configuration.output.documents.operations.variables.conformances.contains {
+            SwiftConformanceName(source: $0).includesDecodable
+        }
         for variableDefinition in variableDefinitions {
+            if decodesVariables, variableDefinition.type.typeName.usesNullableWrapper || variableDefinition.defaultValue != nil {
+                throw Codegen.Error(description: """
+                Variable '$\(variableDefinition.variable.name.value)' uses an encode-only nullable or default-value wrapper.
+                Remove Decodable or replace Codable with Encodable in operations.variables.conformances.
+                """)
+            }
             if variableDefinition.variable.name.value == "extensions" {
                 throw Codegen.Error(description: """
                 \(document.url.path)
@@ -188,6 +206,14 @@ struct SwiftOutputValidator {
         in documentURL: URL
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
+        let encodes = conformances.contains { SwiftConformanceName(source: $0).includesEncodable }
+        if encodes, typePlan.hasFragments {
+            throw Codegen.Error(description: """
+            \(documentURL.path)
+            Synthesized encoding would nest fragment properties under keys absent from the GraphQL response.
+            Remove Encodable or replace Codable with Decodable on this response model.
+            """)
+        }
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
         for declaration in typePlan.declarations {
             switch declaration.origin {
@@ -224,8 +250,15 @@ struct SwiftOutputValidator {
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, _):
+                let references = generatedTypeReferences(in: field.type)
+                if encodes, references.contains(Self.enumWrapper) {
+                    throw Codegen.Error(description: """
+                    Response field '\(responseKey)' uses GraphQLEnum, which only supports decoding.
+                    Remove Encodable or replace Codable with Decodable on this response model.
+                    """)
+                }
                 try validateReferences(
-                    generatedTypeReferences(in: field.type),
+                    references,
                     shadowedBy: typesVisibleInScope,
                     source: "Response key: \(responseKey)",
                     documentURL: documentURL
@@ -295,7 +328,7 @@ struct SwiftOutputValidator {
                 references.insert(typeName)
             }
             if isEnum {
-                references.insert(SwiftTypeIdentifier(swiftName: "GraphQLEnum"))
+                references.insert(Self.enumWrapper)
             }
             return references
         case .map:

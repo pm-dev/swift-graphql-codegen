@@ -939,6 +939,42 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func checksCodableAgainstTheSelectedResponseShape() async throws {
+        let schema = "enum Status { ACTIVE } type Query { name: String! values: [Status!]! }"
+        func configure(_ configuration: inout Configuration) {
+            configuration.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
+        }
+
+        try await runCodegen(document: "query Viewer { name }", schema: schema, configure: configure)
+        await expectCodegenError(containing: "uses GraphQLEnum") {
+            try await runCodegen(document: "query Viewer { values }", schema: schema, configure: configure)
+        }
+        await expectCodegenError(containing: "nest fragment properties") {
+            try await runCodegen(
+                document: "query Viewer { ...Details } fragment Details on Query { name }",
+                schema: schema,
+                configure: configure
+            )
+        }
+    }
+
+    @Test
+    func rejectsDecodingOfEncodeOnlyInputs() async {
+        let schema = "input Filter { id: Int! = 1 } type Query { name(filter: Filter): String }"
+        let document = "query Viewer($filter: Filter) { name(filter: $filter) }"
+        await expectCodegenError(containing: "Variable '$filter'") {
+            try await runCodegen(document: document, schema: schema) {
+                $0.output.documents.operations.variables.conformances = ["Codable", "Sendable"]
+            }
+        }
+        await expectCodegenError(containing: "Input 'Filter.id'") {
+            try await runCodegen(document: document, schema: schema) {
+                $0.output.schema.inputObjects.conformances = ["Codable", "Sendable"]
+            }
+        }
+    }
+
+    @Test
     func rejectsConflictingTopLevelTypeNames() async {
         await expectCodegenError(containing: "conflicting top-level Swift type names") {
             try await runCodegen(

@@ -127,6 +127,10 @@ Keep the defaults or include these conformances when HTTP support is enabled.
 - Response data needs `Decodable` and `Sendable`.
 - Variables need `Encodable` and `Sendable`.
 
+Use `Encodable` for inputs and variables with nullable or default-value wrappers.
+Use `Decodable` for response models with enums or named fragment properties.
+Synthesized encoding would nest fragment properties under extra keys.
+
 If you supply your own transport, set `HTTPSupport: nil` to disable these requirements.
 
 ## Files and schema sources
