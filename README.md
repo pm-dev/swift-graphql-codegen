@@ -252,8 +252,8 @@ With automatic or registered persistence enabled, each generated operation store
 in a Swift `static let`. Swift computes it on first access and shares it across requests and retries.
 The hash covers the exact UTF-8 bytes of `document`, including any formatting preserved by the generator.
 
-Regenerate support and operations together. If you implement `GraphQLOperation` by hand in a client
-with persistence enabled, use the same declaration as generated operations.
+Handwritten `GraphQLOperation` conformers get a default `operationIdentifier` that hashes the document
+on each access. For a fixed document, you can cache the identifier just like generated operations.
 
 ```swift
 static let operationIdentifier = computeOperationIdentifier()

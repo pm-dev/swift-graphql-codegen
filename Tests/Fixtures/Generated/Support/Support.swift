@@ -399,6 +399,11 @@ protocol GraphQLOperation: Sendable {
 }
 
 extension GraphQLOperation {
+    /// Handwritten operations hash on access. Generated operations cache this value in a static let.
+    static var operationIdentifier: String {
+        computeOperationIdentifier()
+    }
+
     static func computeOperationIdentifier() -> String {
         let digits = Array("0123456789abcdef")
         let characters = SHA256.hash(data: Array(document.utf8)).flatMap { byte in

@@ -277,7 +277,6 @@ private struct OverflowProbeSubscription: GraphQLSubscription {
 
     static let operationName: String? = "OverflowProbe"
     static let document = "subscription OverflowProbe { stateChanged }"
-    static let operationIdentifier = computeOperationIdentifier()
 
     let variables: Never? = nil
     let extensions: [String: Fixtures.AnyEncodable]? = nil

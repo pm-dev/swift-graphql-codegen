@@ -9,7 +9,6 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = nil
         static let document = "{viewer{id}}"
-        static let operationIdentifier = computeOperationIdentifier()
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -20,7 +19,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "CurrentUser"
         static let document = "query CurrentUser{viewer{id}}"
-        static let operationIdentifier = computeOperationIdentifier()
+        static let operationIdentifier = "custom-identifier"
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -31,7 +30,6 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "Described"
         static let document = "query Described{viewer{id}}"
-        static let operationIdentifier = computeOperationIdentifier()
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -55,7 +53,6 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "Parameterized"
         static let document = "query Parameterized($includeDetails:Boolean!){viewer{id}}"
-        static let operationIdentifier = computeOperationIdentifier()
 
         let variables = Variables(includeDetails: true)
         let extensions: [String: Fixtures.AnyEncodable]? = [
@@ -79,7 +76,7 @@ struct DefaultURLQueryEncoderTests {
     }
 
     @Test
-    func persistedHashUsesDocument() throws {
+    func handwrittenQueryDefaultsToDocumentHash() throws {
         let queryItems = try DefaultURLQueryEncoder().encode(
             operation: DescribedQuery(),
             automaticPersistedOperationPhase: .initialRequestWithHash
@@ -94,13 +91,16 @@ struct DefaultURLQueryEncoderTests {
     }
 
     @Test
-    func omitsDocumentFromPersistedQuery() throws {
+    func persistedQueryUsesExplicitIdentifierAndOmitsDocument() throws {
         let queryItems = try DefaultURLQueryEncoder().encode(
             operation: CurrentUserQuery(),
             automaticPersistedOperationPhase: .initialRequestWithHash
         )
 
         #expect(queryItems.map(\.name) == ["operationName", "extensions"])
+        let value = try #require(queryItems.first { $0.name == "extensions" }?.value)
+        let extensions = try JSONDecoder().decode(PersistedExtensions.self, from: Data(value.utf8))
+        #expect(extensions.persistedQuery.sha256Hash == CurrentUserQuery.operationIdentifier)
     }
 
     @Test

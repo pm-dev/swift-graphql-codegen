@@ -83,6 +83,11 @@ struct GraphQLOperationWriter: SupportOutput {
         guard configuration.output.support.HTTPSupport?.persistedOperations != nil else { return "" }
         return """
 
+            /// Handwritten operations hash on access. Generated operations cache this value in a static let.
+            \(accessLevel)static var operationIdentifier: \(types[.string]) {
+                computeOperationIdentifier()
+            }
+
             \(accessLevel)static func computeOperationIdentifier() -> \(types[.string]) {
                 let digits = \(types[.array])("0123456789abcdef")
                 let characters = \(types[.sha256]).hash(data: \(types[.array])(document.utf8)).flatMap { byte in
