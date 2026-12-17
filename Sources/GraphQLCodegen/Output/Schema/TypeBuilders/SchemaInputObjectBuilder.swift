@@ -36,10 +36,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             builder.addLine("\(indirect)case \(identifier(inputField.name))(\(typeName))")
         }
 
-        let includesDecodable = configuration.output.schema.inputObjects.conformances.contains { conformance in
-            SwiftConformanceName(source: conformance).includesDecodable
-        }
-        if includesDecodable {
+        let conformances = configuration.output.schema.inputObjects.conformances.map { SwiftConformanceName(source: $0) }
+        if conformances.contains(where: { $0.includesDecodable }) {
             addDecodableInitializer(
                 to: &builder,
                 accessLevel: accessLevel,
@@ -48,17 +46,19 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             )
         }
 
-        builder.addEmptyLine()
-        builder.addLine("\(accessLevel)func encode(to encoder: \(types[.encoder])) throws {")
-        builder.addLine("\(indentation)var container = encoder.container(keyedBy: __CodingKeys.self)")
-        builder.addLine("\(indentation)switch self {")
-        for inputField in inputObject.ast.inputFields {
-            let caseName = identifier(inputField.name)
-            builder.addLine("\(indentation)case .\(caseName)(let value):")
-            builder.addLine("\(indentation)\(indentation)try container.encode(value, forKey: .\(caseName))")
+        if conformances.contains(where: { $0.includesEncodable }) {
+            builder.addEmptyLine()
+            builder.addLine("\(accessLevel)func encode(to encoder: \(types[.encoder])) throws {")
+            builder.addLine("\(indentation)var container = encoder.container(keyedBy: __CodingKeys.self)")
+            builder.addLine("\(indentation)switch self {")
+            for inputField in inputObject.ast.inputFields {
+                let caseName = identifier(inputField.name)
+                builder.addLine("\(indentation)case .\(caseName)(let value):")
+                builder.addLine("\(indentation)\(indentation)try container.encode(value, forKey: .\(caseName))")
+            }
+            builder.addLine("\(indentation)}")
+            builder.addLine("}")
         }
-        builder.addLine("\(indentation)}")
-        builder.addLine("}")
 
         builder.addEmptyLine()
         builder.addLine("private enum __CodingKeys: String, \(types[.codingKey]) {")
@@ -80,9 +80,17 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             builder.addLine(suppression)
         }
         builder.addLine("\(accessLevel)init(from decoder: \(types[.decoder])) throws {")
-        builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __CodingKeys.self)")
+        // Enum coding keys discard unknown fields before allKeys can count them.
+        builder.addLine("\(indentation)struct __InputKey: \(types[.codingKey]) {")
+        builder.addLine("\(indentation)\(indentation)let stringValue: String")
+        builder.addLine("\(indentation)\(indentation)let intValue: Int? = nil")
+        builder.addLine("\(indentation)\(indentation)init(stringValue: String) { self.stringValue = stringValue }")
+        builder.addLine("\(indentation)\(indentation)init?(intValue: Int) { return nil }")
+        builder.addLine("\(indentation)}")
+        builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __InputKey.self)")
         builder.addLine("\(indentation)let keys = container.allKeys")
-        builder.addLine("\(indentation)guard keys.count == 1, let key = keys.first else {")
+        builder.addLine("\(indentation)guard keys.count == 1, let key = keys.first,")
+        builder.addLine("\(indentation)      let field = __CodingKeys(rawValue: key.stringValue) else {")
         builder.addLine("\(indentation)\(indentation)throw \(types[.decodingError]).dataCorrupted(")
         builder.addLine("\(indentation)\(indentation)\(indentation)\(types[.decodingError]).Context(")
         builder.addLine("\(indentation)\(indentation)\(indentation)\(indentation)codingPath: decoder.codingPath,")
@@ -93,14 +101,14 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)\(indentation)\(indentation))")
         builder.addLine("\(indentation)\(indentation))")
         builder.addLine("\(indentation)}")
-        builder.addLine("\(indentation)switch key {")
+        builder.addLine("\(indentation)switch field {")
         for inputField in inputObject.ast.inputFields {
             let typeName = inputField.type.typeName.required.inputTypeName(using: types, hasDefaultValue: false)
             let caseName = identifier(inputField.name)
             builder.addLine("\(indentation)case .\(caseName):")
             builder.addLine(
                 "\(indentation)\(indentation)self = .\(caseName)(" +
-                    "try container.decode(\(typeName).self, forKey: .\(caseName)))"
+                    "try container.decode(\(typeName).self, forKey: key))"
             )
         }
         builder.addLine("\(indentation)}")
