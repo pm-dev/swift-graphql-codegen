@@ -218,6 +218,16 @@ By default, codegen warns when an operation uses a deprecated directive or argum
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
 deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
 
+### Execution results
+
+Switch on `result.outcome` to handle `.success(data)`, `.partial(data, errors: errors)`, and
+`.failure(errors: errors)`. You can also read `result.data` and `result.errors` independently.
+All three outcomes preserve `result.extensions`.
+
+With data present, missing, null, or empty `errors` produce a success with `result.errors == nil`.
+Without usable data, the decoder requires at least one error. An explicit `"data": null` indicates
+an execution failure. An absent `data` key indicates a request error, which `URLSession.request` throws.
+
 ### Conditional selections
 
 When selections of the same object merge, fields contributed only by a conditional branch

@@ -116,9 +116,28 @@ public enum GraphQLNullable<T>: Encodable, Hashable, Sendable where T: Encodable
 
 public enum GraphQLResponse<Data>: Decodable, Sendable where Data: Decodable, Data: Sendable {
     public struct ExecutionResult: Sendable {
-        public let data: Data?
-        public let errors: [GraphQLError]?
+        public enum Outcome: Sendable {
+            case success(Data)
+            case partial(Data, errors: [GraphQLError])
+            case failure(errors: [GraphQLError])
+        }
+
+        public let outcome: Outcome
         public let extensions: [String: JSONValue]?
+
+        public var data: Data? {
+            switch outcome {
+            case .success(let data), .partial(let data, _): data
+            case .failure: nil
+            }
+        }
+
+        public var errors: [GraphQLError]? {
+            switch outcome {
+            case .success: nil
+            case .partial(_, let errors), .failure(let errors): errors
+            }
+        }
     }
 
     public struct RequestError: Error, Sendable {
@@ -137,40 +156,26 @@ public enum GraphQLResponse<Data>: Decodable, Sendable where Data: Decodable, Da
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let errors = container.contains(.errors) ? try container.decode([GraphQLError].self, forKey: .errors) : nil
+        let errors = try container.decodeIfPresent([GraphQLError].self, forKey: .errors) ?? []
         let extensions = try container.decodeIfPresent([String: JSONValue].self, forKey: .extensions)
-        if container.contains(.data) {
-            let data = try container.decodeIfPresent(Data.self, forKey: .data)
-            guard errors?.isEmpty != true, data != nil || errors != nil else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .errors,
-                    in: container,
-                    debugDescription: """
-                    A null result requires errors. If present, errors must be a non-empty list.
-                    https://spec.graphql.org/September2025/#sec-Execution-Result
-                    """
-                )
-            }
-            self = .executionResult(
-                GraphQLResponse<Data>.ExecutionResult(
-                    data: data,
-                    errors: errors,
-                    extensions: extensions
-                )
-            )
+        let outcome: ExecutionResult.Outcome
+        if let data = try container.decodeIfPresent(Data.self, forKey: .data) {
+            outcome = errors.isEmpty ? .success(data) : .partial(data, errors: errors)
         } else {
-            guard let errors, !errors.isEmpty else {
+            guard !errors.isEmpty else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .errors,
                     in: container,
-                    debugDescription: """
-                    If the data entry in the response is not present, the errors entry in the response must not be empty
-                    https://spec.graphql.org/September2025/#sec-Request-Error-Result
-                    """
+                    debugDescription: "A response with null or missing data requires a non-empty list of errors."
                 )
             }
-            self = .requestError(RequestError(errors: errors, extensions: extensions))
+            guard container.contains(.data) else {
+                self = .requestError(RequestError(errors: errors, extensions: extensions))
+                return
+            }
+            outcome = .failure(errors: errors)
         }
+        self = .executionResult(ExecutionResult(outcome: outcome, extensions: extensions))
     }
 }
 
