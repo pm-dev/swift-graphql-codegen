@@ -16,8 +16,9 @@ extension Configuration.Output.Support {
         /// - Parameters:
         ///   - enableGETQueries: Pass `true` to enable making `query` operation requests using the HTTP GET
         ///   method. Passing `false` will ensure all operation requests are made using the HTTP POST method
-        ///   - persistedOperations: Controls whether generated HTTP requests use automatic or registered persisted
-        ///   operations. Pass `nil` to include the full operation document in every request.
+        ///   - persistedOperations: By default (`nil`), requests include the full operation document.
+        ///   Choose `.automatic` for servers that support automatic persisted queries or `.registered()`
+        ///   for operations registered with the server.
         ///   - subscriptionSupport: Pass `true` to enable support for subscription operations via GraphQL over Server-Sent Events:
         ///   https://github.com/enisdenjo/graphql-sse/blob/master/PROTOCOL.md#distinct-connections-mode. If your
         ///   graphql documents include one or more subscription operations, this will add a `subscribe` function to the generated URLSession
@@ -26,7 +27,7 @@ extension Configuration.Output.Support {
         /// - Returns: A new `HTTPSupport` instance to be passed to the `Support.support` factory function.
         public static func httpSupport(
             enableGETQueries: Bool = false,
-            persistedOperations: PersistedOperations? = .automatic,
+            persistedOperations: PersistedOperations? = nil,
             subscriptionSupport: Bool = false
         ) -> HTTPSupport {
             HTTPSupport(

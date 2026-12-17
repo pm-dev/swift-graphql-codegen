@@ -101,7 +101,19 @@ struct ExecutableConfigurationFileTests {
     }
 
     @Test
-    func decodesExplicitHTTPSupportAndPersistedOperationChoices() throws {
+    func decodesHTTPSupportAndPersistedOperationChoices() throws {
+        let defaults = try configuration(httpSupport: "{}")
+        let httpSupport = try #require(defaults.output.support.HTTPSupport)
+        #expect(httpSupport.persistedOperations == nil)
+
+        let automatic = try configuration(
+            httpSupport: #"{"persistedOperations":{"strategy":"automatic"}}"#
+        )
+        guard case .automatic? = automatic.output.support.HTTPSupport?.persistedOperations else {
+            Issue.record("Expected automatic persisted operations")
+            return
+        }
+
         let disabledHTTP = try configuration(httpSupport: #"{"enabled":false}"#)
         #expect(disabledHTTP.output.support.HTTPSupport == nil)
 
