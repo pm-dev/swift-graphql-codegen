@@ -33,7 +33,7 @@ enum GraphQLEnum<T>: Decodable, Hashable, Sendable where T: Hashable & RawRepres
     }
 }
 
-/// https://spec.graphql.org/September2025/#sec-Errors
+/// https://spec.graphql.org/September2026/#sec-Errors
 struct GraphQLError: Decodable, Sendable {
     struct Location: Decodable, Sendable {
         let line: Int
@@ -55,7 +55,6 @@ struct GraphQLError: Decodable, Sendable {
                     in: container,
                     debugDescription: """
                     Path segments that represent fields should be strings, and path segments that represent list indices should be non-negative integers.
-                    https://spec.graphql.org/September2025/#sec-Response-Position
                     """
                 )
             }
@@ -322,16 +321,16 @@ private func persistedOperationHash(_ document: String) -> String {
 protocol GraphQLOperation: Sendable {
 
     /// The optional name of the operation.
-    /// https://spec.graphql.org/September2025/#sel-FAFTDCFABAADFCBAAD-zM
+    /// https://spec.graphql.org/September2026/#sec-Execution
     static var operationName: String? { get }
 
     /// The executable string operated on by a GraphQL service, containing
     /// an operation definition and zero or more fragment definitions.
-    /// https://spec.graphql.org/September2025/#sec-Document
+    /// https://spec.graphql.org/September2026/#sec-Document
     static var document: String { get }
 
     /// The parameterized variables to execute the operation with.
-    /// https://spec.graphql.org/September2025/#sec-Language.Variables
+    /// https://spec.graphql.org/September2026/#sec-Language.Variables
     var variables: Variables { get }
 
     /// The operation's variables erased for request encoding.

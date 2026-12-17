@@ -5,7 +5,7 @@ struct GraphQLErrorWriter: SupportOutput {
 
     var source: String {
         """
-        /// https://spec.graphql.org/September2025/#sec-Errors
+        /// https://spec.graphql.org/September2026/#sec-Errors
         \(accessLevel)struct GraphQLError: \(types[.decodable]), \(types[.sendable]) {
             \(accessLevel)struct Location: \(types[.decodable]), \(types[.sendable]) {
                 \(accessLevel)let line: Int
@@ -27,7 +27,6 @@ struct GraphQLErrorWriter: SupportOutput {
                             in: container,
                             debugDescription: \"\"\"
                             Path segments that represent fields should be strings, and path segments that represent list indices should be non-negative integers.
-                            https://spec.graphql.org/September2025/#sec-Response-Position
                             \"\"\"
                         )
                     }
