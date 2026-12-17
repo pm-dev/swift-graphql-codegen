@@ -41,8 +41,8 @@ extension SwiftStructBuilder {
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, let condition):
-                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == nil)
-                let conditionalField = condition != nil ? field.asOptional() : field
+                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == .always)
+                let conditionalField = condition == .always ? field : field.asOptional()
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
@@ -66,7 +66,7 @@ extension SwiftStructBuilder {
                     name: responseKey,
                     value: .unassigned(
                         type: SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source +
-                            (condition != nil ? "?" : ""),
+                            (condition == .always ? "" : "?"),
                         initialized: configuration.output.documents.memberwiseInitializer ?
                             .direct(defaultValue: nil) : nil
                     )
@@ -184,7 +184,7 @@ extension SwiftStructBuilder {
                 var assignment = "self.\(identifier(responseKey)) = "
                 var decode = "try container."
                 let typename: String
-                if condition != nil {
+                if condition != .always {
                     decode.append("decodeIfPresent(")
                     typename = field.asNonOptional().sourceTypeName(responseKey: responseKey, types: types).formatted()
                 } else {
@@ -208,7 +208,7 @@ extension SwiftStructBuilder {
         }
         if selectionSet.contains(where: { _, selection in
             guard case .fragmentSpread(_, let condition) = selection else { return false }
-            return condition?.dependsOnDirectiveVariables == true
+            return condition.dependsOnDirectiveVariables
         }) {
             let indentation = configuration.output.indentation.string
             initializerBody.append(contentsOf: [
@@ -227,7 +227,7 @@ extension SwiftStructBuilder {
             case .fragmentSpread(let fragmentSpreadName, let condition):
                 let fragmentTypeName = SwiftTypeIdentifier(capitalizing: fragmentSpreadName).source
                 var assignment = "self.\(identifier(responseKey)) = "
-                if let condition {
+                if condition != .always {
                     if condition.requiresCurrentTypename, !hasNonnilTypenameField {
                         throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: fragmentSpreadName)
                     }
@@ -253,7 +253,8 @@ extension SwiftStructBuilder {
 
     private func fragmentConditionSource(_ condition: SelectionCondition) -> String {
         switch condition {
-        case .literal(let value): return String(value)
+        case .always: return "true"
+        case .never: return "false"
         case .typename(let typename):
             return "__typename == \(SwiftSource(value: typename).singleLineStringLiteral)"
         case .ancestorTypename(let typename, let levelsUp):
@@ -277,7 +278,7 @@ extension SwiftStructBuilder {
         for selection in selectionSet.values {
             switch selection {
             case .fragmentSpread(let name, let condition):
-                if condition?.dependsOnAncestorTypename(levelsUp: levelsUp) == true { return name }
+                if condition.dependsOnAncestorTypename(levelsUp: levelsUp) { return name }
             case .field(let field, _):
                 guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
                 let nextLevelsUp = levelsUp.map { $0 + 1 }

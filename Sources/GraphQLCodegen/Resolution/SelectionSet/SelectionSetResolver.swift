@@ -6,11 +6,11 @@ struct SelectionSetResolver {
         case always
         case typename(String)
 
-        var condition: SelectionCondition? {
+        var condition: SelectionCondition {
             switch self {
             case .abstract(let names): SelectionCondition.any(names.sorted().map(SelectionCondition.typename))
             case .typename(let name): .typename(name)
-            case .always: nil
+            case .always: .always
             }
         }
     }
@@ -19,7 +19,7 @@ struct SelectionSetResolver {
     let selectionSet: GraphQLAST.SelectionSet
     let schema: Schema
     let documents: Documents
-    var inheritedDirectives: SelectionCondition?
+    var inheritedDirectives: SelectionCondition = .always
 
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
     /// https://spec.graphql.org/September2025/#sec-Field-Collection
@@ -28,7 +28,7 @@ struct SelectionSetResolver {
             selectionSet: selectionSet,
             onType: onType,
             typeCondition: .always,
-            directiveCondition: nil
+            directiveCondition: .always
         )
     }
 
@@ -36,15 +36,15 @@ struct SelectionSetResolver {
         selectionSet: GraphQLAST.SelectionSet,
         onType: Schema.SelectionSet,
         typeCondition: TypeCondition,
-        directiveCondition: SelectionCondition?
+        directiveCondition: SelectionCondition
     ) throws -> ResolvedSelectionSet {
         var resolvedSelectionSet = ResolvedSelectionSet()
         for selection in selectionSet.selections {
             let directives = SelectionCondition.all(
-                [directiveCondition, self.directiveCondition(for: selection)].compactMap { $0 }
+                [directiveCondition, self.directiveCondition(for: selection)]
             )
             // A separate named fragment can supply the same object even when this path is skipped.
-            let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives].compactMap { $0 })
+            let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives])
             switch selection {
             case .field(let field):
                 guard field.alias?.value != "__typename" else {
@@ -62,7 +62,7 @@ struct SelectionSetResolver {
                     documents: documents,
                     fragmentDirectives: fragmentDirectives
                 ).resolve()
-                let condition = SelectionCondition.all([typeCondition.condition, directives].compactMap { $0 })
+                let condition = SelectionCondition.all([typeCondition.condition, directives])
                 try resolvedSelectionSet.addSelection(
                     .field(resolvedField, condition: condition),
                     responseKey: field.responseKey
@@ -81,7 +81,7 @@ struct SelectionSetResolver {
                 switch fragmentTypeCondition {
                 case .always, .typename:
                     let condition = SelectionCondition.all(
-                        [fragmentTypeCondition.condition, fragmentDirectives].compactMap { $0 }
+                        [fragmentTypeCondition.condition, fragmentDirectives]
                     )
                     try resolvedSelectionSet.addSelection(
                         .fragmentSpread(fragmentName, condition: condition),
@@ -117,20 +117,21 @@ struct SelectionSetResolver {
         return resolvedSelectionSet
     }
 
-    private func directiveCondition(for selection: GraphQLAST.Selection) -> SelectionCondition? {
-        let conditions = selection.directives.compactMap { directive -> SelectionCondition? in
+    private func directiveCondition(for selection: GraphQLAST.Selection) -> SelectionCondition {
+        let conditions = selection.directives.map { directive -> SelectionCondition in
             let name = directive.name.value
             guard name == "include" || name == "skip",
                   let argument = directive.arguments?.first(where: { $0.name.value == "if" }) else {
-                return nil
+                return .always
             }
             switch argument.value {
             case .boolean(let boolean):
-                return .literal(name == "include" ? boolean.value : !boolean.value)
+                let included = name == "include" ? boolean.value : !boolean.value
+                return included ? .always : .never
             case .variable(let variable):
                 return name == "include" ? .include(variable.name.value) : .skip(variable.name.value)
             default:
-                return nil
+                return .always
             }
         }
         return SelectionCondition.all(conditions)

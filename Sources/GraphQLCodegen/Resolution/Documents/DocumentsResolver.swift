@@ -129,9 +129,7 @@ struct DocumentsResolver {
             for selection in selectionSet.values {
                 switch selection {
                 case .fragmentSpread(let name, let condition):
-                    if let condition {
-                        names.formUnion(condition.directiveVariableNames)
-                    }
+                    names.formUnion(condition.directiveVariableNames)
                     guard visitedFragments.insert(name).inserted,
                           let fragment = resolvedFragments[name] else { continue }
                     selectionSets.append(fragment.resolvedSelectionSet)
@@ -175,7 +173,7 @@ struct DocumentsResolver {
             for selection in selectionSet.values {
                 switch selection {
                 case .fragmentSpread(let name, let condition):
-                    if condition?.dependsOnAncestorTypename() == true {
+                    if condition.dependsOnAncestorTypename() {
                         usage.requiresResponseDecodingContext = true
                     }
                     guard usage.fulfilledFragments.insert(name).inserted else { continue }

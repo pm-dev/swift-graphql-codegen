@@ -6,7 +6,7 @@ struct FieldResolver {
     let schema: Schema
     let schemaCoordinate: SchemaCoordinate
     let documents: Documents
-    let fragmentDirectives: SelectionCondition?
+    let fragmentDirectives: SelectionCondition
 
     func resolve() throws -> ResolvedField {
         try ResolvedField(
