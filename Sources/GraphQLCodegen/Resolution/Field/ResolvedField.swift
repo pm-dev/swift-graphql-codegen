@@ -2,7 +2,7 @@ import OrderedCollections
 
 struct ResolvedField {
     let type: ResolvedFieldType
-    let coordinatesByDeprecationReason: [String: Set<String>]
+    let coordinatesByDeprecationReason: OrderedDictionary<String, OrderedSet<String>>
     let description: String?
 
     var deprecation: Deprecation? {
@@ -10,11 +10,11 @@ struct ResolvedField {
         guard coordinatesByDeprecationReason.count > 1 else { return Deprecation(reason: reason) }
 
         var message = ""
-        for (reason, coordinates) in coordinatesByDeprecationReason.sorted(by: { $0.key < $1.key }) {
+        for (reason, coordinates) in coordinatesByDeprecationReason {
             if let last = message.last {
                 message += last.isPunctuation ? " " : ". "
             }
-            message += "\(coordinates.sorted().joined(separator: ", ")): \(reason)"
+            message += "\(coordinates.joined(separator: ", ")): \(reason)"
         }
         return Deprecation(reason: message)
     }

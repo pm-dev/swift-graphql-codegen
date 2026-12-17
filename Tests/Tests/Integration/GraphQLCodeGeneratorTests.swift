@@ -223,13 +223,13 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
-    func mergesFieldsWithDifferentDeprecations() async throws {
+    func groupsFieldDeprecationsInSelectionOrder() async throws {
         let output = try await runCodegen(
             document: """
             query Viewer {
               hero {
-                ... on Human { name legacy }
                 ... on Jedi { name legacy }
+                ... on Human { name legacy }
                 ... on Droid { name legacy }
               }
             }
@@ -244,7 +244,7 @@ struct GraphQLCodeGeneratorTests {
         )
 
         #expect(output.contains("let name: String"))
-        #expect(output.contains(#"message: "Human.legacy: Use id. Droid.legacy, Jedi.legacy: Use model""#))
+        #expect(output.contains(#"message: "Jedi.legacy, Droid.legacy: Use model. Human.legacy: Use id""#))
         #expect(output.components(separatedBy: "@available(*, deprecated").count == 2)
     }
 
