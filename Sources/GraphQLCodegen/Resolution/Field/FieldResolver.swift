@@ -11,7 +11,9 @@ struct FieldResolver {
     func resolve() throws -> ResolvedField {
         try ResolvedField(
             type: resolveFieldType(schema.fieldType(fieldSchema)),
-            deprecation: fieldSchema.deprecation,
+            coordinatesByDeprecationReason: fieldSchema.deprecation.map {
+                [$0.reason: [schemaCoordinate.description]]
+            } ?? [:],
             description: fieldSchema.description
         )
     }

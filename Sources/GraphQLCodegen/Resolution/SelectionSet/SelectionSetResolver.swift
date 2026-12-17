@@ -58,7 +58,7 @@ struct SelectionSetResolver {
                 }
                 let resolvedField = field.name.value == "__typename" ? ResolvedField(
                     type: .scalar(typeName: "String", isEnum: false),
-                    deprecation: nil,
+                    coordinatesByDeprecationReason: [:],
                     description: nil
                 ) : try FieldResolver(
                     fieldSelection: field,

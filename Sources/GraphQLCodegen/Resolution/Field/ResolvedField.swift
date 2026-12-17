@@ -1,22 +1,32 @@
 import OrderedCollections
 
 struct ResolvedField {
-    private enum MergeError: Error {
-        case incompatibleFields(ResolvedField, ResolvedField)
-    }
-
     let type: ResolvedFieldType
-    let deprecation: Deprecation?
+    let coordinatesByDeprecationReason: [String: Set<String>]
     let description: String?
+
+    var deprecation: Deprecation? {
+        guard let reason = coordinatesByDeprecationReason.keys.first else { return nil }
+        guard coordinatesByDeprecationReason.count > 1 else { return Deprecation(reason: reason) }
+
+        var message = ""
+        for (reason, coordinates) in coordinatesByDeprecationReason.sorted(by: { $0.key < $1.key }) {
+            if let last = message.last {
+                message += last.isPunctuation ? " " : ". "
+            }
+            message += "\(coordinates.sorted().joined(separator: ", ")): \(reason)"
+        }
+        return Deprecation(reason: message)
+    }
 
     func merging(
         with other: ResolvedField,
         conditions: SelectionMergeConditions
     ) throws -> ResolvedField {
-        guard deprecation == other.deprecation
-        else {
-            throw MergeError.incompatibleFields(self, other)
-        }
+        // A merged property is deprecated only if every selection is deprecated.
+        let mergedReasons = coordinatesByDeprecationReason.isEmpty || other.coordinatesByDeprecationReason.isEmpty
+            ? [:]
+            : coordinatesByDeprecationReason.merging(other.coordinatesByDeprecationReason) { $0.union($1) }
         var descriptions = OrderedSet<String>()
         if let description {
             descriptions.append(description)
@@ -26,7 +36,7 @@ struct ResolvedField {
         }
         return try ResolvedField(
             type: type.merging(with: other.type, conditions: conditions),
-            deprecation: deprecation,
+            coordinatesByDeprecationReason: mergedReasons,
             description: descriptions.joined(separator: "\n")
         )
     }
@@ -38,7 +48,7 @@ struct ResolvedField {
         case .list, .map, .scalar:
             ResolvedField(
                 type: .optional(innerType: type),
-                deprecation: deprecation,
+                coordinatesByDeprecationReason: coordinatesByDeprecationReason,
                 description: description
             )
         }
@@ -49,7 +59,7 @@ struct ResolvedField {
         case .optional(let innerType):
             ResolvedField(
                 type: innerType,
-                deprecation: deprecation,
+                coordinatesByDeprecationReason: coordinatesByDeprecationReason,
                 description: description
             )
         case .list, .map, .scalar:

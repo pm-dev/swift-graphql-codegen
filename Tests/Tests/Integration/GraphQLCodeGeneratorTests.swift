@@ -223,6 +223,32 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func mergesFieldsWithDifferentDeprecations() async throws {
+        let output = try await runCodegen(
+            document: """
+            query Viewer {
+              hero {
+                ... on Human { name legacy }
+                ... on Jedi { name legacy }
+                ... on Droid { name legacy }
+              }
+            }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            union Character = Human | Droid | Jedi
+            type Human { name: String! @deprecated legacy: String! @deprecated(reason: "Use id") }
+            type Jedi { name: String! legacy: String! @deprecated(reason: "Use model") }
+            type Droid { name: String! legacy: String! @deprecated(reason: "Use model") }
+            """
+        )
+
+        #expect(output.contains("let name: String"))
+        #expect(output.contains(#"message: "Human.legacy: Use id. Droid.legacy, Jedi.legacy: Use model""#))
+        #expect(output.components(separatedBy: "@available(*, deprecated").count == 2)
+    }
+
+    @Test
     func preservesConditionalityAcrossNestedTypeConditions() async throws {
         let output = try await runCodegen(
             document: """
