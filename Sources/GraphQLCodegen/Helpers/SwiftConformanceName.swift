@@ -1,35 +1,34 @@
 struct SwiftConformanceName {
-    let source: String
+    private let type: StandardLibraryType?
 
     var includesCaseIterable: Bool {
-        switch source {
-        case "CaseIterable", "Swift.CaseIterable", "Swift::CaseIterable": true
-        default: false
-        }
+        type == .caseIterable
     }
 
     var includesDecodable: Bool {
-        switch source {
-        case "Codable", "Decodable", "Swift.Codable", "Swift.Decodable", "Swift::Codable", "Swift::Decodable": true
-        default: false
-        }
+        type == .decodable || type == .codable
     }
 
     var includesEncodable: Bool {
-        switch source {
-        case "Codable", "Encodable", "Swift.Codable", "Swift.Encodable", "Swift::Codable", "Swift::Encodable": true
-        default: false
-        }
+        type == .encodable || type == .codable
     }
 
     var includesSendable: Bool {
-        switch source {
-        case "Sendable", "Swift.Sendable", "@unchecked Sendable", "@unchecked Swift.Sendable": true
-        default: false
-        }
+        type == .sendable
     }
 
     var usesCodingKeys: Bool {
         includesEncodable || includesDecodable
+    }
+
+    init(source: String) {
+        let unchecked = "@unchecked "
+        var name = source.trimmingPrefix(unchecked)
+        for prefix in ["Swift.", "Swift::"] where name.hasPrefix(prefix) {
+            name.removeFirst(prefix.count)
+            break
+        }
+        let type = StandardLibraryType(rawValue: String(name))
+        self.type = source.hasPrefix(unchecked) && type != .sendable ? nil : type
     }
 }

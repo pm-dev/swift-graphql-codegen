@@ -58,15 +58,13 @@ struct ConfigurationTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func acceptsEquivalentRequiredHTTPConformances(_ qualified: Bool) async {
+    @Test(arguments: ["", "Swift.", "Swift::"], [false, true])
+    func acceptsEquivalentRequiredHTTPConformances(_ prefix: String, codable: Bool) async {
+        let response = codable ? "Codable" : "Decodable"
+        let variables = codable ? "Codable" : "Encodable"
         let configuration = configuration(
-            responseDataConformances: qualified
-                ? ["Swift.Decodable", "@unchecked Swift.Sendable"]
-                : ["Codable", "Sendable"],
-            variableConformances: qualified
-                ? ["Swift.Encodable", "@unchecked Sendable"]
-                : ["Swift.Codable", "Swift.Sendable"]
+            responseDataConformances: [prefix + response, "@unchecked \(prefix)Sendable"],
+            variableConformances: [prefix + variables, "\(prefix)Sendable"]
         )
 
         await expectSchemaValidationError(for: configuration)
