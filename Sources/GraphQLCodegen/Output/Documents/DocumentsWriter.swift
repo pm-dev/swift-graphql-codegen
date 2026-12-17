@@ -11,7 +11,7 @@ struct DocumentsWriter {
             }
         }
 
-        init?(_ definition: ResolvedDefinition, in document: Document, fulfilledFragments: Set<String>) throws {
+        init(_ definition: ResolvedDefinition, in document: Document) throws {
             switch definition {
             case .operation(let operation):
                 let declaration = try GeneratedTypeDeclaration(
@@ -21,7 +21,6 @@ struct DocumentsWriter {
                 self = .operation(operation, declaration)
             case .fragment(let fragment):
                 let name = fragment.fragment.ast.name.value
-                guard fulfilledFragments.contains(name) else { return nil }
                 let declaration = GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(capitalizing: name),
                     origin: .fragment(name: name, file: fragment.fragment.file)
@@ -57,14 +56,13 @@ struct DocumentsWriter {
 
         init(
             _ resolvedDocument: ResolvedDocument,
-            outputLocation: Configuration.Output.DocumentOutputLocation,
-            fulfilledFragments: Set<String>
+            outputLocation: Configuration.Output.DocumentOutputLocation
         ) throws {
             let document = resolvedDocument.document
             self.document = document
             self.outputURL = outputLocation.outputURL(for: document)
-            self.definitions = try resolvedDocument.resolvedDefinitions.compactMap {
-                try DefinitionPlan($0, in: document, fulfilledFragments: fulfilledFragments)
+            self.definitions = try resolvedDocument.resolvedDefinitions.map {
+                try DefinitionPlan($0, in: document)
             }
         }
     }
@@ -77,11 +75,7 @@ struct DocumentsWriter {
 
     init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
         self.documentPlans = try resolvedDocuments.documents.map {
-            try DocumentPlan(
-                $0,
-                outputLocation: outputLocation,
-                fulfilledFragments: resolvedDocuments.fulfilledFragments
-            )
+            try DocumentPlan($0, outputLocation: outputLocation)
         }
     }
 

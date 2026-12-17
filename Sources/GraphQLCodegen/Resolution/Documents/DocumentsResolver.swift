@@ -17,9 +17,17 @@ struct DocumentsResolver {
         let resolvedFragments = try resolveFragments(usedFragments)
         let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments)
         let usage = try usage(in: resolvedDocuments, resolvedFragments: resolvedFragments)
+        let outputDocuments = resolvedDocuments.map { document in
+            let definitions = document.resolvedDefinitions.filter { definition in
+                switch definition {
+                case .operation: true
+                case .fragment(let fragment): usage.fulfilledFragments.contains(fragment.fragment.ast.name.value)
+                }
+            }
+            return ResolvedDocument(document: document.document, resolvedDefinitions: definitions)
+        }
         return try ResolvedDocuments(
-            documents: resolvedDocuments,
-            fulfilledFragments: usage.fulfilledFragments,
+            documents: outputDocuments,
             hasMutation: usage.hasMutation,
             hasSubscription: usage.hasSubscription,
             requiresIndirectNullable: requiresIndirectNullable(in: usage.usedTypes),
