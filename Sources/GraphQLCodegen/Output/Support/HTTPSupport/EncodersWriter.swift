@@ -101,17 +101,17 @@ struct EncodersWriter: SupportOutput {
         /// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
         \(accessLevel)struct URLEncodedQueryItem: \(types[.sendable]) {
             /// The unencoded parameter name.
-            \(accessLevel)let name: String
+            \(accessLevel)let name: \(types[.string])
 
             /// The unencoded parameter value.
-            \(accessLevel)let value: String
+            \(accessLevel)let value: \(types[.string])
 
-            \(accessLevel)init(name: String, value: String) {
+            \(accessLevel)init(name: \(types[.string]), value: \(types[.string])) {
                 self.name = name
                 self.value = value
             }
 
-            var percentEncoded: String {
+            var percentEncoded: \(types[.string]) {
                 let allowedCharacters = \(types[.characterSet])(
                     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._"
                 )
@@ -130,7 +130,7 @@ struct EncodersWriter: SupportOutput {
         \(accessLevel)protocol HTTPBodyEncoder {
 
             /// The value to set as the POST request's "content-type" header.
-            var contentType: String { get }
+            var contentType: \(types[.string]) { get }
 
             /// Encodes an operation into body data for a POST request.
             /// - Parameters:
@@ -166,7 +166,7 @@ struct EncodersWriter: SupportOutput {
         \(accessLevel)protocol HTTPBodyEncoder {
 
             /// The value to set as the POST request's "content-type" header.
-            var contentType: String { get }
+            var contentType: \(types[.string]) { get }
 
             /// Encodes an operation into body data for a POST request.
             /// - Parameters:
@@ -188,7 +188,7 @@ struct EncodersWriter: SupportOutput {
         \(accessLevel)protocol HTTPBodyEncoder {
 
             /// The value to set as the POST request's "content-type" header.
-            var contentType: String { get }
+            var contentType: \(types[.string]) { get }
 
             /// Encodes an operation into body data for a POST request.
             /// - Parameters:

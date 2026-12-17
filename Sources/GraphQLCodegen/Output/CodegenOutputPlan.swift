@@ -17,10 +17,12 @@ struct CodegenOutputPlan {
             resolvedDocuments: resolvedDocuments,
             scalars: configuration.output.schema.scalars
         )
-        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
+        let schemaDeclarations = schemaWriter.topLevelDeclarations
+        let declarations = documentsWriter.topLevelDeclarations + schemaDeclarations
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
             shadowed: Set(declarations.map(\.name.unescaped)),
+            schemaTypeNames: Set(schemaDeclarations.map(\.name)),
             passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType
         )

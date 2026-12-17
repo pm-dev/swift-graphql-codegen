@@ -7,7 +7,7 @@ struct SchemaEnumBuilder: SwiftTypeBuildable {
             description: `enum`.ast.description,
             isPublic: configuration.output.schema.accessLevel == .public,
             name: SwiftTypeIdentifier(swiftName: `enum`.ast.name).source,
-            conformances: ["String"] + configuration.output.schema.enums.conformances
+            conformances: [configuration.output.typeNames[.string]] + configuration.output.schema.enums.conformances
                 .map(configuration.output.typeNames.conformance)
         )
         for enumValue in `enum`.ast.enumValues {

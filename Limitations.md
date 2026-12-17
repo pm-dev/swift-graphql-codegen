@@ -65,8 +65,9 @@ Define each fragment once across all files. Other operations can spread the same
 | A nested type hides a fragment, schema type or generated `CodingKeys` | Change the object alias. |
 | A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
 
-**Built-in scalars.** Nested types named `String` or `Int` cause codegen to qualify the corresponding
-scalar as `Swift.String` or `Swift.Int`. Rename top-level types that shadow `String` or `Int` in support code.
+**Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the
+scalar reference, such as `Swift.String` or `Swift.Int`. In handwritten code in the same module,
+use the same qualification for names shadowed by top-level types.
 
 ### Invalid or duplicate enum cases
 

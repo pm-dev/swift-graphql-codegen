@@ -1,5 +1,6 @@
 struct SwiftTypeNames: Sendable {
     var shadowed: Set<String> = []
+    var schemaTypeNames: Set<SwiftTypeIdentifier> = []
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 

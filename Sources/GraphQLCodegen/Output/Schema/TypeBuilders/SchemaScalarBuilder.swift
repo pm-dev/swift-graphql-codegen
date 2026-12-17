@@ -3,7 +3,8 @@ struct SchemaScalarBuilder: SwiftTypeBuildable {
 
     func aliasTarget(in output: Configuration.Output) -> String {
         let name = scalar.ast.name
-        return output.schema.scalars.scalarMapping[name]?.qualifiedTypeName(for: name, using: output.typeNames) ?? "String"
+        let mapping = output.schema.scalars.scalarMapping[name]
+        return mapping?.qualifiedTypeName(for: name, using: output.typeNames) ?? output.typeNames[.string]
     }
 
     func build(configuration: Configuration) -> [String] {

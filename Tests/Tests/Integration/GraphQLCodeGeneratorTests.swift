@@ -874,19 +874,35 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
-    func qualifiesShadowedIntAndRejectsTopLevelString() async throws {
+    func qualifiesShadowedInt() async throws {
         let output = try await runCodegen(
             document: "query Viewer { int: viewer { count } count }",
             schema: "type Query { viewer: Query! count: Int! }"
         )
         #expect(output.contains("let count: Swift.Int"))
 
-        await expectCodegenError(containing: "shadows Swift.String") {
-            try await runCodegen(
-                document: "query Viewer { ...string } fragment string on Query { count }",
-                schema: "type Query { count: Int! }"
-            )
+        let topLevel = try await runCodegen(
+            document: "query Viewer { ...Int } fragment Int on Query { count }",
+            schema: "type Query { count: Int! }"
+        )
+        #expect(topLevel.contains("count: Swift.Int"))
+    }
+
+    @Test(arguments: ["Int", "Bool", "Double"])
+    func qualifiesScalarAliasesShadowedByFragments(_ typeName: String) async throws {
+        let output = try await runCodegen(
+            document: """
+            query Viewer { ...String ...\(typeName) }
+            fragment String on Query { label }
+            fragment \(typeName) on Query { id }
+            """,
+            schema: "scalar Label type Query { label: Label! id: ID! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.schema.scalars.scalarMapping["ID"] = .scalar(typeName: typeName)
         }
+        #expect(output.contains("typealias Label = Swift.String"))
+        #expect(output.contains("typealias ID = Swift.\(typeName)"))
     }
 
     @Test

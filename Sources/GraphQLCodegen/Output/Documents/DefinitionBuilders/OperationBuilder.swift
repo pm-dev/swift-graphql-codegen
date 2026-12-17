@@ -60,7 +60,7 @@ struct OperationBuilder {
             name: "operationName",
             value: .assigned(
                 value,
-                type: "String?"
+                type: "\(configuration.output.typeNames[.string])?"
             )
         )
     }
@@ -90,7 +90,7 @@ struct OperationBuilder {
             immutable: configuration.output.documents.operations.immutableExtensions,
             name: "extensions",
             value: .unassigned(
-                type: "[String: AnyEncodable]?",
+                type: "[\(configuration.output.typeNames[.string]): AnyEncodable]?",
                 initialized: .direct(defaultValue: "nil")
             )
         )
@@ -128,9 +128,10 @@ struct OperationBuilder {
             return "GraphQLResponseDecodingContext(directiveVariables: [\(entries.joined(separator: ", "))])"
         }
         let indentation = configuration.output.indentation.string
+        let types = configuration.output.typeNames
         var lines = [
             "GraphQLResponseDecodingContext(directiveVariables: {",
-            "\(indentation)var directiveVariables: [String: \(configuration.output.typeNames[.bool])] = [:]",
+            "\(indentation)var directiveVariables: [\(types[.string]): \(types[.bool])] = [:]",
         ]
         for variable in directiveVariables {
             let name = variable.variable.name.value

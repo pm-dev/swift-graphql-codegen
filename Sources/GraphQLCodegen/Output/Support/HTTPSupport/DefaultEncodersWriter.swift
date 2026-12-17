@@ -25,12 +25,12 @@ struct DefaultEncodersWriter: SupportOutput {
 
     private var persistedOperationHashSource: String {
         """
-        private func persistedOperationHash(_ document: String) -> String {
+        private func persistedOperationHash(_ document: \(types[.string])) -> \(types[.string]) {
             let digits = \(types[.array])("0123456789abcdef")
             let characters = SHA256.hash(data: \(types[.data])(document.utf8)).flatMap { byte in
-                [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
+                [digits[\(types[.int])(byte >> 4)], digits[\(types[.int])(byte & 0x0f)]]
             }
-            return String(characters)
+            return \(types[.string])(characters)
         }
         """
     }
@@ -63,7 +63,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     items.append(
                         URLEncodedQueryItem(
                             name: "variables",
-                            value: String(decoding: try jsonEncoder.encode(variables), as: \(types[.utf8]).self)
+                            value: \(types[.string])(decoding: try jsonEncoder.encode(variables), as: \(types[.utf8]).self)
                         )
                     )
                 }
@@ -71,7 +71,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     items.append(
                         URLEncodedQueryItem(
                             name: "extensions",
-                            value: String(decoding: try jsonEncoder.encode(extensions), as: \(types[.utf8]).self)
+                            value: \(types[.string])(decoding: try jsonEncoder.encode(extensions), as: \(types[.utf8]).self)
                         )
                     )
                 }
@@ -198,10 +198,10 @@ struct DefaultEncodersWriter: SupportOutput {
         }
 
         private struct Body: \(types[.encodable]) {
-            let operationName: String?
-            let query: String?
+            let operationName: \(types[.string])?
+            let query: \(types[.string])?
             let variables: AnyEncodable?
-            let extensions: [String: AnyEncodable]?
+            let extensions: [\(types[.string]): AnyEncodable]?
 
             init<Operation: GraphQLOperation>(
                 operation: Operation,
@@ -259,9 +259,9 @@ struct DefaultEncodersWriter: SupportOutput {
         guard plan.allowsUnregisteredOperations else {
             return """
             private struct Body: \(types[.encodable]) {
-                let operationName: String?
+                let operationName: \(types[.string])?
                 let variables: AnyEncodable?
-                let extensions: [String: AnyEncodable]?
+                let extensions: [\(types[.string]): AnyEncodable]?
 
                 init<Operation: GraphQLOperation>(operation: Operation) {
                     var extensions = operation.extensions ?? [:]
@@ -278,10 +278,10 @@ struct DefaultEncodersWriter: SupportOutput {
         }
         return """
         private struct Body: \(types[.encodable]) {
-            let operationName: String?
-            let query: String?
+            let operationName: \(types[.string])?
+            let query: \(types[.string])?
             let variables: AnyEncodable?
-            let extensions: [String: AnyEncodable]?
+            let extensions: [\(types[.string]): AnyEncodable]?
 
             init<Operation: GraphQLOperation>(
                 operation: Operation,
@@ -324,10 +324,10 @@ struct DefaultEncodersWriter: SupportOutput {
         }
 
         private struct Body: \(types[.encodable]) {
-            let operationName: String?
-            let query: String
+            let operationName: \(types[.string])?
+            let query: \(types[.string])
             let variables: AnyEncodable?
-            let extensions: [String: AnyEncodable]?
+            let extensions: [\(types[.string]): AnyEncodable]?
 
             init<Operation: GraphQLOperation>(operation: Operation) {
                 self.operationName = Operation.operationName
