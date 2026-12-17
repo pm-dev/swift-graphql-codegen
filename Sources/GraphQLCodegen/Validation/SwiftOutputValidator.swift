@@ -7,8 +7,8 @@ struct SwiftOutputValidator {
     }
 
     private let output: Configuration.Output
-    private let documentsWriter: DocumentsWriter
-    private let schemaWriter: SchemaWriter
+    private let documentPlans: [DocumentsWriter.DocumentPlan]
+    private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
@@ -21,8 +21,8 @@ struct SwiftOutputValidator {
         supportWriter: SupportWriter
     ) {
         self.output = output
-        self.documentsWriter = documentsWriter
-        self.schemaWriter = schemaWriter
+        self.documentPlans = documentsWriter.documentPlans
+        self.schemaTypePlans = schemaWriter.typePlans
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
             + schemaWriter.topLevelDeclarations
@@ -51,7 +51,7 @@ struct SwiftOutputValidator {
     }
 
     private func validateSchemaTypes() throws {
-        for plan in schemaWriter.typePlans {
+        for plan in schemaTypePlans {
             switch plan {
             case .enum(let type):
                 try validateEnum(type)
@@ -133,7 +133,7 @@ struct SwiftOutputValidator {
     }
 
     private mutating func validateDocumentScopes() throws {
-        for documentPlan in documentsWriter.documentPlans {
+        for documentPlan in documentPlans {
             for definition in documentPlan.definitions {
                 switch definition {
                 case .operation(let operation, _):
