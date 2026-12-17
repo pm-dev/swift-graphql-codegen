@@ -289,7 +289,7 @@ struct SwiftOutputValidator {
     private func generatedTypeReferences(in type: ResolvedFieldType) -> Set<SwiftTypeIdentifier> {
         switch type {
         case .scalar(let typeName, let isEnum):
-            let typeName = lookupTypeName(in: typeName)
+            let typeName = SwiftTypeIdentifier(swiftName: typeName)
             var references: Set<SwiftTypeIdentifier> = []
             if schemaTypeNames.contains(typeName) {
                 references.insert(typeName)
@@ -306,13 +306,8 @@ struct SwiftOutputValidator {
     }
 
     private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
-        let name = lookupTypeName(in: type.namedType)
+        let name = SwiftTypeIdentifier(swiftName: type.namedType)
         return schemaTypeNames.contains(name) ? [name] : []
-    }
-
-    private func lookupTypeName(in source: String) -> SwiftTypeIdentifier {
-        let name = source.split(separator: ".", maxSplits: 1).first.map(String.init) ?? source
-        return SwiftTypeIdentifier(swiftName: name)
     }
 
     private func conflictingTopLevelDeclarationsError(
