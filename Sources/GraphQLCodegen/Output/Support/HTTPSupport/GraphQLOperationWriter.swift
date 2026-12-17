@@ -33,7 +33,7 @@ struct GraphQLOperationWriter: SupportOutput {
             /// The executable string operated on by a GraphQL service, containing
             /// an operation definition and zero or more fragment definitions.
             /// https://spec.graphql.org/September2026/#sec-Document
-            static var document: \(types[.string]) { get }
+            static var document: \(types[.string]) { get }\(operationIdentifierRequirement())
 
             /// The parameterized variables to execute the operation with.
             /// https://spec.graphql.org/September2026/#sec-Language.Variables
@@ -50,7 +50,7 @@ struct GraphQLOperationWriter: SupportOutput {
             associatedtype Data: \(types[.decodable]), \(types[.sendable])
         }
 
-        extension GraphQLOperation {
+        extension GraphQLOperation {\(operationIdentifierImplementation())
             \(accessLevel)var requestVariables: AnyEncodable? {
                 let requestVariables: AnyEncodable = AnyEncodable(variables)
                 return requestVariables
@@ -66,6 +66,36 @@ struct GraphQLOperationWriter: SupportOutput {
         \(accessLevel)protocol GraphQLSingleResponseOperation: GraphQLOperation {}
 
         \(accessLevel)protocol GraphQLQuery: GraphQLSingleResponseOperation {}\(mutationProtocol())\(subscriptionProtocol())
+        """
+    }
+
+    private func operationIdentifierRequirement() -> String {
+        guard configuration.output.support.HTTPSupport?.persistedOperations != nil else { return "" }
+        return """
+
+
+            /// The SHA-256 hash of the UTF-8 bytes of the operation document.
+            static var operationIdentifier: \(types[.string]) { get }
+        """
+    }
+
+    private func operationIdentifierImplementation() -> String {
+        guard configuration.output.support.HTTPSupport?.persistedOperations != nil else { return "" }
+        return """
+
+            /// Handwritten operations hash on access. Generated operations cache this value in a static let.
+            \(accessLevel)static var operationIdentifier: \(types[.string]) {
+                computeOperationIdentifier()
+            }
+
+            \(accessLevel)static func computeOperationIdentifier() -> \(types[.string]) {
+                let digits = \(types[.array])("0123456789abcdef")
+                let characters = \(types[.sha256]).hash(data: \(types[.array])(document.utf8)).flatMap { byte in
+                    [digits[\(types[.int])(byte >> 4)], digits[\(types[.int])(byte & 0x0f)]]
+                }
+                return \(types[.string])(characters)
+            }
+
         """
     }
 

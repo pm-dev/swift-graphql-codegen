@@ -23,18 +23,6 @@ struct DefaultEncodersWriter: SupportOutput {
         }
     }
 
-    private var persistedOperationHashSource: String {
-        """
-        private func persistedOperationHash(_ document: \(types[.string])) -> \(types[.string]) {
-            let digits = \(types[.array])("0123456789abcdef")
-            let characters = \(types[.sha256]).hash(data: \(types[.data])(document.utf8)).flatMap { byte in
-                [digits[\(types[.int])(byte >> 4)], digits[\(types[.int])(byte & 0x0f)]]
-            }
-            return \(types[.string])(characters)
-        }
-        """
-    }
-
     private var urlQueryItemsExtensionSource: String {
         let optionalQueryItem = """
 
@@ -212,7 +200,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     var persistedExtensions = extensions ?? [:]
                     persistedExtensions["persistedQuery"] = AnyEncodable([
                         "version": AnyEncodable(1),
-                        "sha256Hash": AnyEncodable(persistedOperationHash(Operation.document))
+                        "sha256Hash": AnyEncodable(Operation.operationIdentifier)
                     ])
                     extensions = persistedExtensions
                 }
@@ -222,8 +210,6 @@ struct DefaultEncodersWriter: SupportOutput {
                 self.extensions = extensions
             }
         }
-
-        \(persistedOperationHashSource)
         """
     }
 
@@ -250,8 +236,6 @@ struct DefaultEncodersWriter: SupportOutput {
         }
 
         \(registeredOperationBody())
-
-        \(persistedOperationHashSource)
         """
     }
 
@@ -267,7 +251,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     var extensions = operation.extensions ?? [:]
                     extensions["persistedQuery"] = AnyEncodable([
                         "version": AnyEncodable(1),
-                        "sha256Hash": AnyEncodable(persistedOperationHash(Operation.document))
+                        "sha256Hash": AnyEncodable(Operation.operationIdentifier)
                     ])
                     self.operationName = Operation.operationName
                     self.variables = operation.requestVariables
@@ -292,7 +276,7 @@ struct DefaultEncodersWriter: SupportOutput {
                     var registeredExtensions = extensions ?? [:]
                     registeredExtensions["persistedQuery"] = AnyEncodable([
                         "version": AnyEncodable(1),
-                        "sha256Hash": AnyEncodable(persistedOperationHash(Operation.document))
+                        "sha256Hash": AnyEncodable(Operation.operationIdentifier)
                     ])
                     extensions = registeredExtensions
                 }

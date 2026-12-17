@@ -11,6 +11,8 @@ struct SetFavoriteEpisodeMutation: GraphQLMutation {
     }
     """#
 
+    static let operationIdentifier = computeOperationIdentifier()
+
     let variables: Variables
 
     let extensions: [String: AnyEncodable]?

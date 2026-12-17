@@ -23,6 +23,17 @@ struct OperationBuilder {
         var operationStruct = makeOperationStruct()
         addOperationNameProperty(to: &operationStruct)
         addDocumentProperty(to: &operationStruct)
+        if configuration.output.support.HTTPSupport?.persistedOperations != nil {
+            operationStruct.addProperty(
+                description: nil,
+                deprecation: nil,
+                isPublic: isPublic,
+                isStatic: true,
+                immutable: true,
+                name: "operationIdentifier",
+                value: .assigned("computeOperationIdentifier()", type: nil)
+            )
+        }
         addVariablesProperty(to: &operationStruct)
         addResponseDecodingContextProperty(to: &operationStruct)
         addExtensionsProperty(to: &operationStruct)

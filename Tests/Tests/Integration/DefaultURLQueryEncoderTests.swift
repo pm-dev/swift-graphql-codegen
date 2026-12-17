@@ -19,6 +19,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "CurrentUser"
         static let document = "query CurrentUser{viewer{id}}"
+        static let operationIdentifier = "custom-identifier"
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -75,7 +76,7 @@ struct DefaultURLQueryEncoderTests {
     }
 
     @Test
-    func persistedHashUsesDocument() throws {
+    func handwrittenQueryDefaultsToDocumentHash() throws {
         let queryItems = try DefaultURLQueryEncoder().encode(
             operation: DescribedQuery(),
             automaticPersistedOperationPhase: .initialRequestWithHash
@@ -90,13 +91,16 @@ struct DefaultURLQueryEncoderTests {
     }
 
     @Test
-    func omitsDocumentFromPersistedQuery() throws {
+    func persistedQueryUsesExplicitIdentifierAndOmitsDocument() throws {
         let queryItems = try DefaultURLQueryEncoder().encode(
             operation: CurrentUserQuery(),
             automaticPersistedOperationPhase: .initialRequestWithHash
         )
 
         #expect(queryItems.map(\.name) == ["operationName", "extensions"])
+        let value = try #require(queryItems.first { $0.name == "extensions" }?.value)
+        let extensions = try JSONDecoder().decode(PersistedExtensions.self, from: Data(value.utf8))
+        #expect(extensions.persistedQuery.sha256Hash == CurrentUserQuery.operationIdentifier)
     }
 
     @Test

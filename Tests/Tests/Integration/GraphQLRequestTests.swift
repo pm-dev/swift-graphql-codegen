@@ -102,6 +102,7 @@ struct GraphQLRequestTests {
         let query = try #require(encoded.query)
         #expect(entry.body.utf8.elementsEqual(NodeQuery.document.utf8))
         #expect(entry.body.utf8.elementsEqual(query.utf8))
+        #expect(entry.id == NodeQuery.operationIdentifier)
         #expect(entry.id == encoded.extensions.persistedQuery.sha256Hash)
         #expect(entry.id == SHA256.hash(data: Data(query.utf8)).map { String(format: "%02x", $0) }.joined())
     }

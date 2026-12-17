@@ -10,6 +10,8 @@ struct StateChangedSubscription: GraphQLSubscription {
     }
     """#
 
+    static let operationIdentifier = computeOperationIdentifier()
+
     let variables: Never? = nil
 
     let extensions: [String: AnyEncodable]?
