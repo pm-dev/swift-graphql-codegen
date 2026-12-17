@@ -31,8 +31,7 @@ struct DocumentsWriter {
     init(outputLocation: Configuration.Output.DocumentOutputLocation, resolvedDocuments: ResolvedDocuments) throws {
         self.documentPlans = try resolvedDocuments.documents.map { resolvedDocument in
             let document = resolvedDocument.document
-            var definitions: [DefinitionPlan] = []
-            for definition in resolvedDocument.resolvedDefinitions {
+            let definitions = try resolvedDocument.resolvedDefinitions.compactMap { definition -> DefinitionPlan? in
                 switch definition {
                 case .operation(let operation):
                     let declaration = try GeneratedTypeDeclaration(
@@ -45,20 +44,17 @@ struct DocumentsWriter {
                             file: document.url
                         )
                     )
-                    definitions.append(.operation(operation, declaration))
+                    return .operation(operation, declaration)
                 case .fragment(let name):
-                    guard let fragment = resolvedDocuments.fragmentLookup[name] else { continue }
-                    let includesSelectionSet = resolvedDocuments.fulfilledFragments.contains(name)
+                    guard let fragment = resolvedDocuments.fragmentLookup[name] else { return nil }
                     let declaration = GeneratedTypeDeclaration(
                         name: SwiftTypeIdentifier(capitalizing: name),
                         origin: .fragment(name: name, file: fragment.fragment.file)
                     )
-                    definitions.append(
-                        .fragment(
-                            fragment,
-                            includesSelectionSet: includesSelectionSet,
-                            declaration: declaration
-                        )
+                    return .fragment(
+                        fragment,
+                        includesSelectionSet: resolvedDocuments.fulfilledFragments.contains(name),
+                        declaration: declaration
                     )
                 }
             }
