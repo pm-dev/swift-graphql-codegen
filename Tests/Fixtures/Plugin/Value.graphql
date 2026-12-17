@@ -35,6 +35,10 @@ subscription ScoreUpdates {
   score
 }
 
+query ShadowedVariables($Variables: Int!, $bounds: Bounds!) {
+  count(offset: $Variables, bounds: $bounds)
+}
+
 query Count($offset: Int!, $bounds: Bounds!) {
   count(offset: $offset, bounds: $bounds)
 }
