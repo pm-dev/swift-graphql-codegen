@@ -18,6 +18,7 @@ struct DocumentsWriter {
 
     struct DocumentPlan {
         let document: Document
+        let outputURL: URL
         let definitions: [DefinitionPlan]
     }
 
@@ -27,9 +28,23 @@ struct DocumentsWriter {
         documentPlans.flatMap(\.definitions).map(\.declaration)
     }
 
-    init(resolvedDocuments: ResolvedDocuments) throws {
+    init(configuration: Configuration, resolvedDocuments: ResolvedDocuments) throws {
         var documentPlans: [DocumentPlan] = []
+        var sourceByOutputURL: [URL: URL] = [:]
         for resolvedDocument in resolvedDocuments.documents {
+            let document = resolvedDocument.document
+            let outputURL = document.outputURL(configuration)
+            let standardizedURL = outputURL.standardizedFileURL
+            if let existingSource = sourceByOutputURL.updateValue(document.url, forKey: standardizedURL) {
+                throw Codegen.Error(description: """
+                Multiple GraphQL documents resolve to the same generated output file:
+                Output: \(standardizedURL)
+                Sources:
+                \(existingSource)
+                \(document.url)
+                """)
+            }
+
             var definitions: [DefinitionPlan] = []
             for definition in resolvedDocument.resolvedDefinitions {
                 switch definition {
@@ -37,11 +52,11 @@ struct DocumentsWriter {
                     let declaration = try GeneratedTypeDeclaration(
                         name: SwiftTypeIdentifier(
                             operation: operation.operation,
-                            in: resolvedDocument.document
+                            in: document
                         ),
                         origin: .operation(
                             name: operation.operation.ast.name?.value,
-                            file: resolvedDocument.document.url
+                            file: document.url
                         )
                     )
                     definitions.append(.operation(operation, declaration))
@@ -62,15 +77,15 @@ struct DocumentsWriter {
                 }
             }
             documentPlans.append(
-                DocumentPlan(document: resolvedDocument.document, definitions: definitions)
+                DocumentPlan(document: document, outputURL: outputURL, definitions: definitions)
             )
         }
         self.documentPlans = documentPlans
     }
 
     func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
-        let generated = try validatedOutputURLs(configuration: configuration)
-        return try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
+        try previouslyGeneratedFileURLs(configuration: configuration)
+            .subtracting(documentPlans.lazy.map(\.outputURL))
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {
@@ -104,7 +119,7 @@ struct DocumentsWriter {
                     try file.addType(fragment.buildable())
                 }
             }
-            try file.write(to: document.outputURL(configuration), configuration: configuration, using: fileOutput)
+            try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
         }
     }
 
@@ -128,25 +143,5 @@ struct DocumentsWriter {
             return []
         }
         return try FileManager.default.regularFiles(in: directory, withSuffix: ".graphql.swift")
-    }
-
-    private func validatedOutputURLs(configuration: Configuration) throws -> [URL] {
-        var sourceByOutputURL: [URL: URL] = [:]
-        return try documentPlans.map { plannedDocument in
-            let document = plannedDocument.document
-            let outputURL = document.outputURL(configuration)
-            let standardizedURL = outputURL.standardizedFileURL
-            if let existingSource = sourceByOutputURL[standardizedURL] {
-                throw Codegen.Error(description: """
-                Multiple GraphQL documents resolve to the same generated output file:
-                Output: \(standardizedURL)
-                Sources:
-                \(existingSource)
-                \(document.url)
-                """)
-            }
-            sourceByOutputURL[standardizedURL] = document.url
-            return outputURL
-        }
     }
 }

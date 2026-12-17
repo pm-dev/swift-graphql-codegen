@@ -11,7 +11,7 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
-        let documentsWriter = try DocumentsWriter(resolvedDocuments: resolvedDocuments)
+        let documentsWriter = try DocumentsWriter(configuration: configuration, resolvedDocuments: resolvedDocuments)
         let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
