@@ -1,10 +1,6 @@
 import OrderedCollections
 
 struct ResolvedField {
-    private enum MergeError: Error {
-        case incompatibleFields(ResolvedField, ResolvedField)
-    }
-
     let type: ResolvedFieldType
     let deprecation: Deprecation?
     let description: String?
@@ -13,9 +9,14 @@ struct ResolvedField {
         with other: ResolvedField,
         conditions: SelectionMergeConditions
     ) throws -> ResolvedField {
-        guard deprecation == other.deprecation
-        else {
-            throw MergeError.incompatibleFields(self, other)
+        // A merged property is deprecated only if every selection is deprecated.
+        let mergedDeprecation: Deprecation?
+        if let deprecation, let otherDeprecation = other.deprecation {
+            mergedDeprecation = deprecation == otherDeprecation
+                ? deprecation
+                : Deprecation(reason: "Deprecated on all selected types.")
+        } else {
+            mergedDeprecation = nil
         }
         var descriptions = OrderedSet<String>()
         if let description {
@@ -26,7 +27,7 @@ struct ResolvedField {
         }
         return try ResolvedField(
             type: type.merging(with: other.type, conditions: conditions),
-            deprecation: deprecation,
+            deprecation: mergedDeprecation,
             description: descriptions.joined(separator: "\n")
         )
     }

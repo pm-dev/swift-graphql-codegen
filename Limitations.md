@@ -48,19 +48,6 @@ Define each fragment once across all files. Other operations can spread the same
 - `...typename` and `...typenameFragment` both create `__typenameFragment`. Rename one fragment
   if you spread both on the same object.
 
-### Merged fields with different deprecations
-
-If only one type deprecates `name`, use separate aliases so Swift warns only on the deprecated property.
-
-```graphql
-query Hero {
-  hero {
-    ... on Human { humanName: name }
-    ... on Droid { droidName: name }
-  }
-}
-```
-
 ## Swift types
 
 ### Conflicting type names
