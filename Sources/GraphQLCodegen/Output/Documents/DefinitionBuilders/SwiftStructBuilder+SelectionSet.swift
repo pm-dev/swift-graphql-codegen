@@ -302,7 +302,7 @@ extension ResolvedSelectionSet {
             case .field:
                 properties[key] = selection
             case .fragmentSpread(let fragment, _):
-                let name = fragment == "typename" ? "__typenameFragment" : "__" + fragment
+                let name = SelectionSetTypePlan.fragmentPropertyName(for: fragment)
                 guard names.insert(name).inserted else {
                     throw Codegen.Error(description: """
                     Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.

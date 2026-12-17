@@ -49,4 +49,8 @@ struct SelectionSetTypePlan {
         self.hasFragments = hasFragments
         self.markerKeys = markerKeys
     }
+
+    static func fragmentPropertyName(for fragment: String) -> String {
+        fragment == "typename" ? "__typenameFragment" : "__" + fragment
+    }
 }

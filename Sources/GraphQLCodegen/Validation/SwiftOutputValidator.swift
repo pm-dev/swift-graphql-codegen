@@ -251,7 +251,7 @@ struct SwiftOutputValidator {
                     Remove Encodable or replace Codable with Decodable on this response model.
                     """)
                 }
-                reservedNames.insert("__" + fragmentName)
+                reservedNames.insert(SelectionSetTypePlan.fragmentPropertyName(for: fragmentName))
                 let typeName = SwiftTypeIdentifier(capitalizing: fragmentName)
                 if typesVisibleInScope[typeName] != nil {
                     shadowedFragments.insert(typeName)
