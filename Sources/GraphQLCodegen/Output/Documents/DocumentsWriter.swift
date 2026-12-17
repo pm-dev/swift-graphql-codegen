@@ -68,14 +68,16 @@ struct DocumentsWriter {
         self.documentPlans = documentPlans
     }
 
-    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
+    func obsoleteFileURLs(configuration: Configuration) throws -> Set<URL> {
         try validateOutputURLs(configuration: configuration)
+        let generated = documentPlans.map { $0.document.outputURL(configuration) }
+        return try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
+    }
+
+    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
         if case .directory(let url) = configuration.output.documents.directory {
             fileOutput.createDirectory(at: url)
         }
-        let generated = documentPlans.map { $0.document.outputURL(configuration) }
-        let removed = try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
-        fileOutput.removeFiles(at: removed)
 
         for plannedDocument in documentPlans {
             let document = plannedDocument.document

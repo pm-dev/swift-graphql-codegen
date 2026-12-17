@@ -53,7 +53,7 @@ public struct Codegen: Sendable {
             print("Warning: \(diagnostic)")
         }
 
-        try FileOutput.transaction(outputPlan.write)
+        try outputPlan.write()
         print("Codegen completed in \(start.duration(to: .now))")
     }
 
