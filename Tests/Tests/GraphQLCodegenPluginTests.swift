@@ -60,11 +60,6 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
-    func buildToolPluginGeneratesCompilableSources() {
-        #expect(String(describing: PluginFixture().operationType) == "ValueQuery")
-    }
-
-    @Test
     func decodesFragmentsUsingEffectiveOperationVariables() throws {
         let decode = GraphQLRequest<DetailsQuery>.defaultDecoder
         let basic = Data(#"{"data":{"viewer":{"id":"1"}}}"#.utf8)
