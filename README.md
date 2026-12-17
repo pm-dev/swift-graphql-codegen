@@ -246,16 +246,6 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
 
-### Operation document formatting
-
-Generated Swift preserves document formatting by default, so edits to different lines are easier to merge.
-Minification removes descriptions, comments and unnecessary whitespace. It makes full-document requests
-smaller, but offers less benefit with automatic persisted queries (APQ) because cache hits send only the hash.
-
-To keep the previous minified output, pass `operations: .operations(minifyDocument: true)` to `.documents(...)`
-in Swift or set `output.documents.operations.minifyDocument` to `true` in JSON. If the document bytes change,
-regenerate and publish the matching registered operations before deploying the updated client.
-
 ### Automatic persisted queries
 
 Generated HTTP requests send the full operation document by default. If your server supports
