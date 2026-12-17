@@ -27,11 +27,11 @@ extension SourceTypeName {
         }
     }
 
-    func formatted() -> String {
+    func formatted(qualifiedBySelf: Bool = false) -> String {
         switch self {
-        case .name(let name): name
-        case .optional(let inner): "\(inner.formatted())?"
-        case .list(let inner): "[\(inner.formatted())]"
+        case .name(let name): qualifiedBySelf ? "Self.\(name)" : name
+        case .optional(let inner): "\(inner.formatted(qualifiedBySelf: qualifiedBySelf))?"
+        case .list(let inner): "[\(inner.formatted(qualifiedBySelf: qualifiedBySelf))]"
         }
     }
 

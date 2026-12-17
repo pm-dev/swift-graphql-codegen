@@ -169,6 +169,21 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesNestedTypesShadowedByTheirOwnOrSiblingProperties() throws {
+        let json = Data("""
+        {
+          "Viewer": {"Friends":[{"id":"1"}],"peers":[{"id":"2"}],"Peers":"3","name":"Leia"},
+          "viewer": {"id":"4"},
+          "other": {"id":"5"}
+        }
+        """.utf8)
+        let viewer = try JSONDecoder().decode(ShadowedResponseTypesQuery.Data.self, from: json).Viewer
+        #expect(viewer.Friends.first?.id == "1")
+        #expect(viewer.peers.first?.id == "2")
+        #expect(viewer.Peers == "3")
+    }
+
+    @Test
     func keepsSharedListFieldsRequiredWhenTheFirstBranchIsSkipped() throws {
         let decoder = JSONDecoder()
         let response = Data(#"{"viewer":{"friends":[{"id":"1"}]}}"#.utf8)

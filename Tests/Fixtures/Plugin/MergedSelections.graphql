@@ -41,3 +41,13 @@ query Details($show: Boolean! = true) {
     ...CompanionDetails @include(if: $show)
   }
 }
+
+query ShadowedResponseTypes {
+  Viewer: viewer {
+    Friends: friends { id }
+    peers: friends { id }
+    Peers: id
+    ...CompanionDetails
+  }
+  ...BasicViewer
+}

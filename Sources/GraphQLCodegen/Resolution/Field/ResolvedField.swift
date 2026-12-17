@@ -54,19 +54,6 @@ struct ResolvedField {
         }
     }
 
-    func asNonOptional() -> ResolvedField {
-        switch type {
-        case .optional(let innerType):
-            ResolvedField(
-                type: innerType,
-                coordinatesByDeprecationReason: coordinatesByDeprecationReason,
-                description: description
-            )
-        case .list, .map, .scalar:
-            self
-        }
-    }
-
     func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
         type.sourceTypeName(responseKey: responseKey, types: types)
     }
