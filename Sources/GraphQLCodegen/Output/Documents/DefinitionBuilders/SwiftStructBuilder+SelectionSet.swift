@@ -226,16 +226,17 @@ extension SwiftStructBuilder {
             switch selection {
             case .field: break
             case .fragmentSpread(let fragmentSpreadName, let condition):
-                let fragmentTypeName = types.fragmentType(fragmentSpreadName)
+                let fragmentType = SwiftTypeIdentifier(capitalizing: fragmentSpreadName)
+                let constructor = selectionSet[fragmentType.unescaped] == nil ? types.fragmentType(fragmentSpreadName) : ".init"
                 var assignment = "self.\(identifier(responseKey)) = "
                 if condition != .always {
                     if condition.requiresCurrentTypename, !hasNonnilTypenameField {
                         throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: fragmentSpreadName)
                     }
                     assignment.append(fragmentConditionSource(condition) + " ? ")
-                    assignment.append("try \(fragmentTypeName)(from: decoder) : nil")
+                    assignment.append("try \(constructor)(from: decoder) : nil")
                 } else {
-                    assignment.append("try \(fragmentTypeName)(from: decoder)")
+                    assignment.append("try \(constructor)(from: decoder)")
                 }
                 initializerBody.append(assignment)
             }

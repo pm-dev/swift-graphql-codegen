@@ -73,6 +73,20 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func decodesFragmentsWhoseConstructorsAreShadowedByProperties() throws {
+        let json = Data("""
+        {
+          "viewer": {"CompanionDetails":"1","name":"Leia"},
+          "results": [{"Label":"Viewer","__gql_0":"Viewer","name":"Ada"},{"Label":"Post"}]
+        }
+        """.utf8)
+        let data = try JSONDecoder().decode(ShadowedFragmentConstructorsQuery.Data.self, from: json)
+        #expect(data.viewer.CompanionDetails == "1")
+        #expect(data.viewer.__CompanionDetails.name == "Leia")
+        #expect(data.results.map { $0.__Label?.name } == ["Ada", nil])
+    }
+
+    @Test
     func decodesShadowedFragmentAsItsTopLevelType() throws {
         let json = Data(#"{"viewer":{"avatar":[{"id":"1"}],"__AvatarFragment":"2","name":"Leia"}}"#.utf8)
         let viewer = try JSONDecoder().decode(ShadowedFragmentQuery.Data.self, from: json).viewer
