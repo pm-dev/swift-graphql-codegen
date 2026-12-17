@@ -24,22 +24,12 @@ extension Configuration.Output.Schema.Scalars {
         }
 
         func qualifiedTypeName(for scalarName: String, using types: SwiftTypeNames) -> String {
-            if let module {
-                let isStandardType = module.name == "Swift" || module.name == "Foundation"
-                guard module.prefix || (isStandardType && types.isShadowed(typeName)) else { return typeName }
-                return types.qualifiedName(typeName, in: module.name)
+            guard let module else {
+                return typeName == scalarName ? types.qualifiedName(typeName) : typeName
             }
-
-            guard let type = StandardLibraryType(rawValue: typeName) else { return typeName }
-            if typeName == scalarName { return types[type] }
-
-            // Only infer Swift's native scalar types. Other names can refer to fragments such as Error.
-            switch type {
-            case .bool, .double, .int, .int32, .string:
-                let target = SwiftTypeIdentifier(swiftName: typeName)
-                return types.schemaTypeNames.contains(target) ? typeName : types[type]
-            default: return typeName
-            }
+            let isStandardType = module.name == "Swift" || module.name == "Foundation"
+            guard module.prefix || (isStandardType && types.isShadowed(typeName)) else { return typeName }
+            return types.qualifiedName(typeName, in: module.name)
         }
     }
 }

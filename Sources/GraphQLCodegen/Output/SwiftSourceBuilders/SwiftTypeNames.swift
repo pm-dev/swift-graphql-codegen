@@ -14,14 +14,17 @@ struct SwiftTypeNames: Sendable {
         return isShadowed(name) ? qualifiedName(name, in: type.module) : name
     }
 
+    func qualifiedName(_ name: String) -> String {
+        guard let type = StandardLibraryType(rawValue: name) else { return name }
+        return self[type]
+    }
+
     func qualifiedName(_ name: String, in module: String) -> String {
         isShadowed(module) ? "\(module)::\(name)" : "\(module).\(name)"
     }
 
     func conformance(_ name: String) -> String {
-        if name == "@unchecked Sendable" { return "@unchecked \(self[.sendable])" }
-        guard let type = StandardLibraryType(rawValue: name) else { return name }
-        return self[type]
+        name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
     }
 
     func nativeType(for name: String) -> String? {

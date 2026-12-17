@@ -888,33 +888,38 @@ struct GraphQLCodeGeneratorTests {
         #expect(topLevel.contains("count: Swift.Int"))
     }
 
-    @Test(arguments: ["Int", "Int32", "Bool", "Double"])
-    func qualifiesScalarAliasesShadowedByFragments(_ typeName: String) async throws {
+    @Test
+    func qualifiesDefaultScalarTypeShadowedByFragment() async throws {
         let output = try await runCodegen(
-            document: """
-            query Viewer { ...String ...\(typeName) }
-            fragment String on Query { label }
-            fragment \(typeName) on Query { id }
-            """,
-            schema: "scalar Label type Query { label: Label! id: ID! }",
+            document: "query Viewer { ...String } fragment String on Query { label }",
+            schema: "scalar Label type Query { label: Label! }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias Label = Swift.String"))
+    }
+
+    @Test(arguments: ["String", "Int", "Int32", "Bool", "Double", "Error"])
+    func preservesScalarMappingsToFragments(_ typeName: String) async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { payload ...\(typeName) } fragment \(typeName) on Query { message }",
+            schema: "scalar Payload type Query { payload: Payload! message: String! }",
             outputRelativePath: "SchemaTypes/Schema.swift"
         ) {
-            $0.output.schema.scalars.scalarMapping["ID"] = .scalar(typeName: typeName)
+            $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: typeName)
         }
-        #expect(output.contains("typealias Label = Swift.String"))
-        #expect(output.contains("typealias ID = Swift.\(typeName)"))
+        #expect(output.contains("typealias Payload = \(typeName)"))
     }
 
     @Test
-    func preservesScalarMappingToFragmentNamedError() async throws {
+    func preservesExplicitlyQualifiedScalarMapping() async throws {
         let output = try await runCodegen(
-            document: "query Viewer { payload ...Error } fragment Error on Query { message }",
-            schema: "scalar ErrorPayload type Query { payload: ErrorPayload! message: String! }",
+            document: "query Viewer { ...Double } fragment Double on Query { amount }",
+            schema: "scalar Amount type Query { amount: Amount! }",
             outputRelativePath: "SchemaTypes/Schema.swift"
         ) {
-            $0.output.schema.scalars.scalarMapping["ErrorPayload"] = .scalar(typeName: "Error")
+            $0.output.schema.scalars.scalarMapping["Amount"] = .scalar(typeName: "Swift.Double")
         }
-        #expect(output.contains("typealias ErrorPayload = Error"))
+        #expect(output.contains("typealias Amount = Swift.Double"))
     }
 
     @Test
