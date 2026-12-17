@@ -5,10 +5,16 @@ struct GraphQLHasDefaultWriter: SupportOutput {
 
     var source: String {
         """
-        \(accessLevel)enum GraphQLHasDefault<T>: \(types[.encodable]), \(types[.hashable]), \(types[.sendable]) where T: \(types[.encodable]) & \(types[.hashable]) & \(types[.sendable]) {
+        \(accessLevel)enum GraphQLHasDefault<T> {
             case useDefault
             case value(T)
+        }
 
+        extension GraphQLHasDefault: \(types[.equatable]) where T: \(types[.equatable]) {}
+        extension GraphQLHasDefault: \(types[.hashable]) where T: \(types[.hashable]) {}
+        extension GraphQLHasDefault: \(types[.sendable]) where T: \(types[.sendable]) {}
+
+        extension GraphQLHasDefault: \(types[.encodable]) where T: \(types[.encodable]) {
             \(accessLevel)func encode(to encoder: \(types[.encoder])) throws {
                 switch self {
                 case .useDefault:
@@ -30,7 +36,7 @@ struct GraphQLHasDefaultWriter: SupportOutput {
             \(accessLevel)mutating func encode<T>(
                 _ value: GraphQLHasDefault<T>,
                 forKey key: Key
-            ) throws where T: \(types[.encodable]) & \(types[.hashable]) & \(types[.sendable]) {
+            ) throws where T: \(types[.encodable]) {
                 switch value {
                 case .useDefault: break
                 case .value(let value): try encode(value, forKey: key)

@@ -4,6 +4,20 @@ import Testing
 
 struct GraphQLHasDefaultTests {
     @Test
+    func encodesNonHashableScalarAndOmitsItsDefault() throws {
+        struct Scalar: Encodable {
+            let id: Int
+        }
+        struct Variables: Encodable {
+            let optional: GraphQLNullable<Scalar>
+            let required: GraphQLHasDefault<Scalar>
+        }
+        let variables = Variables(optional: .value(Scalar(id: 7)), required: .useDefault)
+        let data = try JSONEncoder().encode(variables)
+        #expect(String(data: data, encoding: .utf8) == #"{"optional":{"id":7}}"#)
+    }
+
+    @Test
     func encodesDeprecatedInputUsingItsGraphQLName() throws {
         let data = try JSONEncoder().encode(DefaultsInput(optional: .value(7)))
 
