@@ -1,7 +1,3 @@
-protocol SwiftTypeBuildable {
-    func build(configuration: Configuration) -> [String]
-}
-
 struct SwiftTypeBuilder: SwiftTypeBuildable {
     private struct Initializer {
         struct ParameterDocumentation {

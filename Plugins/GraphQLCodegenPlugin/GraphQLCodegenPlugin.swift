@@ -3,6 +3,23 @@ import PackagePlugin
 
 @main
 struct GraphQLCodegenPlugin: BuildToolPlugin {
+    fileprivate enum PluginError: Error, CustomStringConvertible {
+        case missingConfiguration(URL)
+        case unsupportedOutputDirectory(String)
+        case unsupportedSchemaSource(URL)
+
+        var description: String {
+            switch self {
+            case .missingConfiguration(let configuration):
+                "Missing required GraphQL code generation configuration: \(configuration.path)"
+            case .unsupportedOutputDirectory(let category):
+                "Build plugins choose generated output directories; remove output.\(category).directory."
+            case .unsupportedSchemaSource(let source):
+                "Build plugins require a relative local schema file: \(source)"
+            }
+        }
+    }
+
     func createBuildCommands(
         context: PluginContext,
         target: any Target
@@ -44,7 +61,7 @@ extension Target {
             directoryHint: .notDirectory
         )
         guard FileManager.default.fileExists(atPath: configurationURL.path) else {
-            throw GraphQLCodegenPluginError.missingConfiguration(configurationURL)
+            throw GraphQLCodegenPlugin.PluginError.missingConfiguration(configurationURL)
         }
         return configurationURL
     }
@@ -53,16 +70,16 @@ extension Target {
 extension ExecutableConfigurationFile {
     fileprivate func validateForBuildPlugin() throws {
         guard input.schemaSource.scheme == nil else {
-            throw GraphQLCodegenPluginError.unsupportedSchemaSource(input.schemaSource)
+            throw GraphQLCodegenPlugin.PluginError.unsupportedSchemaSource(input.schemaSource)
         }
         if output.schema.directory != nil {
-            throw GraphQLCodegenPluginError.unsupportedOutputDirectory("schema")
+            throw GraphQLCodegenPlugin.PluginError.unsupportedOutputDirectory("schema")
         }
         if output.documents?.directory != nil {
-            throw GraphQLCodegenPluginError.unsupportedOutputDirectory("documents")
+            throw GraphQLCodegenPlugin.PluginError.unsupportedOutputDirectory("documents")
         }
         if output.support.directory != nil {
-            throw GraphQLCodegenPluginError.unsupportedOutputDirectory("support")
+            throw GraphQLCodegenPlugin.PluginError.unsupportedOutputDirectory("support")
         }
     }
 }
@@ -81,22 +98,5 @@ extension PluginContext {
             path: document.relativePath + ".swift",
             directoryHint: .notDirectory
         )
-    }
-}
-
-private enum GraphQLCodegenPluginError: Error, CustomStringConvertible {
-    case missingConfiguration(URL)
-    case unsupportedOutputDirectory(String)
-    case unsupportedSchemaSource(URL)
-
-    var description: String {
-        switch self {
-        case .missingConfiguration(let configuration):
-            "Missing required GraphQL code generation configuration: \(configuration.path)"
-        case .unsupportedOutputDirectory(let category):
-            "Build plugins choose generated output directories; remove output.\(category).directory."
-        case .unsupportedSchemaSource(let source):
-            "Build plugins require a relative local schema file: \(source)"
-        }
     }
 }

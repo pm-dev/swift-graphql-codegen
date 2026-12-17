@@ -4,6 +4,16 @@
 /// Keep this boundary model aligned with:
 /// https://spec.graphql.org/September2026/#sec-Schema-Introspection.Schema-Introspection-Schema
 struct __Schema: Decodable {
+    fileprivate enum DeprecationCodingKeys: String, CodingKey {
+        case args
+        case defaultValue
+        case deprecationReason
+        case description
+        case isDeprecated
+        case name
+        case type
+    }
+
     enum __NamedType: Decodable {
         case SCALAR(Scalar)
         case OBJECT(Object)
@@ -326,19 +336,9 @@ struct __Schema: Decodable {
     let subscriptionType: __TypeRef.Object?
 }
 
-private enum IntrospectionDeprecationCodingKeys: String, CodingKey {
-    case args
-    case defaultValue
-    case deprecationReason
-    case description
-    case isDeprecated
-    case name
-    case type
-}
-
 extension Deprecation {
     fileprivate init?(introspection decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: IntrospectionDeprecationCodingKeys.self)
+        let container = try decoder.container(keyedBy: __Schema.DeprecationCodingKeys.self)
         guard try container.decode(Bool.self, forKey: .isDeprecated) else {
             guard try container.decodeIfPresent(String.self, forKey: .deprecationReason) == nil else {
                 throw DecodingError.dataCorruptedError(
@@ -355,7 +355,7 @@ extension Deprecation {
 
 extension __Schema.__Field {
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: IntrospectionDeprecationCodingKeys.self)
+        let container = try decoder.container(keyedBy: __Schema.DeprecationCodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
         args = try container.decode([__Schema.__InputValue].self, forKey: .args)
@@ -366,7 +366,7 @@ extension __Schema.__Field {
 
 extension __Schema.__EnumValue {
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: IntrospectionDeprecationCodingKeys.self)
+        let container = try decoder.container(keyedBy: __Schema.DeprecationCodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
         deprecation = try Deprecation(introspection: decoder)
@@ -375,7 +375,7 @@ extension __Schema.__EnumValue {
 
 extension __Schema.__InputValue {
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: IntrospectionDeprecationCodingKeys.self)
+        let container = try decoder.container(keyedBy: __Schema.DeprecationCodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
         type = try container.decode(__Schema.__TypeRef.self, forKey: .type)
