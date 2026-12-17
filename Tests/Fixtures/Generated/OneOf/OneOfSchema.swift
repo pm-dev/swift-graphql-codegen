@@ -1,15 +1,22 @@
 // @generated
 
-enum SearchFilterInput: Codable, Hashable, Sendable {
+enum SearchFilterInput: Swift::Encodable, Decodable, Hashable, Sendable {
     case name(String)
     @available(*, deprecated, message: "Use name.")
     indirect case search(SearchInput)
 
     @diagnose(DeprecatedDeclaration, as: ignored)
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: __CodingKeys.self)
+        struct __InputKey: CodingKey {
+            let stringValue: String
+            let intValue: Int? = nil
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { return nil }
+        }
+        let container = try decoder.container(keyedBy: __InputKey.self)
         let keys = container.allKeys
-        guard keys.count == 1, let key = keys.first else {
+        guard keys.count == 1, let key = keys.first,
+              let field = __CodingKeys(rawValue: key.stringValue) else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(
                     codingPath: decoder.codingPath,
@@ -17,11 +24,11 @@ enum SearchFilterInput: Codable, Hashable, Sendable {
                 )
             )
         }
-        switch key {
+        switch field {
         case .name:
-            self = .name(try container.decode(String.self, forKey: .name))
+            self = .name(try container.decode(String.self, forKey: key))
         case .search:
-            self = .search(try container.decode(SearchInput.self, forKey: .search))
+            self = .search(try container.decode(SearchInput.self, forKey: key))
         }
     }
 
@@ -41,7 +48,7 @@ enum SearchFilterInput: Codable, Hashable, Sendable {
     }
 }
 
-enum SearchInput: Codable, Hashable, Sendable {
+enum SearchInput: Swift::Encodable, Decodable, Hashable, Sendable {
     case id(Int)
     @available(*, deprecated, message: "Use id.")
     case name(String)
@@ -52,9 +59,16 @@ enum SearchInput: Codable, Hashable, Sendable {
 
     @diagnose(DeprecatedDeclaration, as: ignored)
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: __CodingKeys.self)
+        struct __InputKey: CodingKey {
+            let stringValue: String
+            let intValue: Int? = nil
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { return nil }
+        }
+        let container = try decoder.container(keyedBy: __InputKey.self)
         let keys = container.allKeys
-        guard keys.count == 1, let key = keys.first else {
+        guard keys.count == 1, let key = keys.first,
+              let field = __CodingKeys(rawValue: key.stringValue) else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(
                     codingPath: decoder.codingPath,
@@ -62,19 +76,19 @@ enum SearchInput: Codable, Hashable, Sendable {
                 )
             )
         }
-        switch key {
+        switch field {
         case .id:
-            self = .id(try container.decode(Int.self, forKey: .id))
+            self = .id(try container.decode(Int.self, forKey: key))
         case .name:
-            self = .name(try container.decode(String.self, forKey: .name))
+            self = .name(try container.decode(String.self, forKey: key))
         case .tags:
-            self = .tags(try container.decode([String].self, forKey: .tags))
+            self = .tags(try container.decode([String].self, forKey: key))
         case .next:
-            self = .next(try container.decode(SearchInput.self, forKey: .next))
+            self = .next(try container.decode(SearchInput.self, forKey: key))
         case .filter:
-            self = .filter(try container.decode(SearchFilterInput.self, forKey: .filter))
+            self = .filter(try container.decode(SearchFilterInput.self, forKey: key))
         case .CodingKeys:
-            self = .CodingKeys(try container.decode(String.self, forKey: .CodingKeys))
+            self = .CodingKeys(try container.decode(String.self, forKey: key))
         }
     }
 

@@ -53,6 +53,11 @@ struct SwiftOutputValidator {
                     Set prefix: true on the mapping's module or use a different Swift type name.
                     """)
                 }
+            case .inputObject(let input) where input.ast.isOneOf && input.ast.inputFields.isEmpty:
+                throw Codegen.Error(description: """
+                @oneOf input '\(input.ast.name)' has no fields to generate.
+                Include deprecated fields or add a non-deprecated field to the schema.
+                """)
             case .inputObject(let input):
                 if output.schema.accessLevel == .public, output.support.accessLevel == .internal {
                     try validatePublicInput(input)

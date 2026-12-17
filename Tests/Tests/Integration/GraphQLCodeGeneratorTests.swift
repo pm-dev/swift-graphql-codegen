@@ -942,6 +942,33 @@ struct GraphQLCodeGeneratorTests {
         try await runCodegen(document: "query Viewer { status }", schema: schema)
     }
 
+    @Test(arguments: ["Decodable", "Swift::Decodable"])
+    func decodableOnlyOneOfOmitsEncodingRequirements(_ conformance: String) async throws {
+        let source = try await runCodegen(
+            document: "query Viewer($filter: Filter) { name(filter: $filter) }",
+            schema: "input Filter @oneOf { id: ID } type Query { name(filter: Filter): String }",
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        ) {
+            $0.output.support.HTTPSupport = nil
+            $0.output.documents.operations.variables.conformances = []
+            $0.output.schema.inputObjects.conformances = [conformance]
+        }
+        #expect(source.contains("init(from decoder:"))
+        #expect(!source.contains("func encode(to"))
+    }
+
+    @Test
+    func rejectsOneOfEmptiedByDeprecationFiltering() async {
+        await expectCodegenError(containing: "@oneOf input 'Filter' has no fields") {
+            try await runCodegen(
+                document: "query Viewer($filter: Filter) { name(filter: $filter) }",
+                schema: "input Filter @oneOf { id: ID @deprecated } type Query { name(filter: Filter): String }"
+            ) {
+                $0.input.deprecationPolicy = .exclude
+            }
+        }
+    }
+
     @Test
     func requiresPrefixForSelfReferencingAlias() async throws {
         let schema = "scalar Token type Query { token: Token! }"

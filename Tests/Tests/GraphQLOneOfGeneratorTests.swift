@@ -40,7 +40,7 @@ struct GraphQLOneOfGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: schemaTypesDirectory,
-                        inputObjects: .inputObjects(conformances: ["Codable", "Hashable", "Sendable"])
+                        inputObjects: .inputObjects(conformances: ["Swift::Encodable", "Decodable", "Hashable", "Sendable"])
                     ),
                     documents: .documents(directory: .directory(operationsDirectory)),
                     support: .support(directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory))
@@ -84,9 +84,14 @@ struct GraphQLOneOfGeneratorTests {
         #expect(try JSONDecoder().decode(SearchInput.self, from: data) == input)
     }
 
-    @Test
-    func rejectsMultipleDecodedFields() {
-        let data = Data(#"{"id":7,"name":"Leia"}"#.utf8)
+    @Test(arguments: [
+        #"{"id":7,"name":"Leia"}"#,
+        #"{"id":7,"unexpected":"value"}"#,
+        #"{"unexpected":"value"}"#,
+        #"{"id":null}"#,
+    ])
+    func rejectsInvalidOneOfObjects(json: String) {
+        let data = Data(json.utf8)
 
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(SearchInput.self, from: data)
