@@ -6,7 +6,9 @@ struct FavoriteEpisodeChangedSubscription: GraphQLSubscription {
     static let operationName: String? = "FavoriteEpisodeChanged"
 
     static let document = #"""
-    subscription FavoriteEpisodeChanged{favoriteEpisodeChanged}
+    subscription FavoriteEpisodeChanged {
+      favoriteEpisodeChanged
+    }
     """#
 
     let variables: Never? = nil

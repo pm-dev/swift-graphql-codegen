@@ -5,7 +5,9 @@ struct StateChangedSubscription: GraphQLSubscription {
     static let operationName: String? = "StateChanged"
 
     static let document = #"""
-    subscription StateChanged{stateChanged}
+    subscription StateChanged {
+      stateChanged
+    }
     """#
 
     let variables: Never? = nil

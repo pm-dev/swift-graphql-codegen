@@ -29,7 +29,9 @@ struct DocumentGenerationTests {
             type Query { viewer: Viewer! }
             type Viewer { name: String! }
             """
-        )
+        ) {
+            $0.output.documents.operations.minifyDocument = true
+        }
 
         #expect(
             output.contains(
@@ -66,7 +68,7 @@ struct DocumentGenerationTests {
     }
 
     @Test
-    func preservesDocumentFormattingWhenMinificationIsDisabled() async throws {
+    func preservesDocumentFormattingByDefault() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             query Viewer {
@@ -80,9 +82,7 @@ struct DocumentGenerationTests {
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
             """
-        ) {
-            $0.output.documents.operations.minifyDocument = false
-        }
+        )
 
         #expect(
             output.contains(
