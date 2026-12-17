@@ -82,7 +82,7 @@ struct GraphQLRequestTests {
         try await codegen.generatePersistedOperationManifestFile(at: manifestURL)
         let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: manifestURL))
         let entry = try #require(manifest.operations.first { $0.name == NodeQuery.operationName })
-        let body = try JSONBodyEncoder().encode(GraphQLRequestPayload(operation, phase: .retry))
+        let body = try JSONBodyEncoder().encode(GraphQLRequestPayload(operation, mode: .hashAndDocument))
         let encoded = try JSONDecoder().decode(EncodedRequest.self, from: body)
         let query = try #require(encoded.query)
         #expect(entry.body.utf8.elementsEqual(NodeQuery.document.utf8))

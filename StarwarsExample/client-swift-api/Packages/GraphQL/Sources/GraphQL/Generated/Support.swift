@@ -705,10 +705,7 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
     ) throws where Operation: GraphQLQuery {
         self.operation = query
         let payload = GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation)
-        var request = URLRequest(url: endpoint)
-        try Self.encode(payload, using: method, into: &request)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
-        self.urlRequest = request
+        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: method, accept: accept)
     }
 
     public init(
@@ -720,10 +717,7 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
     ) throws where Operation: GraphQLMutation {
         self.operation = operation
         let payload = GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation)
-        var request = URLRequest(url: endpoint)
-        try Self.encode(payload, using: .post(bodyEncoder), into: &request)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
-        self.urlRequest = request
+        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: .post(bodyEncoder), accept: accept)
     }
 
     public init(
@@ -734,33 +728,37 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
     ) throws where Operation: GraphQLSubscription {
         self.operation = subscription
         let payload = GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation)
-        var request = URLRequest(url: endpoint)
-        try Self.encode(payload, using: method, into: &request)
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        self.urlRequest = request
+        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: method, accept: "text/event-stream")
     }
 
-    private static func encode(
+    private static func makeURLRequest(
         _ payload: GraphQLRequestPayload,
+        endpoint: URL,
         using method: Method,
-        into request: inout URLRequest
-    ) throws {
+        accept: String
+    ) throws -> URLRequest {
+        var request = URLRequest(url: endpoint)
         switch method {
         case .get(let queryEncoder):
-            var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+            guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+                throw URLError(.badURL)
+            }
             let query = try queryEncoder.encode(payload).map(\.percentEncoded).joined(separator: "&")
             if let existing = components.percentEncodedQuery, !existing.isEmpty {
                 components.percentEncodedQuery = existing + "&" + query
             } else {
                 components.percentEncodedQuery = query
             }
-            request.url = components.url!
+            guard let encodedURL = components.url else { throw URLError(.badURL) }
+            request.url = encodedURL
             request.httpMethod = "GET"
         case .post(let bodyEncoder):
             request.httpMethod = "POST"
             request.httpBody = try bodyEncoder.encode(payload)
             request.setValue(bodyEncoder.contentType, forHTTPHeaderField: "Content-Type")
         }
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        return request
     }
 
     /// The decoding function used by default for an operation and its GraphQL response.

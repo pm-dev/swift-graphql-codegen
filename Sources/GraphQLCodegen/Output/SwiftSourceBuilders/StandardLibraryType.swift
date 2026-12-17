@@ -39,6 +39,7 @@ enum StandardLibraryType: String {
     case jsonEncoder = "JSONEncoder"
     case url = "URL"
     case urlComponents = "URLComponents"
+    case urlError = "URLError"
     case urlRequest = "URLRequest"
     case urlResponse = "URLResponse"
     case urlSession = "URLSession"
@@ -50,7 +51,7 @@ enum StandardLibraryType: String {
              .error, .hashable, .int, .int32, .keyedDecodingContainer, .keyedEncodingContainer, .never, .rawRepresentable,
              .sendable, .span, .string, .task, .taskLocal, .uint8, .utf8, .utf8Span, .void:
             "Swift"
-        case .characterSet, .data, .httpURLResponse, .jsonDecoder, .jsonEncoder, .url, .urlComponents, .urlRequest,
+        case .characterSet, .data, .httpURLResponse, .jsonDecoder, .jsonEncoder, .url, .urlComponents, .urlError, .urlRequest,
              .urlResponse, .urlSession:
             "Foundation"
         }

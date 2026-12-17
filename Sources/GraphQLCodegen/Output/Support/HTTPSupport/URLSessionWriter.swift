@@ -19,7 +19,7 @@ struct URLSessionWriter: SupportOutput {
 
     private var responseErrors: String {
         var cases: [String] = []
-        if plan.hasSingleResponse {
+        if plan.singleResponseProtocol != nil {
             cases.append("case invalidContentType(\(types[.string])?)")
             cases.append("case badResponse(\(types[.httpURLResponse]), \(types[.data]))")
         }
@@ -30,14 +30,14 @@ struct URLSessionWriter: SupportOutput {
     }
 
     private var singleResponse: String {
-        guard plan.hasSingleResponse else { return "" }
+        guard let singleResponse = plan.singleResponseProtocol else { return "" }
         return """
 
             /// Executes a single-response GraphQL operation.
             /// - Parameters:
             ///   - request: The request containing the `URLRequest` to be performed.
             ///   - decoder: The function used to decode response data for the operation.
-            \(accessLevel)func request<Operation: \(plan.singleResponseProtocol)>(
+            \(accessLevel)func request<Operation: \(singleResponse)>(
                 _ request: GraphQLRequest<Operation>,
                 decoder: (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
             ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {
@@ -51,7 +51,7 @@ struct URLSessionWriter: SupportOutput {
     }
 
     private var execution: String {
-        guard case .automatic = plan.persistence else {
+        guard plan.retry != nil else {
             return """
             \(attempt.indented(by: 2))
                     let result = try decoder(request.operation, data)
@@ -79,7 +79,7 @@ struct URLSessionWriter: SupportOutput {
 
     private var attempt: String {
         """
-        let (data, response) = try await data(for: \(plan.automatic ? "urlRequest" : "request.urlRequest"))
+        let (data, response) = try await data(for: \(plan.retry != nil ? "urlRequest" : "request.urlRequest"))
         guard let httpResponse = response as? \(types[.httpURLResponse]) else {
             throw HTTPError.invalidType(response)
         }

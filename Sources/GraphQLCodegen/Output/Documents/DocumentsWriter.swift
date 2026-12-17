@@ -37,7 +37,7 @@ struct DocumentsWriter {
             switch self {
             case .operation(let operation, let declaration):
                 try OperationBuilder(
-                    httpPlan: httpPlan,
+                    httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
                     configuration: configuration,
                     document: document,
                     resolvedOperation: operation,

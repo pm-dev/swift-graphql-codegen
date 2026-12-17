@@ -9,10 +9,10 @@ struct GraphQLOperationWriter: SupportOutput {
     var source: String {
         var sections = protocols.map { declaration in
             let header = "\(accessLevel)protocol \(declaration.name): \(declaration.parent)"
-            var requirements = declaration.name == "GraphQLOperation" ? commonRequirements : []
-            if declaration.name == identifierOwner {
+            var requirements = declaration.name == plan.operationProtocol ? commonRequirements : []
+            if declaration.name == plan.identifierScope?.name {
                 requirements.append(
-                    plan.automatic
+                    plan.retry != nil
                         ? "/// Lowercase SHA-256 hex digest of the exact UTF-8 bytes of the operation document."
                         : "/// The identifier for this operation in the server's registered manifest."
                 )
@@ -26,18 +26,18 @@ struct GraphQLOperationWriter: SupportOutput {
             """
         }
         sections.append("""
-        extension GraphQLOperation {
+        extension \(plan.operationProtocol) {
             \(accessLevel)var requestVariables: AnyEncodable? {
                 let value: AnyEncodable = AnyEncodable(variables)
                 return value
             }
         }
 
-        extension GraphQLOperation where Variables == \(types[.never])? {
+        extension \(plan.operationProtocol) where Variables == \(types[.never])? {
             \(accessLevel)var requestVariables: AnyEncodable? { nil }
         }
         """)
-        if plan.hashesAtRuntime, let owner = identifierOwner {
+        if plan.hashesAtRuntime, let owner = plan.identifierScope?.name {
             sections.append("""
             extension \(owner) {
                 \(accessLevel)static func computeOperationIdentifier(for document: \(types[.string])) -> \(types[.string]) {
@@ -50,7 +50,7 @@ struct GraphQLOperationWriter: SupportOutput {
         }
         if plan.requiresResponseDecodingContext {
             sections.append("""
-            extension GraphQLOperation {
+            extension \(plan.operationProtocol) {
                 \(accessLevel)var responseDecodingContext: GraphQLResponseDecodingContext {
                     GraphQLResponseDecodingContext(directiveVariables: [:])
                 }
@@ -61,22 +61,7 @@ struct GraphQLOperationWriter: SupportOutput {
     }
 
     private var protocols: [(name: String, parent: String)] {
-        var result = [("GraphQLOperation", types[.sendable])]
-        let shared = plan.kinds.contains(.query) && plan.kinds.contains(.mutation)
-        let parent = shared ? plan.singleResponseProtocol : "GraphQLOperation"
-        if shared { result.append((parent, "GraphQLOperation")) }
-        if plan.kinds.contains(.query) { result.append(("GraphQLQuery", parent)) }
-        if plan.kinds.contains(.mutation) { result.append(("GraphQLMutation", parent)) }
-        if plan.includesSubscriptions { result.append(("GraphQLSubscription", "GraphQLOperation")) }
-        return result
-    }
-
-    private var identifierOwner: String? {
-        switch plan.persistence {
-        case .none: nil
-        case .automatic: plan.singleResponseProtocol
-        case .registered: "GraphQLOperation"
-        }
+        [(plan.operationProtocol, types[.sendable])] + plan.refinements
     }
 
     private var commonRequirements: [String] {
