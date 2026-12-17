@@ -23,6 +23,7 @@ query Count($offset: Int!, $bounds: Bounds!) {
 }
 
 query EscapedNames {
+  choice
   string: viewer { name }
   _: __typename
   init: __typename

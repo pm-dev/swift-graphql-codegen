@@ -82,7 +82,7 @@ Converting macro case to lower camel case can change which names are valid.
 | GraphQL value | Swift case | Fix |
 | --- | --- | --- |
 | `_3D_MODEL` | `3dModel` starts with a digit | Disable `output.schema.enums.caseConversion` or use `MODEL_3D`. |
-| `_` | Empty | Rename it. A lone `_` also fails without conversion. |
+| `_` | Empty | Disable conversion to preserve `_` as an escaped Swift case, or rename it. |
 | `NEW_HOPE` and `NEW__HOPE` | Both become `newHope` | Use distinct words or disable conversion. |
 
 ### Every enum value is deprecated

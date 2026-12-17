@@ -9,9 +9,10 @@ struct GraphQLCodegenPluginTests {
     @Test
     func decodesEscapedKeysAndNestedStringType() throws {
         let json = Data("""
-        {"string":{"name":"Leia"},"_":"Query","init":"Query","value":"00000000-0000-0000-0000-000000000001"}
+        {"choice":"_","string":{"name":"Leia"},"_":"Query","init":"Query","value":"00000000-0000-0000-0000-000000000001"}
         """.utf8)
         let result = try JSONDecoder().decode(EscapedNamesQuery.Data.self, from: json)
+        #expect(result.choice == .known(.`_`))
         #expect(result.string.name == "Leia")
         #expect(result.`_` == "Query")
         #expect(result.`init` == "Query")

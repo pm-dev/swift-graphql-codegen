@@ -97,7 +97,7 @@ struct SwiftOutputValidator {
         for value in type.ast.enumValues {
             let caseName = conversion?.convert(value.name) ?? value.name
             // GraphQL names already contain only ASCII letters, digits and underscores.
-            guard let first = caseName.first, !first.isNumber, caseName != "_" else {
+            guard let first = caseName.first, !first.isNumber else {
                 throw Codegen.Error(description: """
                 GraphQL value '\(name).\(value.name)' produces an invalid Swift enum case '\(caseName)'.
                 Change the enum case conversion or rename the GraphQL value.
