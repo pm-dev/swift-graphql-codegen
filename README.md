@@ -75,7 +75,7 @@ struct HeroQuery: GraphQLQuery {
 - Named fragments remain separate types so you can extend and reuse them across operations.
 - Only schema types referenced by an operation are generated.
 
-See [Unsupported inputs and workarounds](Unsupported.md) for valid GraphQL that needs
+See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs
 a different name, selection or Swift configuration before it can be generated.
 
 The [Star Wars example](StarwarsExample) demonstrates the generator. The
@@ -191,7 +191,7 @@ Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/gra
 }
 ```
 
-Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](Unsupported.md#schema-sources).
+Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](Limitations.md#schema-sources).
 
 ### 3. Standalone CLI
 
@@ -212,17 +212,17 @@ Foundation or another external module keep their typealiases.
 
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
 The standalone CLI also supports remote introspection endpoints and custom request headers.
-See [schema source requirements](Unsupported.md#schema-sources).
+See [schema source requirements](Limitations.md#schema-sources).
 
 By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
-deprecated cases in declaration order. See [excluding deprecated values](Unsupported.md#every-enum-value-is-deprecated).
+deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
 
 ### Conditional selections
 
 When selections of the same object merge, fields contributed only by a conditional branch
 can be absent. Fields selected on every path remain required when the schema requires them.
-See [fragment requirements](Unsupported.md#fragments-that-depend-on-a-concrete-type) for when to select `__typename`.
+See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for when to select `__typename`.
 
 The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
 If a custom decoder handles a variable-dependent fragment, pass the operation's
@@ -253,7 +253,7 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 Every document directory must be readable. Generation stops if discovery fails. A successful run
 removes obsolete `.graphql.swift` files recursively from the document output directory, or from
 the document directories when generating beside definitions. Reserve that suffix for this generator.
-See [document naming requirements](Unsupported.md#document-filenames) for shared output directories.
+See [document naming requirements](Limitations.md#document-filenames) for shared output directories.
 
 ## Contributing
 

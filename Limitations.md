@@ -1,4 +1,4 @@
-# Unsupported inputs and workarounds
+# Code generation requirements and limitations
 
 Valid GraphQL can produce invalid Swift. Codegen checks the declarations it plans to write.
 The Swift compiler still checks your custom types and imports.
