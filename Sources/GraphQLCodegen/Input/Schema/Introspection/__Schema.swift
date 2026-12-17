@@ -18,11 +18,7 @@ struct __Schema: Decodable {
             let specifiedByURL: String?
 
             var requiresGeneratedTypeDefinition: Bool {
-                name == "ID" || SourceTypeName(nativeGraphQLScalarName: name) == nil
-            }
-
-            var swiftName: String {
-                SourceTypeName(nativeGraphQLScalarName: name)?.formatted() ?? name
+                name == "ID" || SwiftTypeNames().nativeType(for: name) == nil
             }
         }
 
@@ -97,10 +93,6 @@ struct __Schema: Decodable {
 
         struct Scalar: Decodable {
             let name: String
-
-            var swiftName: String {
-                SourceTypeName(nativeGraphQLScalarName: name)?.formatted() ?? name
-            }
 
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -199,16 +191,16 @@ struct __Schema: Decodable {
             case ofType
         }
 
-        var swiftName: SourceTypeName {
+        var typeName: SourceTypeName {
             switch self {
-            case .SCALAR(let scalar): return .optional(.name(scalar.swiftName))
+            case .SCALAR(let scalar): return .optional(.name(scalar.name))
             case .OBJECT(let object): return .optional(.name(object.name))
             case .INTERFACE(let interface): return .optional(.name(interface.name))
             case .UNION(let union): return .optional(.name(union.name))
             case .ENUM(let `enum`): return .optional(.name(`enum`.name))
             case .INPUT_OBJECT(let inputObject): return .optional(.name(inputObject.name))
-            case .LIST(let innerType): return .optional(.list(innerType.swiftName))
-            case .NON_NULL(let innerType): return innerType.swiftName
+            case .LIST(let innerType): return .optional(.list(innerType.typeName))
+            case .NON_NULL(let innerType): return innerType.typeName
             }
         }
 
@@ -240,15 +232,15 @@ struct __Schema: Decodable {
         case INPUT_OBJECT(__TypeRef.InputObject)
         case LIST(ofType: __TypeRef)
 
-        var swiftName: SourceTypeName {
+        var typeName: SourceTypeName {
             switch self {
-            case .SCALAR(let scalar): .name(scalar.swiftName)
+            case .SCALAR(let scalar): .name(scalar.name)
             case .OBJECT(let object): .name(object.name)
             case .INTERFACE(let interface): .name(interface.name)
             case .UNION(let union): .name(union.name)
             case .ENUM(let `enum`): .name(`enum`.name)
             case .INPUT_OBJECT(let inputObject): .name(inputObject.name)
-            case .LIST(let innerType): .list(innerType.swiftName)
+            case .LIST(let innerType): .list(innerType.typeName)
             }
         }
 

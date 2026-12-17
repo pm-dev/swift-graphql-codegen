@@ -46,10 +46,10 @@ struct GraphQLRequestWriter: SupportOutput {
 
             /// The `URLRequest` used to execute a GraphQL request. Callers may mutate this property
             /// after initialization to set authorization headers, timeouts, and other request options.
-            \(accessLevel)var urlRequest: URLRequest
+            \(accessLevel)var urlRequest: \(types[.urlRequest])
 
             /// The GraphQL endpoint the request will be made to.
-            \(accessLevel)let endpoint: URL
+            \(accessLevel)let endpoint: \(types[.url])
 
             /// The GraphQL operation executed in the request.
             \(accessLevel)let operation: Operation\(requestStateProperties())\(requestStateInitializer())
@@ -63,8 +63,8 @@ struct GraphQLRequestWriter: SupportOutput {
 
 
             private init(
-                urlRequest: URLRequest,
-                endpoint: URL,
+                urlRequest: \(types[.urlRequest]),
+                endpoint: \(types[.url]),
                 operation: Operation,
                 persistedOperationRetry: PersistedOperationRetry?
             ) {
@@ -157,20 +157,20 @@ struct GraphQLRequestWriter: SupportOutput {
             if requiresResponseDecodingContext {
                 """
                         { operation, data in
-                            let decoder = JSONDecoder()
+                            let decoder = \(types[.jsonDecoder])()
                             decoder.userInfo[.graphQLResponseDecodingContext] = operation.responseDecodingContext
                             return try decoder.decode(GraphQLResponse<Operation.Data>.self, from: data)
                         }
                 """
             } else {
                 """
-                        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
+                        { _, data in try \(types[.jsonDecoder])().decode(GraphQLResponse<Operation.Data>.self, from: data) }
                 """
             }
         return """
 
             /// The decoding function used by default for an operation and its GraphQL response.
-            \(accessLevel)static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
+            \(accessLevel)static var defaultDecoder: @Sendable (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> {
         \(decoderBody)
             }
         """
@@ -191,12 +191,12 @@ struct GraphQLRequestWriter: SupportOutput {
             /// Initializes a POST request for a single-response GraphQL operation.
             \(accessLevel)init(
                 operation: Operation,
-                endpoint: URL,
-                automaticPersistedOperations: Bool = true,
+                endpoint: \(types[.url]),
+                automaticPersistedOperations: \(types[.bool]) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(
                     operation: operation,
@@ -219,12 +219,12 @@ struct GraphQLRequestWriter: SupportOutput {
             /// Initializes a POST request for a registered single-response GraphQL operation.
             \(accessLevel)init(
                 operation: Operation,
-                endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                endpoint: \(types[.url]),
+                useRegisteredOperation: \(types[.bool]) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(
                     operation: operation,
@@ -245,11 +245,11 @@ struct GraphQLRequestWriter: SupportOutput {
             /// Initializes a POST request for a single-response GraphQL operation.
             \(accessLevel)init(
                 operation: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(operation: operation)
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
@@ -319,7 +319,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
             \(accessLevel)init(
                 query: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 strategy: QueryStrategy = .GETWithAutomaticPersistedOperations(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
@@ -333,11 +333,11 @@ struct GraphQLRequestWriter: SupportOutput {
                             automaticPersistedOperationPhase: nil
                         )
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     persistedOperationRetry = nil
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(
                         operation: query,
@@ -352,11 +352,11 @@ struct GraphQLRequestWriter: SupportOutput {
                             automaticPersistedOperationPhase: .initialRequestWithHash
                         )
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POSTWithAutomaticPersistedOperations(let bodyEncoder, let retryPolicy):
                     persistedOperationRetry = retryPolicy.retry
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(
                         operation: query,
@@ -398,8 +398,8 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
             \(accessLevel)init(
                 query: Operation,
-                endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                endpoint: \(types[.url]),
+                useRegisteredOperation: \(types[.bool]) = true,
                 strategy: QueryStrategy = .GET(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
@@ -411,10 +411,10 @@ struct GraphQLRequestWriter: SupportOutput {
                             useRegisteredOperation: useRegisteredOperation
                         )
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(
                         operation: query,
@@ -453,17 +453,17 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
             \(accessLevel)init(
                 query: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 strategy: QueryStrategy = .GET(),
                 accept: String = "application/graphql-response+json, application/json;q=0.9"
             ) throws where Operation: GraphQLQuery {
                 switch strategy {
                 case .GET(let queryEncoder):
                     let url = endpoint.appending(queryItems: try queryEncoder.encode(query: query))
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(operation: query)
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
@@ -491,9 +491,9 @@ struct GraphQLRequestWriter: SupportOutput {
     private func queryItemEncoding() -> String {
         guard plan.enablesGETQueries else { return "" }
         return """
-        private extension URL {
-            func appending(queryItems: [URLEncodedQueryItem]) -> URL {
-                var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
+        private extension \(types[.url]) {
+            func appending(queryItems: [URLEncodedQueryItem]) -> \(types[.url]) {
+                var components = \(types[.urlComponents])(url: self, resolvingAgainstBaseURL: false)!
                 let percentEncodedQuery = queryItems.map(\\.percentEncoded).joined(separator: "&")
                 if let existingQuery = components.percentEncodedQuery, !existingQuery.isEmpty {
                     components.percentEncodedQuery = existingQuery + "&" + percentEncodedQuery
@@ -538,7 +538,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   Automatic persisted operations are unavailable because subscription fallback is not supported.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 strategy: SubscriptionStrategy = .GET()
             ) throws where Operation: GraphQLSubscription {
                 switch strategy {
@@ -549,10 +549,10 @@ struct GraphQLRequestWriter: SupportOutput {
                             automaticPersistedOperationPhase: nil
                         )
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(
                         operation: subscription,
@@ -586,8 +586,8 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                endpoint: \(types[.url]),
+                useRegisteredOperation: \(types[.bool]) = true,
                 strategy: SubscriptionStrategy = .GET()
             ) throws where Operation: GraphQLSubscription {
                 switch strategy {
@@ -598,10 +598,10 @@ struct GraphQLRequestWriter: SupportOutput {
                             useRegisteredOperation: useRegisteredOperation
                         )
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(
                         operation: subscription,
@@ -630,7 +630,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 strategy: SubscriptionStrategy = .GET()
             ) throws where Operation: GraphQLSubscription {
                 switch strategy {
@@ -638,10 +638,10 @@ struct GraphQLRequestWriter: SupportOutput {
                     let url = endpoint.appending(
                         queryItems: try queryEncoder.encode(subscription: subscription)
                     )
-                    self.urlRequest = URLRequest(url: url)
+                    self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
-                    self.urlRequest = URLRequest(url: endpoint)
+                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
                     self.urlRequest.httpBody = try bodyEncoder.encode(operation: subscription)
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
@@ -667,10 +667,10 @@ struct GraphQLRequestWriter: SupportOutput {
             /// Automatic persisted operations are unavailable because subscription fallback is not supported.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
             ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(
                     operation: subscription,
@@ -701,11 +701,11 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   - bodyEncoder: The encoder used to serialize the operation into HTTP body data.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
-                useRegisteredOperation: Bool = true,
+                endpoint: \(types[.url]),
+                useRegisteredOperation: \(types[.bool]) = true,
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
             ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(
                     operation: subscription,
@@ -731,10 +731,10 @@ struct GraphQLRequestWriter: SupportOutput {
             ///   - bodyEncoder: The encoder used to serialize the operation into HTTP body data.
             \(accessLevel)init(
                 subscription: Operation,
-                endpoint: URL,
+                endpoint: \(types[.url]),
                 bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
             ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = URLRequest(url: endpoint)
+                self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
                 self.urlRequest.httpBody = try bodyEncoder.encode(operation: subscription)
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")

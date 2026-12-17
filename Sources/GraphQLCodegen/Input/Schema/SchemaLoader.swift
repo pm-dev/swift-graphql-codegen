@@ -129,43 +129,31 @@ struct SchemaLoader {
             headers: headers,
             urlSession: urlSession
         ).run()
-        let __schema = try JSONDecoder().decode(IntrospectionResponse.self, from: data).data.__schema
-        guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let schemaObject = response["data"]
-        else {
-            throw Codegen.Error(description: "The introspection endpoint returned an invalid GraphQL response.")
-        }
-        let schemaJSON = try JSONSerialization.data(withJSONObject: schemaObject)
-        return try LoadedIntrospection(
-            schema: __schema,
-            schemaJSON: decodeUTF8(schemaJSON, source: endpoint)
-        )
+        return try decodeIntrospection(data, source: endpoint)
     }
 
     private func loadSchemaFromJSONFile(_ schemaFile: URL) throws -> LoadedIntrospection {
-        let data = try Data(contentsOf: schemaFile)
+        try decodeIntrospection(Data(contentsOf: schemaFile), source: schemaFile)
+    }
 
-        if let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let schemaObject = response["data"] as? [String: Any] {
-            let __schema = try JSONDecoder().decode(IntrospectionResponse.self, from: data).data.__schema
-            let schemaJSON = try JSONSerialization.data(withJSONObject: schemaObject)
-            return try LoadedIntrospection(
-                schema: __schema,
-                schemaJSON: decodeUTF8(schemaJSON, source: schemaFile)
-            )
+    private func decodeIntrospection(_ data: Data, source: URL) throws -> LoadedIntrospection {
+        let response = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let schemaData: Data
+        if let wrapped = response?["data"] as? [String: Any] {
+            schemaData = try JSONSerialization.data(withJSONObject: wrapped)
+        } else {
+            schemaData = data
         }
-
-        let __schema = try JSONDecoder().decode(IntrospectionResponse.Data.self, from: data).__schema
         return try LoadedIntrospection(
-            schema: __schema,
-            schemaJSON: decodeUTF8(data, source: schemaFile)
+            schema: JSONDecoder().decode(IntrospectionDocument.self, from: schemaData).__schema,
+            schemaJSON: decodeUTF8(schemaData, source: source)
         )
     }
 
     private func loadSchemaFromSDLFile(_ schemaFile: URL) throws -> LoadedIntrospection {
-        let sdlSchemaString = try String(contentsOf: schemaFile, encoding: .utf8)
-        let jsonSchema = try graphQLJS.convertSDLSchema(sdlSchemaString)
-        let __schema = try JSONDecoder().decode(IntrospectionResponse.Data.self, from: jsonSchema.data).__schema
+        let source = try GraphQLSource(contentsOf: schemaFile)
+        let jsonSchema = try source.parse(graphQLJS.convertSDLSchema)
+        let __schema = try JSONDecoder().decode(IntrospectionDocument.self, from: jsonSchema.data).__schema
         return LoadedIntrospection(
             schema: __schema,
             schemaJSON: jsonSchema.text

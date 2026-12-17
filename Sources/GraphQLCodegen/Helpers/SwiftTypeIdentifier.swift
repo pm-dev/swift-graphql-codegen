@@ -1,5 +1,4 @@
 struct SwiftTypeIdentifier: Hashable {
-    static let codingKey = SwiftTypeIdentifier(swiftName: "CodingKey")
     static let codingKeys = SwiftTypeIdentifier(swiftName: "CodingKeys")
     static let data = SwiftTypeIdentifier(swiftName: "Data")
     static let variables = SwiftTypeIdentifier(swiftName: "Variables")

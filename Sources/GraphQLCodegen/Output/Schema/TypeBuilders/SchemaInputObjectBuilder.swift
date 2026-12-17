@@ -11,6 +11,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
 
     private func buildOneOf(configuration: Configuration) -> [String] {
         let isPublic = configuration.output.schema.accessLevel == .public
+        let types = configuration.output.typeNames
         let accessLevel = isPublic ? "public " : ""
         let indentation = configuration.output.indentation.string
         var builder = SwiftTypeBuilder(
@@ -18,7 +19,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             isPublic: isPublic,
             type: "enum",
             name: SwiftTypeIdentifier(swiftName: inputObject.ast.name).source,
-            conformances: configuration.output.schema.inputObjects.conformances
+            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance)
         )
         for inputField in inputObject.ast.inputFields {
             if let description = inputField.description, !description.isEmpty {
@@ -31,7 +32,8 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             case .INPUT_OBJECT: "indirect "
             default: ""
             }
-            builder.addLine("\(indirect)case \(identifier(inputField.name))(\(inputField.oneOfTypeName))")
+            let typeName = inputField.type.typeName.requiredInputTypeName(using: types)
+            builder.addLine("\(indirect)case \(identifier(inputField.name))(\(typeName))")
         }
 
         let includesDecodable = configuration.output.schema.inputObjects.conformances.contains { conformance in
@@ -41,12 +43,13 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             addDecodableInitializer(
                 to: &builder,
                 accessLevel: accessLevel,
-                indentation: indentation
+                indentation: indentation,
+                types: types
             )
         }
 
         builder.addEmptyLine()
-        builder.addLine("\(accessLevel)func encode(to encoder: Encoder) throws {")
+        builder.addLine("\(accessLevel)func encode(to encoder: \(types[.encoder])) throws {")
         builder.addLine("\(indentation)var container = encoder.container(keyedBy: __CodingKeys.self)")
         builder.addLine("\(indentation)switch self {")
         for inputField in inputObject.ast.inputFields {
@@ -58,7 +61,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("}")
 
         builder.addEmptyLine()
-        builder.addLine("private enum __CodingKeys: String, CodingKey {")
+        builder.addLine("private enum __CodingKeys: String, \(types[.codingKey]) {")
         for inputField in inputObject.ast.inputFields {
             builder.addLine("\(indentation)case \(identifier(inputField.name))")
         }
@@ -69,18 +72,19 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
     private func addDecodableInitializer(
         to builder: inout SwiftTypeBuilder,
         accessLevel: String,
-        indentation: String
+        indentation: String,
+        types: SwiftTypeNames
     ) {
         builder.addEmptyLine()
         if let suppression = builder.deprecationSuppression {
             builder.addLine(suppression)
         }
-        builder.addLine("\(accessLevel)init(from decoder: Decoder) throws {")
+        builder.addLine("\(accessLevel)init(from decoder: \(types[.decoder])) throws {")
         builder.addLine("\(indentation)let container = try decoder.container(keyedBy: __CodingKeys.self)")
         builder.addLine("\(indentation)let keys = container.allKeys")
         builder.addLine("\(indentation)guard keys.count == 1, let key = keys.first else {")
-        builder.addLine("\(indentation)\(indentation)throw DecodingError.dataCorrupted(")
-        builder.addLine("\(indentation)\(indentation)\(indentation)DecodingError.Context(")
+        builder.addLine("\(indentation)\(indentation)throw \(types[.decodingError]).dataCorrupted(")
+        builder.addLine("\(indentation)\(indentation)\(indentation)\(types[.decodingError]).Context(")
         builder.addLine("\(indentation)\(indentation)\(indentation)\(indentation)codingPath: decoder.codingPath,")
         builder.addLine(
             "\(indentation)\(indentation)\(indentation)\(indentation)debugDescription: " +
@@ -91,11 +95,12 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)}")
         builder.addLine("\(indentation)switch key {")
         for inputField in inputObject.ast.inputFields {
+            let typeName = inputField.type.typeName.requiredInputTypeName(using: types)
             let caseName = identifier(inputField.name)
             builder.addLine("\(indentation)case .\(caseName):")
             builder.addLine(
                 "\(indentation)\(indentation)self = .\(caseName)(" +
-                    "try container.decode(\(inputField.oneOfTypeName).self, forKey: .\(caseName)))"
+                    "try container.decode(\(typeName).self, forKey: .\(caseName)))"
             )
         }
         builder.addLine("\(indentation)}")
@@ -108,7 +113,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             description: inputObject.ast.description,
             isPublic: isPublic,
             name: SwiftTypeIdentifier(swiftName: inputObject.ast.name).source,
-            conformances: configuration.output.schema.inputObjects.conformances
+            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance)
         )
         for inputField in inputObject.ast.inputFields {
             builder.addProperty(
@@ -119,21 +124,14 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 immutable: configuration.output.schema.inputObjects.immutable,
                 name: inputField.name,
                 value: .unassigned(
-                    type: inputField.typeName,
-                    initialized: .direct(defaultValue: inputField.type.swiftName.inputDefaultValue(inputField.defaultValue))
+                    type: inputField.type.typeName.inputTypeName(
+                        using: configuration.output.typeNames,
+                        hasDefaultValue: inputField.defaultValue != nil
+                    ),
+                    initialized: .direct(defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue))
                 )
             )
         }
         return builder.build(configuration: configuration)
-    }
-}
-
-extension __Schema.__InputValue {
-    var typeName: String {
-        type.swiftName.inputTypeName(hasDefaultValue: defaultValue != nil)
-    }
-
-    var oneOfTypeName: String {
-        type.swiftName.requiredInputTypeName()
     }
 }

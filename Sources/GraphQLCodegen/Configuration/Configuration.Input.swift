@@ -6,7 +6,7 @@ extension Configuration {
         /// Call this function to create a new `Input` instance.
         ///
         /// - Parameters:
-        ///   - schemaSource: The method controlling how to injest the GraphQL schema used in codegen.
+        ///   - schemaSource: The method controlling how to ingest the GraphQL schema used in codegen.
         ///   - documentDirectories: A list of URLs to directories on the local file-system. Codegen will
         ///   recursively search these directories for GraphQL documents (files using a .graphql extension)
         ///   - deprecationPolicy: Controls whether deprecated schema members remain available to generated code.

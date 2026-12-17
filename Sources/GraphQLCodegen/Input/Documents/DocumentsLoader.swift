@@ -9,8 +9,7 @@ struct DocumentsLoader {
     private struct ParsedDocument {
         let definitions: [ParsedDefinition]
         let relativePath: String
-        let sourceText: String
-        let url: URL
+        let source: GraphQLSource
     }
 
     let configuration: Configuration
@@ -53,12 +52,10 @@ struct DocumentsLoader {
         var documents: [ParsedDocument] = []
         documents.reserveCapacity(documentFiles.count)
         for documentFile in documentFiles {
-            let documentURL = documentFile.url
-            let documentText = try String(contentsOf: documentURL, encoding: .utf8)
-            let ast = try DocumentASTParser(
-                graphQLJS: graphQLJS,
-                sourceText: documentText
-            ).parse()
+            let source = try GraphQLSource(contentsOf: documentFile.url)
+            let ast = try source.parse {
+                try DocumentASTParser(graphQLJS: graphQLJS, sourceText: $0).parse()
+            }
             var definitions: [ParsedDefinition] = []
             definitions.reserveCapacity(ast.definitions.count)
             for definition in ast.definitions {
@@ -66,31 +63,21 @@ struct DocumentsLoader {
                 case .operation(let operation):
                     definitions.append(.operation(
                         ast: operation,
-                        sourceText: documentText[utf16Range: operation.loc.utf16Range]
+                        sourceText: source.text[utf16Range: operation.loc.utf16Range]
                     ))
                 case .fragment(let fragment):
                     if let existing = fragmentLookup[fragment.name.value] {
                         throw Codegen.Error(description: """
-                        Duplicate fragment name found:
-                        Name: \(fragment.name.value)
-                        Files:
+                        Fragment '\(fragment.name.value)' must be unique across all documents.
                         \(existing.file)
-                        and
-                        \(documentURL)
-
-                        Note: The GraphQL spec requires fragment names to be unique within a document,
-                        however, this codegen requires fragment names to be univerally unique.
-                        This allows reusing fragments declared in other .graphql files.
-                        If you think this is the wrong decision, please open an issue on github
-                        and explain your use-case.
-                        https://spec.graphql.org/September2025/#sel-IALVDDFDABhCBrE77W
+                        \(source.url)
                         """)
                     }
                     definitions.append(.fragment(fragment.name.value))
                     fragmentLookup[fragment.name.value] = Document.Fragment(
-                        file: documentURL,
+                        file: source.url,
                         ast: fragment,
-                        sourceText: documentText[utf16Range: fragment.loc.utf16Range]
+                        sourceText: source.text[utf16Range: fragment.loc.utf16Range]
                     )
                 }
             }
@@ -98,8 +85,7 @@ struct DocumentsLoader {
                 ParsedDocument(
                     definitions: definitions,
                     relativePath: documentFile.relativePath,
-                    sourceText: documentText,
-                    url: documentURL
+                    source: source
                 )
             )
         }
@@ -139,10 +125,10 @@ struct DocumentsLoader {
             }
             updatedDocuments.append(
                 Document(
-                    url: document.url,
+                    url: document.source.url,
                     definitions: updatedDefinitions,
                     relativePath: document.relativePath,
-                    sourceText: document.sourceText
+                    sourceText: document.source.text
                 )
             )
         }

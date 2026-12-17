@@ -57,44 +57,21 @@ struct ResolvedField {
         }
     }
 
-    func sourceTypeName(
-        responseKey: String,
-        scalarConversion: (_ name: String, _ isEnum: Bool) -> String = { name, isEnum in
-            let typeName = SwiftTypeIdentifier(swiftName: name).source
-            return isEnum ? "GraphQLEnum<\(typeName)>" : typeName
-        }
-    ) -> SourceTypeName {
-        _sourceTypeName(
-            type: type,
-            responseKey: responseKey,
-            scalarConversion: scalarConversion
-        )
+    func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
+        type.sourceTypeName(responseKey: responseKey, types: types)
     }
+}
 
-    private func _sourceTypeName(
-        type: ResolvedFieldType,
-        responseKey: String,
-        scalarConversion: (_ name: String, _ isEnum: Bool) -> String
-    ) -> SourceTypeName {
-        switch type {
-        case .scalar(let name, let isEnum): .name(scalarConversion(name, isEnum))
-        case .map: .name(SwiftTypeIdentifier(capitalizing: responseKey).source)
-        case .list(let innerType):
-            .list(
-                _sourceTypeName(
-                    type: innerType,
-                    responseKey: responseKey,
-                    scalarConversion: scalarConversion
-                )
-            )
-        case .optional(let innerType):
-            .optional(
-                _sourceTypeName(
-                    type: innerType,
-                    responseKey: responseKey,
-                    scalarConversion: scalarConversion
-                )
-            )
+extension ResolvedFieldType {
+    fileprivate func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
+        switch self {
+        case .scalar(let name, let isEnum):
+            let typeName = SwiftTypeIdentifier(swiftName: name).source
+            if isEnum { return .name("GraphQLEnum<\(typeName)>") }
+            return .name(types.nativeType(for: name) ?? typeName)
+        case .map: return .name(SwiftTypeIdentifier(capitalizing: responseKey).source)
+        case .list(let inner): return .list(inner.sourceTypeName(responseKey: responseKey, types: types))
+        case .optional(let inner): return .optional(inner.sourceTypeName(responseKey: responseKey, types: types))
         }
     }
 }

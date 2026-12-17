@@ -11,6 +11,18 @@ struct CodegenOutputPlan {
         resolvedDocuments: ResolvedDocuments,
         schema: Schema
     ) throws {
+        let documentsWriter = try DocumentsWriter(resolvedDocuments: resolvedDocuments)
+        let schemaWriter = SchemaWriter(
+            schema: schema,
+            resolvedDocuments: resolvedDocuments,
+            scalars: configuration.output.schema.scalars
+        )
+        let declarations = documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
+        var configuration = configuration
+        configuration.output.typeNames = SwiftTypeNames(
+            shadowed: Set(declarations.map(\.name.unescaped)),
+            passThroughScalars: schemaWriter.passThroughScalars
+        )
         let supportWriter = SupportWriter(
             configuration: configuration,
             hasMutation: resolvedDocuments.hasMutation,
@@ -18,31 +30,18 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             requiresResponseDecodingContext: resolvedDocuments.requiresResponseDecodingContext
         )
-        let documentsWriter = try DocumentsWriter(
-            configuration: configuration,
-            resolvedDocuments: resolvedDocuments
-        )
-        let schemaWriter = SchemaWriter(
-            configuration: configuration,
-            schema: schema,
-            resolvedDocuments: resolvedDocuments
-        )
-        let topLevelDeclarations = supportWriter.topLevelDeclarations +
-            documentsWriter.topLevelDeclarations + schemaWriter.topLevelDeclarations
         self.supportWriter = supportWriter
         self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
-        self.topLevelDeclarations = topLevelDeclarations
-    }
+        self.topLevelDeclarations = supportWriter.topLevelDeclarations + declarations
 
-    func validate() throws {
         try GeneratedTypeNameValidator(outputPlan: self).validate()
     }
 
     func write(using fileOutput: FileOutput) throws {
-        try documentsWriter.write(using: fileOutput)
-        try schemaWriter.write(using: fileOutput)
+        try documentsWriter.write(configuration: configuration, using: fileOutput)
+        try schemaWriter.write(configuration: configuration, using: fileOutput)
         try supportWriter.write(using: fileOutput)
     }
 }

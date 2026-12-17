@@ -203,6 +203,19 @@ The `graphql-codegen` executable accepts the same `graphql-codegen.json` configu
 swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --output-directory /path/to/generated
 ```
 
+If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
+Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
+HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
+Codegen leaves `String` and `Int` unqualified. If an object field or alias such as
+`string` or `int` creates a nested type that shadows one of them, choose a different alias.
+
+If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
+directly. For example, mapping `Double` to `.scalar(typeName: "Double")` lets both `Double`
+and `Float` fields use Swift’s `Double` without generating a typealias. Mappings that import
+Foundation or another external module keep their typealiases.
+
+Fragment names must be unique across all input files.
+
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
 The standalone CLI also supports remote introspection endpoints and custom request headers. Endpoints must support
 September 2026 introspection. When exporting introspection JSON, request `directives(includeDeprecated: true)` with

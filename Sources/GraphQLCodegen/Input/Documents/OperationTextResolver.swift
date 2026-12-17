@@ -4,9 +4,7 @@ struct OperationTextResolver {
     let operationSourceText: Substring
 
     func expandSourceText() throws -> String {
-        var text = """
-        \(operationSourceText)
-        """
+        var text = String(operationSourceText)
         let fragmentSpreads = try fragmentSpreadsDeep().map(\.sourceText)
         if !fragmentSpreads.isEmpty {
             text.append("\n")

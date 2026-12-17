@@ -4,7 +4,7 @@ extension Configuration.Output.Schema.Scalars {
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
-        ///   - typeName: The Swift type used by this scalar's generated typealias.
+        ///   - typeName: The Swift type used to represent this scalar.
         ///   - module: The module to import into the generated `Schema.swift` file.
         public static func scalar(typeName: String, module: Module? = nil) -> Scalar {
             Scalar(typeName: typeName, module: module)
@@ -12,5 +12,22 @@ extension Configuration.Output.Schema.Scalars {
 
         public var typeName: String
         public var module: Module?
+
+        func passesThroughSwiftType(named name: String) -> Bool {
+            if let module {
+                return module.name == "Swift" && typeName == name
+            }
+            if typeName == "Swift.\(name)" { return true }
+            return typeName == name && StandardLibraryType(rawValue: name)?.module != "Foundation"
+        }
+
+        func qualifiedTypeName(for scalarName: String, using types: SwiftTypeNames) -> String {
+            guard let module else {
+                return typeName == scalarName ? types.qualifiedName(typeName) : typeName
+            }
+            let isStandardType = module.name == "Swift" || module.name == "Foundation"
+            guard module.prefix || (isStandardType && types.shadowed.contains(typeName)) else { return typeName }
+            return "\(module.name).\(typeName)"
+        }
     }
 }

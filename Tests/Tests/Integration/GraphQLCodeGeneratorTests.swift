@@ -202,18 +202,6 @@ struct GraphQLCodeGeneratorTests {
         try OutputFile.allCases.forEach { outputFile in
             try verifyOutputFile(outputFile, generatedDirectory: generatedDirectory)
         }
-        let supportSource = try String(
-            contentsOf: generatedDirectory.appending(
-                path: OutputFile.Support.relativePath,
-                directoryHint: .notDirectory
-            ),
-            encoding: .utf8
-        )
-        #expect(supportSource.contains("maximumLineByteCount"))
-        #expect(supportSource.contains("requires version 26 or newer"))
-        #expect(supportSource.contains("UTF8Span(validating: buffer.span)"))
-        #expect(!supportSource.contains("String(bytes: buffer, encoding: .utf8)"))
-        #expect(!supportSource.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test
@@ -829,15 +817,32 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
+    func qualifiesOnlyShadowedTypesInResponseModels() async throws {
+        let output = try await runCodegen(
+            document: """
+            query Viewer {
+              codingKey
+              decoder: viewer { id ...Details }
+            }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            scalar CodingKey
+            type Query { codingKey: CodingKey! viewer: Viewer! }
+            type Viewer { id: ID! name: String! }
+            """
+        )
+
+        #expect(output.contains("let codingKey: CodingKey"))
+        #expect(output.contains("enum CodingKeys: Swift.CodingKey"))
+        #expect(output.contains("init(from decoder: Swift.Decoder)"))
+        #expect(!output.contains("Swift.String"))
+        #expect(!output.contains("Swift.Decodable"))
+    }
+
+    @Test
     func rejectsSchemaTypesShadowedByFixedOperationTypes() async {
         let collisions = [
-            (
-                document: "query Viewer { codingKey }",
-                schema: """
-                scalar CodingKey
-                type Query { codingKey: CodingKey! }
-                """
-            ),
             (
                 document: "query Viewer { data }",
                 schema: """
@@ -1133,30 +1138,126 @@ struct GraphQLCodeGeneratorTests {
         }
     }
 
+    @Test
+    func scalarUsageKeepsGraphQLNames() async throws {
+        let schema = "enum Bool { YES NO } type Query { flag: Boolean! choice: Bool! }"
+        let output = try await runCodegen(
+            document: "query Viewer { flag }",
+            schema: schema,
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(!output.contains("enum Bool"))
+        let flagOnly = try await runCodegen(document: "query Viewer { flag }", schema: schema)
+        #expect(flagOnly.contains("let flag: Bool"))
+        let both = try await runCodegen(document: "query Viewer { flag choice }", schema: schema)
+        #expect(both.contains("let flag: Swift.Bool"))
+        #expect(both.contains("let choice: GraphQLEnum<Bool>"))
+    }
+
+    @Test
+    func qualifiesOnlyShadowedScalarMappings() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { date label name }",
+            schema: "scalar Date scalar Label type Query { date: Date! label: Label! name: String! }",
+            scalars: .scalars(scalarMapping: [
+                "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
+                "Label": .scalar(typeName: "String", module: .module(name: "Swift")),
+            ]),
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias Date = Foundation.Date"))
+        #expect(output.contains("typealias Label = String"))
+    }
+
+    @Test
+    func preservesReferencesToOtherGeneratedScalarsWithoutAModule() async throws {
+        let output = try await runCodegen(
+            document: "query Viewer { url imageURL }",
+            schema: "scalar URL scalar ImageURL type Query { url: URL! imageURL: ImageURL! }",
+            scalars: .scalars(scalarMapping: ["ImageURL": .scalar(typeName: "URL")]),
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(output.contains("typealias URL = String"))
+        #expect(output.contains("typealias ImageURL = URL"))
+    }
+
+    @Test
+    func skipsAliasesForPassThroughSwiftScalars() async throws {
+        let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
+        let document = "query Viewer { score amount flag choice }"
+        let scalars = Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
+            "Double": .scalar(typeName: "Double"),
+            "Bool": .scalar(typeName: "Bool", module: .module(name: "Swift", prefix: true)),
+        ])
+        let definitions = try await runCodegen(
+            document: document,
+            schema: schema,
+            scalars: scalars,
+            outputRelativePath: "SchemaTypes/Schema.swift"
+        )
+        #expect(!definitions.contains("typealias Double"))
+        #expect(!definitions.contains("typealias Bool"))
+
+        let fields = try await runCodegen(document: document, schema: schema, scalars: scalars)
+        #expect(fields.contains("let score: Double"))
+        #expect(fields.contains("let amount: Double"))
+        #expect(fields.contains("let flag: Bool"))
+        #expect(fields.contains("let choice: Bool"))
+
+        let support = try await runCodegen(
+            document: document,
+            schema: schema,
+            scalars: scalars,
+            outputRelativePath: "Support/Support.swift"
+        )
+        #expect(support.contains("case number(Double)"))
+        #expect(support.contains("case boolean(Bool)"))
+
+        let unmapped = try await runCodegen(document: document, schema: schema)
+        #expect(unmapped.contains("let score: Swift.Double"))
+        #expect(unmapped.contains("let amount: Double"))
+    }
+
+    @Test
+    func qualifiesPassThroughScalarsShadowedByNestedTypes() async throws {
+        let fields = try await runCodegen(
+            document: "query Viewer { double: viewer { name } score amount }",
+            schema: """
+            scalar Double
+            type Query { viewer: Viewer! score: Float! amount: Double! }
+            type Viewer { name: String! }
+            """,
+            scalars: .scalars(scalarMapping: ["Double": .scalar(typeName: "Double")])
+        )
+        #expect(fields.contains("let score: Swift.Double"))
+        #expect(fields.contains("let amount: Swift.Double"))
+    }
+
+    @Test
+    func parseErrorsNameTheSource() async {
+        await expectCodegenError(containing: "Viewer.graphql") {
+            try await runCodegen(document: "query Viewer {", schema: "type Query { flag: Boolean }")
+        }
+        await expectCodegenError(containing: "schema.sdl") {
+            try await runCodegen(document: "query Viewer { flag }", schema: "type Query {")
+        }
+    }
+
     @discardableResult
     private func runCodegen(
         document: String,
         schema: String,
+        scalars: Configuration.Output.Schema.Scalars = .scalars(),
         enumCaseConversion: Configuration.Output.Schema.Enums.CaseConversion? = nil,
         minifyDocument: Bool = true,
         outputRelativePath: String = "Operations/Viewer.graphql.swift",
         responseDataConformances: [String] = ["Decodable", "Sendable", "Hashable"]
     ) async throws -> String {
-        let generatedDirectory = FileManager.default.temporaryDirectory.appending(
-            path: UUID().uuidString,
-            directoryHint: .isDirectory
-        )
-        try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
-        defer {
-            // Best-effort test cleanup; retaining a temporary directory does not affect test behavior.
-            try? FileManager.default.removeItem(at: generatedDirectory)
-        }
-        let operationsDirectory = generatedDirectory.appending(path: "Operations", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
-        let documentURL = operationsDirectory.appending(path: "Viewer.graphql", directoryHint: .notDirectory)
-        try document.write(to: documentURL, atomically: true, encoding: .utf8)
-        let schemaURL = generatedDirectory.appending(path: "schema.graphqls", directoryHint: .notDirectory)
-        try schema.write(to: schemaURL, atomically: true, encoding: .utf8)
+        let fixture = try CodegenFixture(schema: schema, documents: ["Viewer.graphql": document])
+        let generatedDirectory = fixture.directory
+        let operationsDirectory = fixture.operationsDirectory
+        let schemaURL = fixture.schemaURL
+        defer { try? FileManager.default.removeItem(at: generatedDirectory) }
         try await Codegen(
             .configuration(
                 input: .input(
@@ -1166,6 +1267,7 @@ struct GraphQLCodeGeneratorTests {
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
+                        scalars: scalars,
                         enums: .enums(caseConversion: enumCaseConversion)
                     ),
                     documents: .documents(

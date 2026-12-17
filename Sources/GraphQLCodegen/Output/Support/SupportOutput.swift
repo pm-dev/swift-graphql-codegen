@@ -10,6 +10,10 @@ protocol SupportOutput: Sendable {
 }
 
 extension SupportOutput {
+    var types: SwiftTypeNames {
+        configuration.output.typeNames
+    }
+
     var accessLevel: String {
         configuration.output.support.accessLevel == .public ? "public " : ""
     }

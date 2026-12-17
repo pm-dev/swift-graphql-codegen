@@ -1,7 +1,7 @@
 import Foundation
 
 extension Configuration.Input {
-    /// The method controlling how to injest the GraphQL schema used in codegen.
+    /// The method controlling how to ingest the GraphQL schema used in codegen.
     public enum SchemaSource: Sendable {
         /// Instructs codegen to obtain your GraphQL schema by introspecting a GraphQL endpoint.
         ///

@@ -182,18 +182,9 @@ struct DocumentsResolver {
                     let resolvedFragment = resolvedFragments[name]!
                     selectionSets.append(resolvedFragment.resolvedSelectionSet)
                 case .field(let field, _):
-                    var fieldType: ResolvedFieldType? = field.type
-                    while let type = fieldType {
-                        switch type {
-                        case .scalar(let name, _):
-                            usage.usedTypes.insert(name)
-                            fieldType = nil
-                        case .map(let nestedSelectionSet):
-                            selectionSets.append(nestedSelectionSet)
-                            fieldType = nil
-                        case .list(let innerType), .optional(let innerType):
-                            fieldType = innerType
-                        }
+                    switch field.type.leaf {
+                    case .map(let nested): selectionSets.append(nested)
+                    case .scalar(let name): usage.usedTypes.insert(name)
                     }
                 }
             }

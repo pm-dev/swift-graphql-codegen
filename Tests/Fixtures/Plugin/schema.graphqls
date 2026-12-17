@@ -1,6 +1,88 @@
 scalar UUID
 
+enum Bool { YES NO }
+scalar Double
+
+scalar CodingKey
+scalar Encoder
+scalar Decoder
+scalar DecodingError
+scalar EncodingError
+scalar Encodable
+scalar Decodable
+scalar Hashable
+scalar Sendable
+scalar RawRepresentable
+scalar Never
+scalar Error
+scalar Void
+scalar CodingUserInfoKey
+scalar KeyedEncodingContainer
+scalar TaskLocal
+scalar Data
+scalar URL
+scalar URLComponents
+scalar URLRequest
+scalar URLResponse
+scalar HTTPURLResponse
+scalar URLSession
+scalar CharacterSet
+scalar JSONEncoder
+scalar JSONDecoder
+scalar Array
+scalar UTF8
+scalar AsyncThrowingStream
+scalar Task
+scalar Span
+scalar UInt8
+scalar UTF8Span
+
+input SupportNames {
+  sampleCodingKey: CodingKey
+  sampleEncoder: Encoder
+  sampleDecoder: Decoder
+  sampleDecodingError: DecodingError
+  sampleEncodingError: EncodingError
+  sampleEncodable: Encodable
+  sampleDecodable: Decodable
+  sampleHashable: Hashable
+  sampleSendable: Sendable
+  sampleRawRepresentable: RawRepresentable
+  sampleNever: Never
+  sampleError: Error
+  sampleVoid: Void
+  sampleCodingUserInfoKey: CodingUserInfoKey
+  sampleKeyedEncodingContainer: KeyedEncodingContainer
+  sampleTaskLocal: TaskLocal
+  sampleData: Data
+  sampleURL: URL
+  sampleURLComponents: URLComponents
+  sampleURLRequest: URLRequest
+  sampleURLResponse: URLResponse
+  sampleHTTPURLResponse: HTTPURLResponse
+  sampleURLSession: URLSession
+  sampleCharacterSet: CharacterSet
+  sampleJSONEncoder: JSONEncoder
+  sampleJSONDecoder: JSONDecoder
+  sampleArray: Array
+  sampleUTF8: UTF8
+  sampleAsyncThrowingStream: AsyncThrowingStream
+  sampleTask: Task
+  sampleSpan: Span
+  sampleUInt8: UInt8
+  sampleUTF8Span: UTF8Span
+}
+
+input Scores {
+  support: SupportNames
+  values: [Float!]!
+}
+
 type Query {
+  flag(enabled: Boolean!, input: Scores!): Boolean!
+  choice: Bool!
+  score: Float!
+  amount: Double!
   value: UUID!
   oldValue: String @deprecated(reason: "Use value.")
   viewer: Viewer!
@@ -23,4 +105,8 @@ type Viewer {
   id: ID!
   name: String!
   friends: [Viewer!]!
+}
+
+type Subscription {
+  score: Float!
 }

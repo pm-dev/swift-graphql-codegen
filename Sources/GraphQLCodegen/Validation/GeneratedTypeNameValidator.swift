@@ -145,13 +145,6 @@ struct GeneratedTypeNameValidator {
                 )
             }
         }
-        if localTypes[.codingKeys] != nil, schemaTypeNames.contains(.codingKey) {
-            throw schemaTypeReferenceConflictError(
-                schemaTypeName: .codingKey,
-                source: "Generated CodingKeys conformance",
-                documentURL: documentURL
-            )
-        }
         let typesVisibleInScope = visibleNestedTypes.merging(localTypes) { _, local in local }
         for (responseKey, selection) in selectionSet {
             switch selection {
@@ -230,15 +223,8 @@ struct GeneratedTypeNameValidator {
     }
 
     private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
-        var references: Set<SwiftTypeIdentifier> = []
-        _ = type.formatted { name in
-            let typeName = lookupTypeName(in: name)
-            if schemaTypeNames.contains(typeName) {
-                references.insert(typeName)
-            }
-            return name
-        }
-        return references
+        let name = lookupTypeName(in: type.namedType)
+        return schemaTypeNames.contains(name) ? [name] : []
     }
 
     private func lookupTypeName(in source: String) -> SwiftTypeIdentifier {
@@ -347,19 +333,6 @@ struct GeneratedTypeNameValidator {
         File: \(documentURL)
 
         Use a GraphQL field alias that does not shadow a generated Swift type.
-        """)
-    }
-
-    private func schemaTypeReferenceConflictError(
-        schemaTypeName: SwiftTypeIdentifier,
-        source: String,
-        documentURL: URL
-    ) -> Codegen.Error {
-        Codegen.Error(description: """
-        A generated schema type shadows a type referenced by generated code.
-        Schema coordinate: \(SchemaCoordinate.type(schemaTypeName.unescaped))
-        Reference source: \(source)
-        File: \(documentURL)
         """)
     }
 }

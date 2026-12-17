@@ -9,12 +9,9 @@ struct GraphQLIssue: Decodable, CustomStringConvertible {
     }
 
     let message: String
-    let locations: [Location]
+    let locations: [Location]?
 
     var description: String {
-        """
-        \(message)
-        \(locations.map(\.description).joined(separator: "\n"))
-        """
+        ([message] + (locations ?? []).map(\.description)).joined(separator: "\n")
     }
 }

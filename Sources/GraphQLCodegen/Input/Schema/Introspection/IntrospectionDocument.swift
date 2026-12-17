@@ -1,7 +1,3 @@
-struct IntrospectionResponse: Decodable {
-    struct Data: Decodable {
-        let __schema: __Schema
-    }
-
-    let data: Data
+struct IntrospectionDocument: Decodable {
+    let __schema: __Schema
 }

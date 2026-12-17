@@ -27,13 +27,24 @@ indirect enum ResolvedFieldType: Sendable {
         default: throw MergeError.incompatibleFieldTypes(self, other)
         }
     }
+}
+
+extension ResolvedFieldType {
+    enum Leaf {
+        case scalar(String)
+        case map(ResolvedSelectionSet)
+    }
+
+    var leaf: Leaf {
+        switch self {
+        case .scalar(let name, _): .scalar(name)
+        case .map(let nested): .map(nested)
+        case .list(let inner), .optional(let inner): inner.leaf
+        }
+    }
 
     func unwrappedMap() -> ResolvedSelectionSet? {
-        switch self {
-        case .scalar: nil
-        case .map(let resolvedSelectionSet): resolvedSelectionSet
-        case .list(let innerType): innerType.unwrappedMap()
-        case .optional(let innerType): innerType.unwrappedMap()
-        }
+        guard case .map(let nested) = leaf else { return nil }
+        return nested
     }
 }

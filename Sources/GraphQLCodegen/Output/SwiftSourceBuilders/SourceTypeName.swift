@@ -2,57 +2,30 @@ indirect enum SourceTypeName {
     case name(String)
     case optional(SourceTypeName)
     case list(SourceTypeName)
-
-    init?(nativeGraphQLScalarName name: String) {
-        switch name {
-        case "String": self = .name("String")
-        case "Int": self = .name("Int")
-        case "Float": self = .name("Double")
-        case "Boolean": self = .name("Bool")
-        case "ID": self = .name("ID")
-        default: return nil
-        }
-    }
 }
 
 extension SourceTypeName {
-    static let swiftOptionalConversion: @Sendable (String) -> String = { $0 + "?" }
-    static let swiftListConversion: @Sendable (String) -> String = { "[" + $0 + "]" }
-
-    func formatted(
-        formatName: (String) -> String = { $0 },
-        formatOptional: (String) -> String = swiftOptionalConversion,
-        formatList: (String) -> String = swiftListConversion
-    ) -> String {
+    var namedType: String {
         switch self {
-        case .name(let string):
-            formatName(string)
-        case .optional(let inner):
-            formatOptional(
-                inner.formatted(
-                    formatName: formatName,
-                    formatOptional: formatOptional,
-                    formatList: formatList
-                )
-            )
-        case .list(let inner):
-            formatList(
-                inner.formatted(
-                    formatName: formatName,
-                    formatOptional: formatOptional,
-                    formatList: formatList
-                )
-            )
+        case .name(let name): name
+        case .optional(let inner), .list(let inner): inner.namedType
         }
     }
 
-    func inputTypeName(hasDefaultValue: Bool) -> String {
-        let typeName = formatted(
-            formatName: { name in
-                SwiftTypeIdentifier(swiftName: name).source
-            },
-            formatOptional: { "GraphQLNullable<\($0)>?" }
-        )
+    func formatted() -> String {
+        switch self {
+        case .name(let name): name
+        case .optional(let inner): "\(inner.formatted())?"
+        case .list(let inner): "[\(inner.formatted())]"
+        }
+    }
+
+    func inputTypeName(using types: SwiftTypeNames, hasDefaultValue: Bool) -> String {
+        let typeName = switch self {
+        case .name(let name): types.nativeType(for: name) ?? SwiftTypeIdentifier(swiftName: name).source
+        case .optional(let inner): "GraphQLNullable<\(inner.inputTypeName(using: types, hasDefaultValue: false))>?"
+        case .list(let inner): "[\(inner.inputTypeName(using: types, hasDefaultValue: false))]"
+        }
         guard hasDefaultValue else { return typeName }
         switch self {
         case .optional: return typeName
@@ -60,10 +33,10 @@ extension SourceTypeName {
         }
     }
 
-    func requiredInputTypeName() -> String {
+    func requiredInputTypeName(using types: SwiftTypeNames) -> String {
         switch self {
-        case .optional(let inner): inner.inputTypeName(hasDefaultValue: false)
-        case .list, .name: inputTypeName(hasDefaultValue: false)
+        case .optional(let inner): inner.inputTypeName(using: types, hasDefaultValue: false)
+        case .list, .name: inputTypeName(using: types, hasDefaultValue: false)
         }
     }
 
