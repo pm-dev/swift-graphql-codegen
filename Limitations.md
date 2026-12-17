@@ -147,8 +147,8 @@ fragment Details on Query { name }
 
 ### Document filenames
 
-- **Shared output directory** — Rename duplicate filenames such as `Users/Details.graphql` and
-  `Teams/Details.graphql`, or use `.definition` to generate beside each source.
+- **Shared output directory** — Filenames must be unique ignoring case. Rename duplicates such as `Users/Details.graphql` and
+  `Teams/details.graphql`, or use `.definition` to generate beside each source.
 - **Anonymous operations** — Codegen derives the Swift name from the filename.
   For `---.graphql`, name the operation or rename the file to `Viewer.graphql`.
 

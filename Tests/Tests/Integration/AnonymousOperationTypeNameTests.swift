@@ -68,9 +68,10 @@ struct AnonymousOperationTypeNameTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], ["Value.graphql", "value.graphql"])
     func validatesDuplicateDocumentFilenamesOnlyForSharedOutputDirectories(
-        generateBesideDefinitions: Bool
+        generateBesideDefinitions: Bool,
+        secondFilename: String
     ) async throws {
         let filename = "Value.graphql"
         let fixture = try makeFixture(documentFileName: filename)
@@ -80,7 +81,7 @@ struct AnonymousOperationTypeNameTests {
         try Data("query FirstValue { currentUser }".utf8).write(to: firstDocument)
         let otherOperations = fixture.root.appending(path: "OtherOperations", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: otherOperations, withIntermediateDirectories: true)
-        let secondDocument = otherOperations.appending(path: filename, directoryHint: .notDirectory)
+        let secondDocument = otherOperations.appending(path: secondFilename, directoryHint: .notDirectory)
         try Data("query SecondValue { currentUser }".utf8).write(to: secondDocument)
 
         var configuration = configuration(for: fixture)
