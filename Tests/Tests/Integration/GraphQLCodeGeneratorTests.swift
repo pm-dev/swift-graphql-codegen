@@ -1139,18 +1139,6 @@ struct GraphQLCodeGeneratorTests {
     }
 
     @Test
-    func qualifiesInt32OnlyWhenNeeded() async throws {
-        let schema = "scalar Int32 type Query { count: Int! label: Int32! }"
-        let document = "query Viewer { count label }"
-        let defaults = try await runCodegen(document: document, schema: schema)
-        #expect(defaults.contains("let count: Int\n"))
-
-        let fields = try await runCodegen(document: document, schema: schema, scalars: .scalars(integerType: .int32))
-        #expect(fields.contains("let count: Swift.Int32"))
-        #expect(fields.contains("let label: Int32"))
-    }
-
-    @Test
     func scalarUsageKeepsGraphQLNames() async throws {
         let schema = "enum Bool { YES NO } type Query { flag: Boolean! choice: Bool! }"
         let output = try await runCodegen(

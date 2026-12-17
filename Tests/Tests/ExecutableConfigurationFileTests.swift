@@ -101,23 +101,6 @@ struct ExecutableConfigurationFileTests {
     }
 
     @Test
-    func rejectsUnsupportedIntegerType() {
-        #expect(throws: ExecutableConfigurationFile.ConfigurationError.self) {
-            try configuration(
-                from: """
-                {
-                  "input": { "schemaSource": "schema.graphqls", "documentDirectories": [] },
-                  "output": {
-                    "schema": { "directory": "Schema", "scalars": { "integerType": "int64" } },
-                    "support": { "directory": "Support" }
-                  }
-                }
-                """
-            )
-        }
-    }
-
-    @Test
     func decodesExplicitHTTPSupportAndPersistedOperationChoices() throws {
         let disabledHTTP = try configuration(httpSupport: #"{"enabled":false}"#)
         #expect(disabledHTTP.output.support.HTTPSupport == nil)

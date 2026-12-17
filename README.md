@@ -247,6 +247,7 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 - Separate output locations for generated schema types, operations and fragments, and shared support code.
 - Generated file indentation, headers, imported modules, and access levels.
 - Custom scalar mappings, including imported modules and optional module-qualified type names.
+- Choose Swift `Int` (default) or `Int32` for GraphQL’s `Int` scalar.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
 - Operation document minification, extension and variable property mutability, and protocol conformances.
@@ -256,15 +257,6 @@ If a custom decoder handles a variable-dependent fragment, pass the operation's
 - [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
   unregistered operations.
-
-### Choosing the Swift type for GraphQL `Int`
-
-Codegen uses Swift `Int` for GraphQL `Int` variables, input fields, and response fields by default.
-To enforce GraphQL’s signed 32-bit range, set `output.schema.scalars.integerType` to `"int32"` in
-`graphql-codegen.json` or pass `scalars: .scalars(integerType: .int32)` to `.schema(...)` in Swift.
-
-With this option, generated models use `Int32` and decoding fails for values below
-`-2,147,483,648` or above `2,147,483,647`. Omit the option or set it to `"int"` to keep the default.
 
 ### Document output ownership
 
