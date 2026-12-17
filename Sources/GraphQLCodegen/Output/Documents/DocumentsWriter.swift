@@ -73,6 +73,7 @@ struct DocumentsWriter {
         if case .directory(let url) = configuration.output.documents.directory {
             fileOutput.createDirectory(at: url)
         }
+        var obsolete = try previouslyGeneratedFileURLs(configuration: configuration)
         for plannedDocument in documentPlans {
             let document = plannedDocument.document
             var file = SwiftFileWriter()
@@ -99,11 +100,12 @@ struct DocumentsWriter {
                     try file.addType(fragment.buildable())
                 }
             }
-            try file.write(to: document.outputURL(configuration), configuration: configuration, using: fileOutput)
+            let url = document.outputURL(configuration)
+            // A case-only rename can read identical bytes from a path scheduled for removal.
+            let samePath = obsolete.remove(url) != nil
+            try file.write(to: url, configuration: configuration, using: fileOutput, skipIfUnchanged: samePath)
         }
-        let generated = documentPlans.map { $0.document.outputURL(configuration) }
-        let removed = try previouslyGeneratedFileURLs(configuration: configuration).subtracting(generated)
-        fileOutput.removeFiles(at: removed)
+        fileOutput.removeFiles(at: obsolete)
     }
 
     private func previouslyGeneratedFileURLs(configuration: Configuration) throws -> Set<URL> {

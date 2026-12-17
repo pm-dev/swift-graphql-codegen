@@ -52,13 +52,14 @@ final class FileOutput {
         urlsToRemove.formUnion(urls)
     }
 
-    func write(_ lines: [String], to url: URL) throws {
+    func write(_ lines: [String], to url: URL, skipIfUnchanged: Bool) throws {
         let contents = lines.joined(separator: "\n") + "\n"
-        try write(Data(contents.utf8), to: url)
+        try write(Data(contents.utf8), to: url, skipIfUnchanged: skipIfUnchanged)
     }
 
-    func write(_ data: Data, to url: URL) throws {
-        if fileExists(at: url),
+    func write(_ data: Data, to url: URL, skipIfUnchanged: Bool = true) throws {
+        if skipIfUnchanged,
+           fileExists(at: url),
            try Data(contentsOf: url, options: .mappedIfSafe) == data {
             return
         }

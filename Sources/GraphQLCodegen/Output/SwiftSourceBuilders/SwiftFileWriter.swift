@@ -5,7 +5,12 @@ struct SwiftFileWriter {
     private var imports: [String] = []
     private var types: [SwiftTypeBuildable] = []
 
-    func write(to file: URL, configuration: Configuration, using fileOutput: FileOutput) throws {
+    func write(
+        to file: URL,
+        configuration: Configuration,
+        using fileOutput: FileOutput,
+        skipIfUnchanged: Bool = true
+    ) throws {
         var lines: [String] = []
         if let header {
             lines.append(header)
@@ -19,7 +24,7 @@ struct SwiftFileWriter {
         if let lastLine = lines.last, lastLine.isEmpty {
             lines.removeLast()
         }
-        try fileOutput.write(lines, to: file)
+        try fileOutput.write(lines, to: file, skipIfUnchanged: skipIfUnchanged)
     }
 
     mutating func setHeader(_ header: String?) {
