@@ -12,10 +12,6 @@ struct OperationBuilder {
         resolvedOperation.operation
     }
 
-    private var usesHTTP: Bool {
-        httpPlan?.kinds.contains(operation.ast.operation) == true
-    }
-
     private var types: SwiftTypeNames {
         configuration.output.typeNames
     }
@@ -27,10 +23,10 @@ struct OperationBuilder {
     func buildable() throws -> SwiftTypeBuildable {
         var operationStruct = makeOperationStruct()
         addOperationNameProperty(to: &operationStruct)
-        if !usesHTTP || httpPlan?.includesDocument != false {
+        if httpPlan?.includesDocument != false {
             addDocumentProperty(to: &operationStruct)
         }
-        if usesHTTP, let httpPlan, httpPlan.needsIdentifier(for: operation.ast.operation) {
+        if let httpPlan, httpPlan.identifierScope?.kinds.contains(resolvedOperation.kind) == true {
             let identifier = httpPlan.hashesAtRuntime
                 ? "computeOperationIdentifier(for: document)"
                 : SwiftSource(value: resolvedOperation.identifier).singleLineStringLiteral
@@ -54,12 +50,8 @@ struct OperationBuilder {
 
     private func makeOperationStruct() -> SwiftStructBuilder {
         var conformances = configuration.output.documents.operations.conformances.map(types.conformance)
-        if usesHTTP {
-            switch operation.ast.operation {
-            case .query: conformances.append("GraphQLQuery")
-            case .mutation: conformances.append("GraphQLMutation")
-            case .subscription: conformances.append("GraphQLSubscription")
-            }
+        if httpPlan != nil {
+            conformances.append(resolvedOperation.kind.protocolName)
         }
         return SwiftStructBuilder(
             description: operation.ast.description?.value,

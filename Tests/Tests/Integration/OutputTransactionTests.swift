@@ -149,7 +149,7 @@ struct OutputTransactionTests {
         )
         #expect(supportSource.hasPrefix("// @generated\nimport Foundation\n\n"))
         #expect(supportSource.contains("struct AnyEncodable"))
-        #expect(supportSource.contains("protocol GraphQLOperation"))
+        #expect(supportSource.contains("protocol GraphQLQuery"))
         #expect(supportSource.contains("extension URLSession"))
         let generatedFiles = try FileManager.default.contentsOfDirectory(
             atPath: schemaDirectory.path(percentEncoded: false)

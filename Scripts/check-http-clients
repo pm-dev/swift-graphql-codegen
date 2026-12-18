@@ -53,6 +53,7 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
             continue
         method = "GET" if get and kind != "mutation" else "POST"
         label = kind if method == "GET" or kind == "subscription" else "operation"
+
         def request(options, hashed):
             variable = f"request{len(expected)}"
             calls.append(f"let {variable} = try GraphQLRequest({label}: {name}{kind.title()}(), "
@@ -107,6 +108,8 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
             "static var document:": bool(calls) and strategy != "registered",
             "static var operationIdentifier:": identifiers,
             "struct GraphQLRequest<": bool(calls),
+            "protocol GraphQLOperation": sum((query, mutation, stream)) > 1,
+            "protocol GraphQLSingleResponseOperation": query and mutation and stream,
             "protocol GraphQLQuery": query,
             "protocol GraphQLMutation": mutation,
             "protocol GraphQLSubscription": stream,
@@ -114,6 +117,7 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
             "func subscribe<": stream,
             "ServerSentEvent": stream,
             "protocol URLQueryEncoder": get and (query or stream),
+            "enum AutomaticPersistedOperations": strategy == "automatic" and query and get,
             "persistedOperationRetry": strategy == "automatic" and (query or mutation),
             "useRegisteredOperation": strategy == "fallback" and bool(calls),
         }.items():

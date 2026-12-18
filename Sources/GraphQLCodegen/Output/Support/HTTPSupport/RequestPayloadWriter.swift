@@ -33,10 +33,15 @@ struct RequestPayloadWriter: SupportOutput {
         let string = types[.string]
         var fields = [Field(name: "operationName", type: string, optional: true, json: false)]
         if !plan.registeredOnly {
-            fields.append(Field(name: "query", type: string, optional: plan.persistence != nil, json: false))
+            fields.append(Field(name: "query", type: string, optional: plan.persistence != .document, json: false))
         }
         fields.append(Field(name: "variables", type: "AnyEncodable", optional: true, json: true))
-        fields.append(Field(name: "extensions", type: "[\(string): AnyEncodable]", optional: !plan.registeredOnly, json: true))
+        fields.append(Field(
+            name: "extensions",
+            type: "[\(string): AnyEncodable]",
+            optional: !plan.registeredOnly,
+            json: true
+        ))
         return fields
     }
 
@@ -65,11 +70,11 @@ struct RequestPayloadWriter: SupportOutput {
         """
         var prefix = ""
         switch plan.persistence {
-        case .none:
+        case .document:
             assignments.append(fullDocument)
-        case .registered(false, _):
+        case .registeredOnly:
             assignments.append(persistedExtensions)
-        case .registered(true, _):
+        case .registeredOrDocument:
             parameters += ", useRegisteredOperation: \(types[.bool])"
             assignments.append("""
             if useRegisteredOperation {
@@ -80,24 +85,24 @@ struct RequestPayloadWriter: SupportOutput {
             }
             """)
         case .automatic:
-            prefix = "enum Phase { case initial, retry }\n\n"
-            parameters += ", phase: Phase?"
+            prefix = "enum Mode { case document, hashOnly, hashAndDocument }\n\n"
+            parameters += ", mode: Mode"
             assignments.append("""
-            if let phase {
-                self.query = phase == .initial ? nil : Operation.document
-            \(persistedExtensions.indented())
-            } else {
+            if mode == .document {
             \(fullDocument.indented())
+            } else {
+                self.query = mode == .hashOnly ? nil : Operation.document
+            \(persistedExtensions.indented())
             }
             """)
         }
-        let constraint = plan.automatic ? plan.singleResponseProtocol : "GraphQLOperation"
+        let constraint = plan.identifierScope?.name ?? plan.operationProtocol
         var source = """
         \(prefix)init<Operation: \(constraint)>(\(parameters)) {
         \(assignments.joined(separator: "\n").indented())
         }
         """
-        if plan.automatic && plan.includesSubscriptions {
+        if plan.retry != nil && plan.includesSubscriptions {
             source += """
 
 
