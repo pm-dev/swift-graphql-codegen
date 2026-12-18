@@ -1,5 +1,6 @@
 import struct Foundation.Data
 import class Foundation.JSONDecoder
+import class Foundation.JSONEncoder
 import struct Swift.Bool
 import enum Swift.DecodingError
 import struct Swift.String
@@ -9,6 +10,16 @@ import Testing
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
+    @Test
+    func roundTripsNullAlongsideConditionalSpread() throws {
+        let input = Data(#"{"viewer":{"id":"1","name":"Leia","parent":null}}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = SpreadPathsQuery(show: false).responseDecodingContext
+        let data = try decoder.decode(SpreadPathsQuery.Data.self, from: input)
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try decoder.decode(SpreadPathsQuery.Data.self, from: encoded) == data)
+    }
+
     @Test(arguments: [true, false])
     func nestedSpreadUsesItsOwnDirective(show: Bool) throws {
         let json = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"}}}"#.utf8)
@@ -20,6 +31,20 @@ struct GraphQLCodegenPluginTests {
         let viewer = try #require(response.data?.viewer)
         #expect(viewer.__asCompanionDetails.name == "Leia")
         #expect(viewer.__asSummary.__asCompanionDetails?.name == (show ? "Leia" : nil))
+    }
+
+    @Test
+    func encodesMergedFieldsAndMembershipAfterMutation() throws {
+        let input = Data(#"{"results":[{"__typename":"Employee","__gql_0":"Employee","name":"Ada"}]}"#.utf8)
+        var response = try JSONDecoder().decode(SearchQuery.Data.self, from: input)
+        let snapshot = response.results[0].__asLabel
+        response.results[0].name = "Grace"
+        #expect(snapshot?.name == "Ada")
+        #expect(response.results[0].__asLabel?.name == "Grace")
+        let encoded = try JSONEncoder().encode(response)
+        let fields = try JSONDecoder().decode([String: [[String: String]]].self, from: encoded)
+        #expect(fields["results"] == [["__typename": "Employee", "__gql_0": "Employee", "name": "Grace"]])
+        #expect(try JSONDecoder().decode(SearchQuery.Data.self, from: encoded) == response)
     }
 
     @Test

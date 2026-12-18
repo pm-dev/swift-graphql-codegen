@@ -90,6 +90,15 @@ struct FragmentProjectionBuilder {
                 arguments.append("\(property): \(value.source)")
             }
         }
+        if configuration.output.documents.fragments.conformances.includesEncodable {
+            let plan = SelectionSetTypePlan(
+                selectionSet: target,
+                conformances: configuration.output.documents.fragments.conformances
+            )
+            for marker in plan.markerKeys {
+                arguments.append("\(marker): \(prefix)\(marker)")
+            }
+        }
         return Expression(
             source: ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")",
             isThrowing: isThrowing

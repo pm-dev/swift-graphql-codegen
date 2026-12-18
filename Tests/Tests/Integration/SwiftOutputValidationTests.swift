@@ -168,13 +168,12 @@ struct SwiftOutputValidationTests {
         }
 
         try await CodegenFixture.generate(document: "query Viewer { values }", schema: schema, configure: configure)
-        await expectCodegenError(containing: ["Synthesized encoding", "...Details"]) {
-            try await CodegenFixture.generate(
-                document: "query Viewer { ...Details } fragment Details on Query { name }",
-                schema: schema,
-                configure: configure
-            )
-        }
+        let source = try await CodegenFixture.generate(
+            document: "query Viewer { ...Details } fragment Details on Query { name }",
+            schema: schema,
+            configure: configure
+        )
+        #expect(source.contains("var __asDetails: Details"))
     }
 
     @Test

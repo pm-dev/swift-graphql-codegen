@@ -100,7 +100,7 @@ fragment Identifiers on Viewer {
 }
 
 query SpreadPaths($show: Boolean!) {
-  viewer { ...Summary ...CompanionDetails }
+  viewer { parent { id } ...Summary ...CompanionDetails }
 }
 
 fragment Summary on Viewer {

@@ -4,6 +4,17 @@
     "documentDirectories": ["."]
   },
   "output": {
+    "documents": {
+      "operations": {
+        "responseData": {
+          "immutable": false,
+          "conformances": ["Codable", "Sendable", "Hashable"]
+        }
+      },
+      "fragments": {
+        "conformances": ["Codable", "Sendable", "Hashable"]
+      }
+    },
     "schema": {
       "scalars": {
         "integerType": "int32",

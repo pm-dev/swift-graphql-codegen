@@ -30,6 +30,10 @@ struct SwiftConformanceName {
 }
 
 extension Sequence where Element == String {
+    var includesEncodable: Bool {
+        contains { SwiftConformanceName(source: $0).includesEncodable }
+    }
+
     var includesDecodable: Bool {
         contains { SwiftConformanceName(source: $0).includesDecodable }
     }
