@@ -11,43 +11,22 @@ struct FragmentBuilder {
         resolvedFragment.fragment
     }
 
-    private var isPublic: Bool {
-        configuration.output.documents.accessLevel == .public
-    }
-
     func buildable() throws -> SwiftTypeBuildable {
-        let selection = resolvedFragment.resolvedSelectionSet
-        if !selection.responseCases.isEmpty {
-            let options = configuration.output.documents.fragments
-            return try ResponseEnumBuilder(
-                selection: selection,
-                context: context,
-                immutable: options.immutable,
-                isPublic: isPublic,
-                conformances: OrderedSet(options.conformances),
-                configuration: configuration
-            )
-            .build(name: typeName.source)
-        }
-        var fragmentStruct = SwiftStructBuilder(
-            description: fragment.ast.description?.value,
-            isPublic: isPublic,
-            name: typeName.source,
-            conformances: configuration.output.documents.fragments.conformances
-                .map(configuration.output.typeNames.conformance)
+        let options = configuration.output.documents.fragments
+        let models = ResponseModelBuilder(
+            context: context,
+            configuration: configuration,
+            immutable: options.immutable,
+            conformances: OrderedSet(options.conformances)
         )
         do {
-            try fragmentStruct.addSelectionSet(
-                resolvedFragment.resolvedSelectionSet,
-                context: context,
-                immutable: configuration.output.documents.fragments.immutable,
-                isPublic: isPublic,
-                conformances: OrderedSet(configuration.output.documents.fragments.conformances),
-                configuration: configuration
+            return try models.build(
+                name: typeName.source,
+                description: fragment.ast.description?.value,
+                selection: resolvedFragment.resolvedSelectionSet
             )
         } catch let error as SelectionSetError {
             throw error.diagnostic(in: document, definition: "fragment '\(fragment.ast.name.value)'")
         }
-        return fragmentStruct
     }
 }

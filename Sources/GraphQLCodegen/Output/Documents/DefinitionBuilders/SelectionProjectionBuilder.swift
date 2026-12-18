@@ -3,9 +3,8 @@ func membershipKey(_ fragment: String) -> String {
     return "__path" + fragment.split(separator: ".").map { "\($0.count)_\($0)" }.joined()
 }
 
-/// Construct the fragment's nominal types from the response's merged fields.
-/// A conditional spread can require a field that is optional on the enclosing model.
-struct FragmentProjectionBuilder {
+/// Project merged fields into a named fragment or the common view of a response enum.
+struct SelectionProjectionBuilder {
     private struct Expression {
         let source: String
         var isThrowing = false
@@ -16,25 +15,33 @@ struct FragmentProjectionBuilder {
     private static let lineLimit = 100
 
     let configuration: Configuration
-    let fragment: String?
-    let encodable: Bool
+    let preserveMarkers: Bool
+
+    private var fragmentScope: String?
 
     private var indent: String { configuration.output.indentation.string }
 
-    func build(
+    init(configuration: Configuration, preserveMarkers: Bool) {
+        self.configuration = configuration
+        self.preserveMarkers = preserveMarkers
+    }
+
+    func fragment(
+        named name: String,
         condition: SelectionCondition,
         target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
         typename: String?
     ) throws -> [String] {
-        guard let name = fragment else { throw Codegen.Error(description: "Missing fragment name") }
         let optional = condition != .always
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
         let type = configuration.output.typeNames.fragmentType(name)
         let key = SelectionSetTypePlan.fragmentPropertyName(for: name)
         var lines = ["\(access)var \(key): \(type)\(optional ? "?" : "") {"]
         if optional { lines.append(indent + "guard \(membershipKey(name)) else { return nil }") }
-        let value = try projectPayload(target, from: source, typename: typename, prefix: optional ? "self." : "", depth: 1)
+        var scoped = self
+        scoped.fragmentScope = name
+        let value = try scoped.projectPayload(target, from: source, typename: typename, prefix: optional ? "self." : "", depth: 1)
         if value.isThrowing {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
@@ -98,11 +105,11 @@ struct FragmentProjectionBuilder {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 guard condition != .always else { continue }
-                let path = fragment.map { $0 + "." + name } ?? key
+                let path = fragmentScope.map { $0 + "." + name } ?? key
                 let membership = switch source[path]?.condition {
                 case .always: "true"
                 case nil: "false"
-                default: prefix + membershipKey(fragment == nil ? name : path)
+                default: prefix + membershipKey(fragmentScope == nil ? name : path)
                 }
                 arguments.append("\(membershipKey(name)): \(membership)")
             case .field(let field, let condition):
@@ -130,7 +137,7 @@ struct FragmentProjectionBuilder {
                 arguments.append("\(label): \(value.source)")
             }
         }
-        if encodable {
+        if preserveMarkers {
             let plan = SelectionSetTypePlan(
                 selectionSet: target,
                 conformances: configuration.output.documents.fragments.conformances,

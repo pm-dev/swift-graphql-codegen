@@ -28,7 +28,7 @@ struct SelectionSetTypePlan {
 
     let declarations: [Declaration]
     let fields: [ResolvedField]
-    let hasFragments: Bool
+    let hasConditionalMembership: Bool
     let markerKeys: OrderedSet<String>
 
     init<S: Sequence>(
@@ -38,7 +38,7 @@ struct SelectionSetTypePlan {
     ) where S.Element == String {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
-        var hasFragments = false
+        var hasConditionalMembership = false
         var markerKeys = markerKeys
         for (responseKey, selection) in selectionSet {
             switch selection {
@@ -54,7 +54,7 @@ struct SelectionSetTypePlan {
                 }
             case .fragmentSpread(_, let condition), .membership(_, let condition):
                 if condition != .always {
-                    hasFragments = true
+                    hasConditionalMembership = true
                     markerKeys.formUnion(condition.markerKeys)
                 }
             }
@@ -66,7 +66,7 @@ struct SelectionSetTypePlan {
         }
         self.declarations = declarations
         self.fields = fields
-        self.hasFragments = hasFragments
+        self.hasConditionalMembership = hasConditionalMembership
         self.markerKeys = markerKeys
     }
 }

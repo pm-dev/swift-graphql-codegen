@@ -2,6 +2,27 @@ import Foundation
 import Testing
 
 struct ConditionalSelectionTests {
+    @Test
+    func preservesDescriptionsOnStructAndEnumFragments() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Hero { hero { ...Details } }
+            "Character information."
+            fragment Details on Character { ...Identity ... on Human { height } }
+            "Display name."
+            fragment Identity on Character { name }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { name: String! }
+            type Human implements Character { name: String! height: Float! }
+            type Droid implements Character { name: String! }
+            """
+        )
+        #expect(output.contains("/// Character information.\nenum Details:"))
+        #expect(output.contains("/// Display name.\nstruct Identity:"))
+    }
+
     @Test(arguments: [true, false])
     func mutabilityFollowsTheOwnerOfStoredFields(immutable: Bool) async throws {
         let output = try await CodegenFixture.generate(
@@ -422,7 +443,7 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func preservesAncestorTypenameAcrossMultipleNestedObjectSelections() async throws {
+    func resolvesAncestorTypeAndPreservesNestedFragmentDirective() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }

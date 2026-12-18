@@ -1,31 +1,17 @@
-import OrderedCollections
-
-struct ResponseEnumBuilder {
-    let selection: ResolvedSelectionSet
-    let context: DocumentContext
-    let immutable: Bool
-    let isPublic: Bool
-    let conformances: OrderedSet<String>
-    var configuration: Configuration
-
+extension ResponseModelBuilder {
     private var access: String { isPublic ? "public " : "" }
     private var indent: String { configuration.output.indentation.string }
     private var types: SwiftTypeNames { configuration.output.typeNames }
 
-    func build(name: String) throws -> SwiftTypeBuilder {
+    func buildEnum(
+        name: String,
+        description: String?,
+        selection: ResolvedSelectionSet,
+        needsAlias: Bool
+    ) throws -> SwiftTypeBuilder {
         let cases = selection.responseCases
-        let plan = SelectionSetTypePlan(selectionSet: selection, conformances: conformances)
-        let nestedNames = cases.map(\.typeName) + plan.declarations.map(\.name.unescaped)
-        var scoped = self
-        scoped.configuration.output.typeNames.shadowed.formUnion(nestedNames)
-        let shadowsEnum = nestedNames.contains { identifier($0) == name }
-        let needsAlias = shadowsEnum && plan.fields.contains { $0.type.unwrappedMap() != nil }
-        return try scoped.build(name: name, cases: cases, needsAlias: needsAlias)
-    }
-
-    private func build(name: String, cases: [ResponseCase], needsAlias: Bool) throws -> SwiftTypeBuilder {
         var builder = SwiftTypeBuilder(
-            description: nil,
+            description: description,
             isPublic: isPublic,
             type: "enum",
             name: name,
@@ -41,33 +27,19 @@ struct ResponseEnumBuilder {
         guard let common = cases.last?.selection else { return builder }
         for payload in cases {
             builder.addLine("case \(payload.caseName)(\(identifier(payload.typeName)))")
-            var model = SwiftStructBuilder(
-                description: nil,
-                isPublic: isPublic,
-                name: payload.typeName,
-                conformances: conformances.map(types.conformance)
-            )
+            var model = makeStruct(name: payload.typeName)
             for (key, item) in payload.selection where !payload.specializedFields.contains(key) {
                 guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { continue }
                 let type = SwiftTypeIdentifier(capitalizing: key)
                 model.addTypealias(type.source, for: "\(parent).\(type.source)")
             }
-            try model.addSelectionSet(
-                payload.selection,
-                context: context,
-                payload: payload,
-                immutable: immutable,
-                isPublic: isPublic,
-                conformances: conformances,
-                configuration: configuration
-            )
+            try model.addSelectionSet(payload.selection, payload: payload, using: self)
             builder.addNestedType(model)
         }
         var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
-        let projection = FragmentProjectionBuilder(
+        let projection = SelectionProjectionBuilder(
             configuration: configuration,
-            fragment: nil,
-            encodable: configuration.output.documents.preservesMarkers(for: conformances)
+            preserveMarkers: configuration.output.documents.preservesMarkers(for: conformances)
         )
         for (key, item) in selection {
             let matching = cases.filter { $0.selection[key] != nil }
@@ -86,15 +58,7 @@ struct ResponseEnumBuilder {
                 guard let shared = common[key],
                       case .field(let field, let condition) = shared,
                       matching.count == cases.count else { continue }
-                if let nested = try SwiftStructBuilder.nestedType(
-                    key,
-                    shared,
-                    context: context,
-                    immutable: immutable,
-                    isPublic: isPublic,
-                    conformances: conformances,
-                    configuration: configuration
-                ) {
+                if let nested = try nestedType(key, shared) {
                     builder.addNestedType(nested)
                 }
                 property = identifier(key)
@@ -135,11 +99,12 @@ struct ResponseEnumBuilder {
             }
             builder.addLine("}")
         }
-        addCoding(to: &builder, cases: cases)
+        addCoding(to: &builder, selection: selection)
         return builder
     }
 
-    private func addCoding(to builder: inout SwiftTypeBuilder, cases: [ResponseCase]) {
+    private func addCoding(to builder: inout SwiftTypeBuilder, selection: ResolvedSelectionSet) {
+        let cases = selection.responseCases
         guard conformances.includesDecodable || conformances.includesEncodable else { return }
         builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case __typename }"])
         if conformances.includesDecodable {
