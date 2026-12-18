@@ -2,6 +2,34 @@ import Foundation
 import Testing
 
 struct ConditionalSelectionTests {
+    @Test(arguments: [true, false])
+    func mutabilityFollowsTheOwnerOfStoredFields(immutable: Bool) async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Hero { hero { ...Details ... on Human { height } } }
+            fragment Details on Character { name }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { name: String! }
+            type Human implements Character { name: String! height: Float! }
+            type Droid implements Character { name: String! }
+            """
+        ) {
+            $0.output.documents.operations.responseData.immutable = immutable
+            $0.output.documents.fragments.immutable = !immutable
+        }
+        let response = immutable ? "let" : "var"
+        let fragment = immutable ? "var" : "let"
+        #expect(output.contains("\(response) height: Double\n"))
+        #expect(output.contains("\(response) name: String\n"))
+        #expect(output.contains("\(fragment) name: String\n"))
+        #expect(output.contains("let __typename: String"))
+        #expect(output.contains("var name: String { __get("))
+        #expect(!output.contains("__set("))
+        #expect(!output.contains("WritableKeyPath"))
+    }
+
     @Test
     func retainsDirectiveUsedByNestedSpreadWithUnconditionalSibling() async throws {
         let output = try await CodegenFixture.generate(
@@ -40,7 +68,12 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let name: String?"))
+        #expect(output.contains("var name: String?"))
+        #expect(output.contains("let name: String"))
+        #expect(output.contains("case human(Human)"))
+        #expect(output.contains("case other(Other)"))
+        #expect(!output.contains("case droid"))
+        #expect(!output.contains("__asHuman"))
     }
 
     @Test
@@ -91,11 +124,8 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(
-            output.contains(
-                "__hasCharacterFields = __typename == \"Human\""
-            )
-        )
+        #expect(output.contains("var __asCharacterFields: CharacterFields {"))
+        #expect(output.contains(#"__get(\.__asCharacterFields, { _ in nil })"#))
         #expect(!output.contains("responseDecodingContext"))
     }
 
@@ -349,14 +379,9 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("""
-        companion = try GraphQLResponseDecodingContext.withAncestorTypename(__typename) { \
-        try container.decode(Companion.self, forKey: .companion) }
-        """))
-        #expect(output.contains("""
-        (GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human" && \
-        fragmentDecodingContext.directiveVariables["includeDetails"] == true)
-        """))
+        #expect(output.contains("__hasViewerFields: self.companion.__hasViewerFields"))
+        #expect(output.contains("__hasViewerFields: false"))
+        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -395,13 +420,9 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("var __asViewerEnvelope: ViewerEnvelope?"))
-        #expect(output.contains("""
-        companion = try GraphQLResponseDecodingContext.withAncestorTypename(__typename) { \
-        try container.decode(Companion.self, forKey: .companion) }
-        """))
-        #expect(output.contains("""
-        __hasViewerEnvelope = GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human"
-        """))
+        #expect(output.contains("__hasViewerEnvelope: true"))
+        #expect(output.contains("__hasViewerEnvelope: false"))
+        #expect(output.contains("var __asViewerEnvelope: ViewerEnvelope {"))
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
     }
 
@@ -435,9 +456,9 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("GraphQLResponseDecodingContext.withAncestorTypename(__typename)"))
-        #expect(output.contains("GraphQLResponseDecodingContext.withAncestorTypename(nil)"))
-        #expect(output.contains("GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 2) == \"Human\""))
+        #expect(output.contains("__hasViewerFields: self.profile.companion.__hasViewerFields"))
+        #expect(output.contains("__hasViewerFields: false"))
+        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -495,10 +516,8 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains("""
-        ((__typename == "Human" && fragmentDecodingContext.directiveVariables["includeHuman"] == true) || \
-        (__typename == "Droid" && fragmentDecodingContext.directiveVariables["hideDroid"] != true))
-        """))
+        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["includeHuman"] == true"#))
+        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["hideDroid"] != true"#))
     }
 
     @Test

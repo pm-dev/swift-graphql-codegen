@@ -24,20 +24,86 @@ enum SelectionSetError: Error {
 }
 
 extension SwiftStructBuilder {
-    mutating func addSelectionSet(
-        _ selectionSet: ResolvedSelectionSet,
+    static func nestedType(
+        _ responseKey: String,
+        _ selection: ResolvedSelection,
         context: DocumentContext,
         immutable: Bool,
         isPublic: Bool,
         conformances: OrderedSet<String>,
         configuration: Configuration
+    ) throws -> SwiftTypeBuildable? {
+        guard case .field(let field, _) = selection, let map = field.type.unwrappedMap() else { return nil }
+        if !map.responseCases.isEmpty {
+            return try ResponseEnumBuilder(
+                selection: map,
+                context: context,
+                immutable: immutable,
+                isPublic: isPublic,
+                conformances: conformances,
+                configuration: configuration
+            )
+            .build(name: SwiftTypeIdentifier(capitalizing: responseKey).source)
+        }
+        var nestedStruct = SwiftStructBuilder(
+            description: nil,
+            isPublic: isPublic,
+            name: SwiftTypeIdentifier(capitalizing: responseKey).source,
+            conformances: conformances.map(configuration.output.typeNames.conformance)
+        )
+        do {
+            try nestedStruct.addSelectionSet(
+                map,
+                context: context,
+                immutable: immutable,
+                isPublic: isPublic,
+                conformances: conformances,
+                configuration: configuration
+            )
+        } catch {
+            switch error as? SelectionSetError {
+            case .fragmentSpreadNeedsTypename(let fragmentSpread):
+                throw SelectionSetError.selectionSetNeedsTypename(
+                    field: responseKey,
+                    fragmentSpread: fragmentSpread
+                )
+            case .none, .selectionSetNeedsTypename: throw error
+            }
+        }
+        return nestedStruct
+    }
+
+    mutating func addSelectionSet(
+        _ selectionSet: ResolvedSelectionSet,
+        context: DocumentContext,
+        payload: ResponseCase? = nil,
+        immutable: Bool,
+        isPublic: Bool,
+        conformances: OrderedSet<String>,
+        configuration: Configuration
     ) throws {
-        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
+        let typePlan = SelectionSetTypePlan(
+            selectionSet: selectionSet,
+            conformances: conformances,
+            markerKeys: payload?.markerKeys ?? []
+        )
         var configuration = configuration
         configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
         let types = configuration.output.typeNames
         let source = selectionSet
-        let selectionSet = try selectionSet.withSwiftPropertyNames()
+        var selectionSet = try selectionSet.withSwiftPropertyNames()
+        if let typename = payload?.typename {
+            selectionSet.removeValue(forKey: "__typename")
+            addProperty(
+                description: nil,
+                deprecation: nil,
+                isPublic: isPublic,
+                isStatic: false,
+                immutable: true,
+                name: "__typename",
+                value: .computed("\"\(typename)\"", type: types[.string])
+            )
+        }
 
         var hasNonnilTypenameField = false
         for (responseKey, selection) in selectionSet {
@@ -77,30 +143,36 @@ extension SwiftStructBuilder {
                 guard let target = context.fragments[name] else {
                     throw Codegen.Error(description: "Missing fragment \(name)")
                 }
-                let projection = FragmentProjectionBuilder(configuration: configuration, fragment: name)
-                let lines = try projection.build(condition: condition, target: target, source: source)
+                let projection = FragmentProjectionBuilder(
+                    configuration: configuration,
+                    fragment: name,
+                    encodable: configuration.output.documents.fragments.conformances.includesEncodable
+                )
+                let lines = try projection.build(
+                    condition: condition,
+                    target: target,
+                    source: source,
+                    typename: payload?.typename
+                )
                 addExtensionMember(lines, in: .projections)
             }
         }
-        for (responseKey, selection) in selectionSet {
-            switch selection {
-            case .fragmentSpread, .membership: break
-            case .field(let field, _):
-                try addNestedStruct(
-                    responseKey: responseKey,
-                    for: field.type,
-                    context: context,
-                    immutable: immutable,
-                    isPublic: isPublic,
-                    conformances: conformances,
-                    configuration: configuration
-                )
+        for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
+            if let nested = try Self.nestedType(
+                key,
+                selection,
+                context: context,
+                immutable: immutable,
+                isPublic: isPublic,
+                conformances: conformances,
+                configuration: configuration
+            ) {
+                addNestedType(nested)
             }
         }
         // Only wire fields belong in synthesized encoding. Membership flags also
         // depend on directives and are recomputed by the decoder.
-        let preserveMarkers = conformances.includesEncodable || configuration.output.documents.fragments.conformances
-            .includesEncodable
+        let preserveMarkers = configuration.output.documents.preservesMarkers(for: conformances)
         if preserveMarkers {
             for marker in typePlan.markerKeys {
                 addProperty(
@@ -135,58 +207,8 @@ extension SwiftStructBuilder {
                 typePlan: typePlan,
                 preserveMarkers: preserveMarkers,
                 hasCodingKeys: conformances.includesEncodable && typePlan.hasFragments,
-                hasNonnilTypenameField: hasNonnilTypenameField,
-                configuration: configuration
-            )
-        }
-    }
-
-    private mutating func addNestedStruct(
-        responseKey: String,
-        for fieldType: ResolvedFieldType,
-        context: DocumentContext,
-        immutable: Bool,
-        isPublic: Bool,
-        conformances: OrderedSet<String>,
-        configuration: Configuration
-    ) throws {
-        switch fieldType {
-        case .scalar: break
-        case .map(let map):
-            var nestedStruct = SwiftStructBuilder(
-                description: nil,
-                isPublic: isPublic,
-                name: SwiftTypeIdentifier(capitalizing: responseKey).source,
-                conformances: conformances.map(configuration.output.typeNames.conformance)
-            )
-            do {
-                try nestedStruct.addSelectionSet(
-                    map,
-                    context: context,
-                    immutable: immutable,
-                    isPublic: isPublic,
-                    conformances: conformances,
-                    configuration: configuration
-                )
-            } catch {
-                switch error as? SelectionSetError {
-                case .fragmentSpreadNeedsTypename(let fragmentSpread):
-                    throw SelectionSetError.selectionSetNeedsTypename(
-                        field: responseKey,
-                        fragmentSpread: fragmentSpread
-                    )
-                case .none, .selectionSetNeedsTypename: throw error
-                }
-            }
-            addNestedType(nestedStruct)
-        case .list(let innerType), .optional(let innerType):
-            try addNestedStruct(
-                responseKey: responseKey,
-                for: innerType,
-                context: context,
-                immutable: immutable,
-                isPublic: isPublic,
-                conformances: conformances,
+                hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
+                concreteType: payload?.typename,
                 configuration: configuration
             )
         }
@@ -198,6 +220,7 @@ extension SwiftStructBuilder {
         preserveMarkers: Bool,
         hasCodingKeys: Bool,
         hasNonnilTypenameField: Bool,
+        concreteType: String?,
         configuration: Configuration
     ) throws {
         let types = configuration.output.typeNames
@@ -258,7 +281,8 @@ extension SwiftStructBuilder {
                 let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
                 if let nestedSelectionSet,
                    ancestorTypenameFragment(in: nestedSelectionSet) != nil {
-                    let parentTypename = currentTypenameFragment == nil ? "nil" : "__typename"
+                    let parentTypename = currentTypenameFragment == nil ? "nil" :
+                        (concreteType.map { "\"\($0)\"" } ?? "__typename")
                     assignment.append(
                         "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)) { \(decode) }"
                     )
@@ -353,7 +377,7 @@ extension SwiftStructBuilder {
 }
 
 extension ResolvedSelectionSet {
-    fileprivate func withSwiftPropertyNames() throws -> Self {
+    func withSwiftPropertyNames() throws -> Self {
         var names = Set(keys)
         var properties = Self()
         for (key, selection) in self {
@@ -366,13 +390,7 @@ extension ResolvedSelectionSet {
                 }
                 properties[key] = selection
             case .fragmentSpread(let fragment, _):
-                let name = SelectionSetTypePlan.fragmentPropertyName(for: fragment)
-                guard names.insert(name).inserted else {
-                    throw Codegen.Error(description: """
-                    Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
-                    Rename the fragment or change the field alias.
-                    """)
-                }
+                let name = try SelectionSetTypePlan.reserveFragmentProperty(for: fragment, in: &names)
                 guard selection.condition == .always || names.insert(membershipKey(fragment)).inserted else {
                     throw Codegen.Error(description: "Fragment membership conflicts with an alias for ...\(fragment).")
                 }

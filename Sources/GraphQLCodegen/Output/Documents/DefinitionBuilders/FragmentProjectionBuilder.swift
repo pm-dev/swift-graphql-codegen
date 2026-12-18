@@ -14,24 +14,25 @@ struct FragmentProjectionBuilder {
     }
 
     let configuration: Configuration
-
-    let fragment: String
+    let fragment: String?
+    let encodable: Bool
 
     private var indent: String { configuration.output.indentation.string }
 
     func build(
         condition: SelectionCondition,
         target: ResolvedSelectionSet,
-        source: ResolvedSelectionSet
+        source: ResolvedSelectionSet,
+        typename: String?
     ) throws -> [String] {
-        let name = fragment
+        guard let name = fragment else { throw Codegen.Error(description: "Missing fragment name") }
         let optional = condition != .always
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
         let type = configuration.output.typeNames.fragmentType(name)
         let key = SelectionSetTypePlan.fragmentPropertyName(for: name)
         var lines = ["\(access)var \(key): \(type)\(optional ? "?" : "") {"]
         if optional { lines.append(indent + "guard \(membershipKey(name)) else { return nil }") }
-        let value = try construct(target, from: source, prefix: "self.", depth: 1)
+        let value = try projectPayload(target, from: source, typename: typename, prefix: "self.", depth: 1)
         if value.isThrowing {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
@@ -51,11 +52,49 @@ struct FragmentProjectionBuilder {
         return lines
     }
 
+    func commonProperty(
+        key: String,
+        property: String,
+        type: String,
+        target: ResolvedField,
+        source: ResolvedField,
+        optional: Bool
+    ) throws -> [String] {
+        let projected = optional ? target.asOptional().type : target.type
+        let result = try project(projected, from: source.type, value: "self." + identifier(key), depth: 1)
+        guard !result.isThrowing else {
+            throw Codegen.Error(description: "Cannot guarantee common selection for \(key)")
+        }
+        let name = projected.sourceTypeName(responseKey: type, types: configuration.output.typeNames).formatted()
+        var lines = ["fileprivate var \(property): \(name) {"] + (indent + result.source).components(separatedBy: "\n") + ["}"]
+        if source.hasDeprecatedFields {
+            lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0)
+        }
+        return lines
+    }
+
+    private func projectPayload(
+        _ target: ResolvedSelectionSet,
+        from source: ResolvedSelectionSet,
+        typename: String?,
+        prefix: String,
+        depth: Int
+    ) throws -> Expression {
+        let cases = target.responseCases
+        let payload = cases.first { $0.typename == typename } ?? cases.last
+        var fields = payload?.selection ?? target
+        if payload?.typename != nil { fields.removeValue(forKey: "__typename") }
+        let value = try construct(fields, from: source, prefix: prefix, depth: depth, payload: payload)
+        guard let payload else { return value }
+        return Expression(source: ".\(payload.caseName)(\(value.source))", isThrowing: value.isThrowing)
+    }
+
     private func construct(
         _ target: ResolvedSelectionSet,
         from source: ResolvedSelectionSet,
         prefix: String,
-        depth: Int
+        depth: Int,
+        payload: ResponseCase?
     ) throws -> Expression {
         let space = String(repeating: indent, count: depth)
         var arguments: [String] = []
@@ -64,15 +103,19 @@ struct FragmentProjectionBuilder {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 guard condition != .always else { continue }
-                let path = fragment + "." + name
+                let path = fragment.map { $0 + "." + name } ?? key
                 let membership = switch source[path]?.condition {
                 case .always: "true"
                 case nil: "false"
-                default: prefix + membershipKey(path)
+                default: prefix + membershipKey(fragment == nil ? name : path)
                 }
                 arguments.append("\(membershipKey(name)): \(membership)")
             case .field(let field, let condition):
                 guard case .field(let stored, let availability) = source[key] else {
+                    if condition != .always {
+                        arguments.append("\(identifier(key)): nil")
+                        continue
+                    }
                     throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
                 }
                 let property = identifier(key)
@@ -90,10 +133,11 @@ struct FragmentProjectionBuilder {
                 arguments.append("\(property): \(value.source)")
             }
         }
-        if configuration.output.documents.fragments.conformances.includesEncodable {
+        if encodable {
             let plan = SelectionSetTypePlan(
                 selectionSet: target,
-                conformances: configuration.output.documents.fragments.conformances
+                conformances: configuration.output.documents.fragments.conformances,
+                markerKeys: payload?.markerKeys ?? []
             )
             for marker in plan.markerKeys {
                 arguments.append("\(marker): \(prefix)\(marker)")
@@ -116,7 +160,30 @@ struct FragmentProjectionBuilder {
         case .scalar: return Expression(source: value)
         case .map(let fields):
             guard let stored = source.unwrappedMap() else { throw Codegen.Error(description: "Missing nested selection") }
-            return try construct(fields, from: stored, prefix: value + ".", depth: depth)
+            let cases = stored.responseCases
+            if cases.isEmpty {
+                return try projectPayload(fields, from: stored, typename: nil, prefix: value + ".", depth: depth)
+            }
+            let space = String(repeating: indent, count: depth)
+            // Evaluate a potentially throwing field access under the projection's outer try.
+            var lines = ["{ [selection = \(value)] in", space + indent + "switch selection {"]
+            var isThrowing = false
+            for payload in cases {
+                let expression = try projectPayload(
+                    fields,
+                    from: payload.selection,
+                    typename: payload.typename,
+                    prefix: "item\(depth).",
+                    depth: depth + 2
+                )
+                lines.append(space + indent + "case .\(payload.caseName)(let item\(depth)):")
+                lines.append(space + indent + indent + "return " + expression.attempted)
+                isThrowing = isThrowing || expression.isThrowing
+            }
+            return Expression(
+                source: (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n"),
+                isThrowing: isThrowing
+            )
         case .list(let inner), .optional(let inner):
             let variable = "item\(depth)"
             let space = String(repeating: indent, count: depth)

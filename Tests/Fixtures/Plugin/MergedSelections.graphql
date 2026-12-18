@@ -99,6 +99,7 @@ fragment Identifiers on Viewer {
   contacts { id }
 }
 
+
 query SpreadPaths($show: Boolean!) {
   viewer { parent { id } ...Summary ...CompanionDetails }
 }
@@ -106,4 +107,66 @@ query SpreadPaths($show: Boolean!) {
 fragment Summary on Viewer {
   id
   ...CompanionDetails @include(if: $show)
+}
+
+query Heroes {
+  heroes {
+    ...CharacterDetails
+    ... on Human { height }
+    ... on Droid { serialNumber }
+    ...Droid
+  }
+}
+
+fragment CharacterDetails on Character { id name }
+fragment Droid on Droid { name primaryFunction }
+
+
+query ShadowedResponseEnums {
+  other: heroes {
+    companion { id }
+    ... on Human { height }
+  }
+  human: heroes {
+    __companion: id
+    __CommonCompanion: companion { id }
+    companion { id }
+    ... on Human { companion { name } }
+  }
+}
+
+query HumanCompanions {
+  heroes {
+    companion { id contacts { id } parent { id } }
+    ...HumanDetails
+  }
+}
+
+fragment HumanDetails on Human { companion { name contacts { name } parent { name } } }
+
+fragment Roster on Query { heroes { ...CrewMember } }
+
+fragment CrewMember on Character {
+  name
+  ... on Human { height }
+}
+
+query ConditionalResult($show: Boolean!) {
+  heroes { id ...ResultDetails @include(if: $show) }
+}
+
+fragment ResultDetails on Character {
+  result { ... on Post { title } }
+}
+
+query OptionalCrew($show: Boolean!) {
+  heroes {
+    id
+    ...CrewMember @include(if: $show)
+  }
+}
+
+query ConditionalRoster($show: Boolean!) {
+  heroes { id }
+  ...Roster @include(if: $show)
 }

@@ -1,5 +1,6 @@
 enum ExtensionSection: String, CaseIterable {
     case projections = "Fragment projections"
+    case access = "Property access"
     case coding = "Codable"
 }
 

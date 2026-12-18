@@ -106,6 +106,11 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
+    mutating func addTypealias(_ name: String, for target: String, filePrivate: Bool = false) {
+        let access = filePrivate ? "fileprivate " : (builder.isPublic ? "public " : "")
+        builder.addLine("\(access)typealias \(name) = \(target)")
+    }
+
     mutating func addNestedType(_ type: SwiftTypeBuildable) {
         builder.addNestedType(type)
     }

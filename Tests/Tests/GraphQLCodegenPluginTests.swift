@@ -10,6 +10,72 @@ import Testing
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
+    @Test(arguments: [true, false])
+    func projectsConditionalNonNullUnion(show: Bool) throws {
+        let json = show
+            ? Data(#"{"heroes":[{"id":"1","result":{"__typename":"Post","title":"Hello"}}]}"#.utf8)
+            : Data(#"{"heroes":[{"id":"1"}]}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalResultQuery(show: show).responseDecodingContext
+        let data = try decoder.decode(ConditionalResultQuery.Data.self, from: json)
+        #expect(data.heroes[0].__asResultDetails?.result.title == (show ? "Hello" : nil))
+    }
+
+    @Test
+    func projectsConditionalListOfConcreteSelections() throws {
+        let json = Data(#"{"data":{"heroes":[{"id":"1","__typename":"Human","name":"Luke","height":1.7}]}}"#.utf8)
+        let operation = ConditionalRosterQuery(show: true)
+        guard case .executionResult(let result) = try GraphQLRequest<ConditionalRosterQuery>.defaultDecoder(operation, json)
+        else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        #expect(result.data?.__asRoster?.heroes.first?.height == 1.7)
+    }
+
+    @Test(arguments: [true, false])
+    func decodesDiscriminatorSelectedOnlyInsideConditionalFragment(show: Bool) throws {
+        let json = show
+            ? Data(#"{"data":{"heroes":[{"id":"1","__typename":"Human","name":"Luke","height":1.7}]}}"#.utf8)
+            : Data(#"{"data":{"heroes":[{"id":"1"}]}}"#.utf8)
+        guard case .executionResult(let result) = try GraphQLRequest<OptionalCrewQuery>.defaultDecoder(
+            OptionalCrewQuery(show: show),
+            json
+        ) else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        let hero = try #require(result.data?.heroes.first)
+        #expect(hero.__asCrewMember?.name == (show ? "Luke" : nil))
+        #expect(hero.__typename == (show ? "Human" : nil))
+    }
+
+    @Test
+    func specializesSharedChildrenAndProjectsTheirCommonShape() throws {
+        let input = Data("""
+        {"heroes":[{"__typename":"Human","companion":{"id":"1","name":"Leia",
+                     "contacts":[null,{"id":"3","name":"Han"}],"parent":{"id":"4","name":"Anakin"}}},
+                   {"__typename":"Alien","companion":{"id":"2","contacts":[{"id":"5"}]}}]}
+        """.utf8)
+        var data = try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: input)
+        guard case .human(var human) = data.heroes[0] else {
+            Issue.record("Expected a human")
+            return
+        }
+        let contact: String = try #require(human.companion.contacts?[1]).name
+        #expect(contact == "Han")
+        #expect(data.heroes[0].companion.parent?.name == "Anakin")
+        #expect(data.heroes[1].companion.contacts?[0]?.name == nil)
+        #expect(human.__asHumanDetails.companion.contacts?.map { $0?.name } == [nil, "Han"])
+        let name: String = human.companion.name
+        #expect(name == "Leia")
+        human.companion.name = "Han"
+        data.heroes[0] = .human(human)
+        #expect(data.heroes[0].__asHumanDetails?.companion.name == "Han")
+        #expect(data.heroes.map { $0.companion.name } == ["Han", nil])
+        #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: JSONEncoder().encode(data)) == data)
+    }
+
     @Test
     func roundTripsNullAlongsideConditionalSpread() throws {
         let input = Data(#"{"viewer":{"id":"1","name":"Leia","parent":null}}"#.utf8)
@@ -31,6 +97,48 @@ struct GraphQLCodegenPluginTests {
         let viewer = try #require(response.data?.viewer)
         #expect(viewer.__asCompanionDetails.name == "Leia")
         #expect(viewer.__asSummary.__asCompanionDetails?.name == (show ? "Leia" : nil))
+    }
+
+    @Test
+    func concreteSelectionsShareMutableFieldsAndRoundTrip() throws {
+        let json = Data("""
+        {"heroes":[
+          {"__typename":"Human","id":"1","name":"Leia","height":1.5},
+          {"__typename":"Droid","id":"2","name":"R2","primaryFunction":"Astromech","serialNumber":"42"},
+          {"__typename":"Alien","id":"3","name":"E.T."}
+        ]}
+        """.utf8)
+        var data = try JSONDecoder().decode(HeroesQuery.Data.self, from: json)
+        for i in data.heroes.indices {
+            switch data.heroes[i] {
+            case .human(var human):
+                human.name += "!"
+                data.heroes[i] = .human(human)
+            case .droid(var droid):
+                droid.name += "!"
+                data.heroes[i] = .droid(droid)
+            case .other(var other):
+                other.name += "!"
+                data.heroes[i] = .other(other)
+            }
+            #expect(data.heroes[i].__asCharacterDetails.name == data.heroes[i].name)
+        }
+        guard case .human(let human) = data.heroes[0],
+              case .droid(let droid) = data.heroes[1],
+              case .other(let other) = data.heroes[2] else {
+            Issue.record("Unexpected hero cases")
+            return
+        }
+        let height: Swift::Double = human.height
+        let fragment: Droid = droid.__asDroid
+        #expect(height == 1.5)
+        #expect(droid.serialNumber == "42")
+        #expect(fragment.name == "R2!")
+        #expect(data.heroes.map { $0.__asDroid } == [nil, fragment, nil])
+        #expect(data.heroes.map { $0.height } == [1.5, nil, nil])
+        #expect(other.__typename == "Alien")
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try JSONDecoder().decode(HeroesQuery.Data.self, from: encoded) == data)
     }
 
     @Test

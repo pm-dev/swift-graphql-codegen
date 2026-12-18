@@ -96,16 +96,25 @@ type Query {
 }
 
 interface Character {
+  id: ID!
+  name: String!
   result: SearchResult!
   companion: Viewer!
 }
 
 type Human implements Character & WithCompanion {
+  height: Float!
+  id: ID!
+  name: String!
   result: SearchResult!
   companion: Viewer!
 }
 
 type Droid implements Character {
+  primaryFunction: String!
+  serialNumber: String!
+  id: ID!
+  name: String!
   result: SearchResult!
   companion: Viewer!
 }

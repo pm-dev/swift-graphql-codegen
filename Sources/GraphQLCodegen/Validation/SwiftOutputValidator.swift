@@ -231,6 +231,16 @@ struct SwiftOutputValidator {
                 )
             }
         }
+        for payload in selectionSet.responseCases {
+            let name = SwiftTypeIdentifier(capitalizing: payload.typeName)
+            guard localTypes[name] == nil else {
+                throw Codegen
+                    .Error(
+                        description: "\(documentURL)\nResponse case '\(payload.caseName)' conflicts with another selection. Change the field alias."
+                    )
+            }
+            localTypes[name] = NestedTypeSource(description: "Response case: \(payload.typeName)", responseKey: nil)
+        }
         let typesVisibleInScope = visibleNestedTypes.merging(localTypes) { _, local in local }
         for (responseKey, selection) in selectionSet {
             switch selection {

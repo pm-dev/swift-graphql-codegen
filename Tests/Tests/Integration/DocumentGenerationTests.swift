@@ -168,7 +168,7 @@ struct DocumentGenerationTests {
 
         #expect(output.contains("let name: String"))
         #expect(output.contains(#"message: "Jedi.legacy, Droid.legacy: Use model. Human.legacy: Use id""#))
-        #expect(output.components(separatedBy: "@available(*, deprecated").count == 2)
+        #expect(output.components(separatedBy: "@available(*, deprecated").count == 5)
     }
 
     @Test(arguments: [

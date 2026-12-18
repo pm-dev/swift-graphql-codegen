@@ -23,6 +23,29 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
+    func rejectsFragmentPropertyCollidingWithAnAliasOnAnotherCase() async {
+        await expectCodegenError(containing: "Swift property '__asDetails'") {
+            try await CodegenFixture.generate(
+                document: """
+                query Example {
+                  heroes {
+                    ...Details
+                    ... on Droid { __asDetails: serialNumber }
+                  }
+                }
+                fragment Details on Human { height }
+                """,
+                schema: """
+                type Query { heroes: [Character!]! }
+                union Character = Human | Droid
+                type Human { height: Float! }
+                type Droid { serialNumber: String! }
+                """
+            )
+        }
+    }
+
+    @Test
     func acceptsFragmentNamedTypenameAlongsideTypenameField() async throws {
         let output = try await CodegenFixture.generate(
             document: """
@@ -47,11 +70,8 @@ struct SwiftOutputValidationTests {
 
         #expect(output.contains("let __typename: String"))
         #expect(output.contains("var __asTypename: Typename?"))
-        #expect(
-            output.contains(
-                "__hasTypename = __typename == \"Human\""
-            )
-        )
+        #expect(output.contains("var __asTypename: Typename {"))
+        #expect(output.contains(#"__get(\.__asTypename, { _ in nil })"#))
     }
 
     @Test
