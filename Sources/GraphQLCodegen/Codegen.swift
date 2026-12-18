@@ -81,7 +81,9 @@ public struct Codegen: Sendable {
             schema: loadedSchema.schema,
             documents: documents,
             graphQLJS: graphQLJS,
-            minifyDocument: configuration.output.documents.operations.minifyDocument
+            minifyDocument: configuration.output.documents.operations.minifyDocument,
+            decodeResponses: configuration.output.documents.operations.responseData.conformances.includesDecodable,
+            decodeFragments: configuration.output.documents.fragments.conformances.includesDecodable
         ).resolve()
         return PreparedInput(
             documents: resolvedDocuments,

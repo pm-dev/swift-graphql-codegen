@@ -2,27 +2,15 @@ import Foundation
 
 struct GraphQLOperationWriter: SupportOutput {
     let configuration: Configuration
-    let hasMutation: Bool
-    let hasSubscription: Bool
-    let requiresResponseDecodingContext: Bool
+    let plan: HTTPGenerationPlan
 
     var topLevelTypeNames: [SwiftTypeIdentifier] {
-        var typeNames = [
-            SwiftTypeIdentifier(swiftName: "GraphQLOperation"),
-            SwiftTypeIdentifier(swiftName: "GraphQLSingleResponseOperation"),
-            SwiftTypeIdentifier(swiftName: "GraphQLQuery"),
-        ]
-        if hasMutation {
-            typeNames.append(SwiftTypeIdentifier(swiftName: "GraphQLMutation"))
-        }
-        if hasSubscription {
-            typeNames.append(SwiftTypeIdentifier(swiftName: "GraphQLSubscription"))
-        }
-        return typeNames
+        (["GraphQLOperation"] + protocols.map(\.name)).map { SwiftTypeIdentifier(swiftName: $0) }
     }
 
     var source: String {
-        """
+        let declarations = protocols.map { "\(accessLevel)protocol \($0.name): \($0.parent) {}" }
+        return """
         /// A `GraphQLOperation` represents a GraphQL document containing a single operation.
         \(accessLevel)protocol GraphQLOperation: \(types[.sendable]) {
 
@@ -61,16 +49,23 @@ struct GraphQLOperationWriter: SupportOutput {
             \(accessLevel)var requestVariables: AnyEncodable? { nil }
         }
 
-        /// A `GraphQLSingleResponseOperation` produces one response and can be executed with `URLSession.request`.
-        /// Queries and mutations have this capability; subscriptions produce a stream instead.
-        \(accessLevel)protocol GraphQLSingleResponseOperation: GraphQLOperation {}
-
-        \(accessLevel)protocol GraphQLQuery: GraphQLSingleResponseOperation {}\(mutationProtocol())\(subscriptionProtocol())
+        \(declarations.joined(separator: "\n\n"))
         """
     }
 
+    private var protocols: [(name: String, parent: String)] {
+        var result: [(String, String)] = []
+        let shared = plan.kinds.contains(.query) && plan.kinds.contains(.mutation)
+        let parent = shared ? plan.singleResponseProtocol : "GraphQLOperation"
+        if shared { result.append((parent, "GraphQLOperation")) }
+        if plan.kinds.contains(.query) { result.append(("GraphQLQuery", parent)) }
+        if plan.kinds.contains(.mutation) { result.append(("GraphQLMutation", parent)) }
+        if plan.includesSubscriptions { result.append(("GraphQLSubscription", "GraphQLOperation")) }
+        return result
+    }
+
     private func operationIdentifierRequirement() -> String {
-        guard configuration.output.support.HTTPSupport?.persistedOperations != nil else { return "" }
+        guard plan.persistence != nil else { return "" }
         return """
 
 
@@ -80,7 +75,7 @@ struct GraphQLOperationWriter: SupportOutput {
     }
 
     private func operationIdentifierImplementation() -> String {
-        guard configuration.output.support.HTTPSupport?.persistedOperations != nil else { return "" }
+        guard plan.persistence != nil else { return "" }
         return """
 
             /// Handwritten operations hash on access. Generated operations cache this value in a static let.
@@ -100,7 +95,7 @@ struct GraphQLOperationWriter: SupportOutput {
     }
 
     private func responseDecodingContextRequirement() -> String {
-        guard requiresResponseDecodingContext else { return "" }
+        guard plan.requiresResponseDecodingContext else { return "" }
         return """
 
             /// Effective directive variables used to decide whether typed fragment spreads are fulfilled.
@@ -109,30 +104,12 @@ struct GraphQLOperationWriter: SupportOutput {
     }
 
     private func defaultResponseDecodingContext() -> String {
-        guard requiresResponseDecodingContext else { return "" }
+        guard plan.requiresResponseDecodingContext else { return "" }
         return """
 
             \(accessLevel)var responseDecodingContext: GraphQLResponseDecodingContext {
                 GraphQLResponseDecodingContext(directiveVariables: [:])
             }
-        """
-    }
-
-    private func mutationProtocol() -> String {
-        guard hasMutation else { return "" }
-        return """
-
-
-        \(accessLevel)protocol GraphQLMutation: GraphQLSingleResponseOperation {}
-        """
-    }
-
-    private func subscriptionProtocol() -> String {
-        guard hasSubscription else { return "" }
-        return """
-
-
-        \(accessLevel)protocol GraphQLSubscription: GraphQLOperation {}
         """
     }
 }

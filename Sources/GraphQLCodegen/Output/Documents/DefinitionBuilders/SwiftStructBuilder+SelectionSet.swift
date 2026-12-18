@@ -87,10 +87,7 @@ extension SwiftStructBuilder {
                 )
             }
         }
-        let includesDecodable = conformances.contains { conformance in
-            SwiftConformanceName(source: conformance).includesDecodable
-        }
-        if typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil, includesDecodable {
+        if conformances.includesDecodable, typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,

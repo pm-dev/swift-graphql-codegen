@@ -390,7 +390,7 @@ struct SwiftOutputValidationTests {
 
     @Test
     func rejectsSchemaTypeNamedAfterGeneratedSupportType() async {
-        for typeName in ["GraphQLSingleResponseOperation", "GraphQLRequestPayload"] {
+        for typeName in ["GraphQLQuery", "GraphQLRequestPayload"] {
             await expectCodegenError(containing: "conflicting top-level Swift type names") {
                 try await CodegenFixture.generate(
                     document: """

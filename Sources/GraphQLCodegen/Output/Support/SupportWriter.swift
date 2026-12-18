@@ -16,10 +16,9 @@ struct SupportWriter {
 
     init(
         configuration: Configuration,
-        hasMutation: Bool,
-        hasSubscription: Bool,
+        httpPlan: HTTPGenerationPlan?,
         requiresIndirectNullable: Bool,
-        requiresResponseDecodingContext: Bool
+        decodingRequirements: ResolvedDocuments.DecodingRequirements
     ) {
         var outputs: [any SupportOutput] = [
             AnyEncodableWriter(configuration: configuration),
@@ -32,7 +31,7 @@ struct SupportWriter {
             ),
             GraphQLResponseWriter(
                 configuration: configuration,
-                requiresResponseDecodingContext: requiresResponseDecodingContext
+                decodingRequirements: decodingRequirements
             ),
             JSONValueWriter(configuration: configuration),
         ]
@@ -40,37 +39,24 @@ struct SupportWriter {
         if let header = configuration.output.support.header {
             preamble.append(header)
         }
-        if let httpSupport = configuration.output.support.HTTPSupport {
-            let plan = HTTPGenerationPlan(httpSupport: httpSupport, hasSubscription: hasSubscription)
+        if let plan = httpPlan {
             if plan.persistence != nil {
                 preamble.append("import CryptoKit")
             }
             preamble.append("import Foundation")
 
             let payload = RequestPayloadWriter(plan: plan, configuration: configuration)
-            let httpOutputs: [any SupportOutput] = [
-                payload,
-                GraphQLOperationWriter(
-                    configuration: configuration,
-                    hasMutation: hasMutation,
-                    hasSubscription: hasSubscription,
-                    requiresResponseDecodingContext: requiresResponseDecodingContext
-                ),
-                HTTPBodyEncoderWriter(configuration: configuration),
-                URLSessionWriter(plan: plan, configuration: configuration),
-            ]
-            outputs.append(contentsOf: httpOutputs)
-            if plan.enablesGETQueries {
+            outputs.append(payload)
+            outputs.append(GraphQLOperationWriter(configuration: configuration, plan: plan))
+            outputs.append(HTTPBodyEncoderWriter(configuration: configuration))
+            outputs.append(URLSessionWriter(plan: plan, configuration: configuration))
+            if plan.usesGET {
                 outputs.append(URLQueryEncoderWriter(configuration: configuration, fields: payload.fields))
             }
             if plan.includesSubscriptions {
                 outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))
             }
-            outputs.append(GraphQLRequestWriter(
-                plan: plan,
-                configuration: configuration,
-                requiresResponseDecodingContext: requiresResponseDecodingContext
-            ))
+            outputs.append(GraphQLRequestWriter(plan: plan, configuration: configuration))
         }
         self.destinationPath = configuration.output.support.directory
         self.preamble = preamble

@@ -1,17 +1,17 @@
 struct GraphQLResponseWriter: SupportOutput {
     let configuration: Configuration
-    let requiresResponseDecodingContext: Bool
+    let decodingRequirements: ResolvedDocuments.DecodingRequirements
 
     var topLevelTypeNames: [SwiftTypeIdentifier] {
         var typeNames = [SwiftTypeIdentifier(swiftName: "GraphQLResponse")]
-        if requiresResponseDecodingContext {
+        if decodingRequirements.directiveVariables || decodingRequirements.ancestorTypenames {
             typeNames.append(SwiftTypeIdentifier(swiftName: "GraphQLResponseDecodingContext"))
         }
         return typeNames
     }
 
     var source: String {
-        responseDecodingContext() + """
+        directiveContext() + ancestorTypenames() + """
         \(accessLevel)enum GraphQLResponse<Data>: \(types[.decodable]), \(types[.sendable]) where Data: \(types[.decodable]), Data: \(types[.sendable]) {
             \(accessLevel)struct ExecutionResult: \(types[.sendable]) {
                 \(accessLevel)enum Outcome: \(types[.sendable]) {
@@ -79,19 +79,36 @@ struct GraphQLResponseWriter: SupportOutput {
         """
     }
 
-    private func responseDecodingContext() -> String {
-        guard requiresResponseDecodingContext else { return "" }
+    private func directiveContext() -> String {
+        guard decodingRequirements.directiveVariables else { return "" }
         return """
         /// Carries the effective Boolean operation variables needed to decode conditional fragment spreads.
         \(accessLevel)struct GraphQLResponseDecodingContext: \(types[.sendable]) {
             \(accessLevel)let directiveVariables: [\(types[.string]): \(types[.bool])]
 
-            private static let ancestorTypenames = \(types[.taskLocal])<[\(types[.string])?]>(wrappedValue: [])
-
             /// Creates a context from effective directive values, including applied operation defaults.
             \(accessLevel)init(directiveVariables: [\(types[.string]): \(types[.bool])]) {
                 self.directiveVariables = directiveVariables
             }
+        }
+
+        extension \(types[.codingUserInfoKey]) {
+            /// Makes the operation's directive variables available throughout nested response decoding.
+            \(accessLevel)static let graphQLResponseDecodingContext = \(types[.codingUserInfoKey])(
+                rawValue: "GraphQLResponseDecodingContext"
+            )!
+        }
+
+
+        """
+    }
+
+    private func ancestorTypenames() -> String {
+        guard decodingRequirements.ancestorTypenames else { return "" }
+        let declaration = decodingRequirements.directiveVariables ? "extension" : "\(accessLevel)enum"
+        return """
+        \(declaration) GraphQLResponseDecodingContext {
+            private static let ancestorTypenames = \(types[.taskLocal])<[\(types[.string])?]>(wrappedValue: [])
 
             \(accessLevel)static func withAncestorTypename<Value>(
                 _ typename: \(types[.string])?,
@@ -106,13 +123,6 @@ struct GraphQLResponseWriter: SupportOutput {
                 guard ancestors.indices.contains(index) else { return nil }
                 return ancestors[index]
             }
-        }
-
-        extension \(types[.codingUserInfoKey]) {
-            /// Makes the operation's directive variables available throughout nested response decoding.
-            \(accessLevel)static let graphQLResponseDecodingContext = \(types[.codingUserInfoKey])(
-                rawValue: "GraphQLResponseDecodingContext"
-            )!
         }
 
 

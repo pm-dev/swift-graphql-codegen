@@ -346,8 +346,6 @@ extension GraphQLOperation where Variables == Never? {
     var requestVariables: AnyEncodable? { nil }
 }
 
-/// A `GraphQLSingleResponseOperation` produces one response and can be executed with `URLSession.request`.
-/// Queries and mutations have this capability; subscriptions produce a stream instead.
 protocol GraphQLSingleResponseOperation: GraphQLOperation {}
 
 protocol GraphQLQuery: GraphQLSingleResponseOperation {}
@@ -379,9 +377,9 @@ extension URLSession {
     enum HTTPError: Error {
         case invalidType(URLResponse)
         case invalidContentType(String?)
-        case badResponse(HTTPURLResponse, Data?)
+        case badResponse(HTTPURLResponse, Data)
+        case badSubscriptionResponse(HTTPURLResponse)
     }
-
     /// Executes a single-response GraphQL operation.
     /// - Parameters:
     ///   - request: The request containing the `URLRequest` to be performed.
@@ -532,7 +530,7 @@ extension URLSession {
             throw HTTPError.invalidType(response)
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw HTTPError.badResponse(httpResponse, nil)
+            throw HTTPError.badSubscriptionResponse(httpResponse)
         }
         guard response.mimeType?.caseInsensitiveCompare("text/event-stream") == .orderedSame else {
             throw SubscriptionError.invalidContentType(response.mimeType)
@@ -781,7 +779,7 @@ struct GraphQLRequest<Operation: GraphQLOperation> {
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
         automaticPersistedOperations: Bool = true,
         accept: String = "application/graphql-response+json, application/json;q=0.9"
-    ) throws where Operation: GraphQLSingleResponseOperation {
+    ) throws where Operation: GraphQLMutation {
         self.operation = operation
         self.retry = automaticPersistedOperations ? (endpoint, .post(bodyEncoder)) : nil
         let payload = GraphQLRequestPayload(operation, phase: retry == nil ? nil : .initial)

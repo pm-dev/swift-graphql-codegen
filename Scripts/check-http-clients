@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Compile generated HTTP clients and exercise them from a separate Swift module."""
 
+import hashlib
 import itertools
 import json
 import platform
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 
 def run(*args):
     subprocess.run(args, check=True)
 
 
-def compile_client(directory, calls):
+def compile_client(directory, calls, expected):
     compiler = ["swiftc", "-swift-version", "6", "-warnings-as-errors",
                 "-target", f"{platform.machine()}-apple-macos26.0"]
     run(*compiler, "-emit-module", "-emit-library", "-module-name", "Client",
@@ -25,12 +27,23 @@ def compile_client(directory, calls):
                             + "\n".join(calls))
         run(*compiler, "-I", directory, "-L", directory, "-lClient", consumer,
             "-o", directory / "consumer")
-        run(directory / "consumer")
+        output = subprocess.check_output([directory / "consumer"], text=True)
+        actual = []
+        for line in output.splitlines():
+            if line.startswith("{"):
+                actual.append(json.loads(line))
+            else:
+                items = dict(parse_qsl(line))
+                if "extensions" in items:
+                    items["extensions"] = json.loads(items["extensions"])
+                actual.append(items)
+        assert actual == expected, (actual, expected)
 
 
 def check(root, seen, query, mutation, subscription, get, streaming, strategy):
     documents = []
     calls = []
+    expected = []
     for enabled, kind, name in [(query, "query", "Read"), (mutation, "mutation", "Write"),
                                 (subscription, "subscription", "Watch")]:
         if not enabled:
@@ -40,8 +53,30 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
             continue
         method = "GET" if get and kind != "mutation" else "POST"
         label = kind if method == "GET" or kind == "subscription" else "operation"
-        calls.append(f"let {kind} = try GraphQLRequest({label}: {name}{kind.title()}(), endpoint: endpoint)")
-        calls.append(f'precondition({kind}.urlRequest.httpMethod == "{method}")')
+        def request(options, hashed):
+            variable = f"request{len(expected)}"
+            calls.append(f"let {variable} = try GraphQLRequest({label}: {name}{kind.title()}(), "
+                         f"endpoint: endpoint{options}).urlRequest")
+            calls.append(f'precondition({variable}.httpMethod == "{method}")')
+            if method == "GET":
+                calls.append(f"print({variable}.url!.query!)")
+            else:
+                calls.append(f"print(String(decoding: {variable}.httpBody!, as: UTF8.self))")
+            payload = {"operationName": name}
+            if hashed:
+                digest = hashlib.sha256(documents[-1].encode()).hexdigest()
+                payload["extensions"] = {"persistedQuery": {"version": 1, "sha256Hash": digest}}
+            else:
+                payload["query"] = documents[-1]
+            expected.append(payload)
+
+        automatic = strategy == "automatic" and kind != "subscription"
+        request("", automatic or strategy in ("registered", "fallback"))
+        if strategy == "fallback":
+            request(", useRegisteredOperation: false", False)
+        if automatic:
+            disabled = ".disabled" if method == "GET" else "false"
+            request(", automaticPersistedOperations: " + disabled, False)
 
     persistence = {"strategy": strategy}
     if strategy == "fallback":
@@ -61,9 +96,25 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
         path = directory / "config.json"
         path.write_text(json.dumps(config))
         run(".build/debug/graphql-codegen", "--file-configuration", path, "--output-directory", directory)
+        support = (directory / "Support.swift").read_text()
+        stream = subscription and streaming
+        for symbol, required in {
+            "struct GraphQLRequest<": bool(calls),
+            "protocol GraphQLQuery": query,
+            "protocol GraphQLMutation": mutation,
+            "protocol GraphQLSubscription": stream,
+            "func request<": query or mutation,
+            "func subscribe<": stream,
+            "ServerSentEvent": stream,
+            "protocol URLQueryEncoder": get and (query or stream),
+            "persistedOperationRetry": strategy == "automatic" and (query or mutation),
+            "useRegisteredOperation": strategy == "fallback" and bool(calls),
+        }.items():
+            assert (symbol in support) == required, symbol
+
         sources = tuple(file.read_bytes() for file in sorted(directory.glob("*.swift")))
         if sources not in seen:
-            compile_client(directory, calls)
+            compile_client(directory, calls, expected)
             seen.add(sources)
 
 
