@@ -59,16 +59,6 @@ struct NodeQuery: GraphQLQuery {
 
             var __typename: String { __get(\.__typename, \.__typename, \.__typename) }
 
-            var id: ID? { __get(\.id, \.id, { _ in nil }) }
-
-            var name: String? { __get(\.name, \.name, { _ in nil }) }
-
-            var email: String? { __get(\.email, { _ in nil }, { _ in nil }) }
-
-            var purpose: String? { __get({ _ in nil }, \.purpose, { _ in nil }) }
-
-            var owner: String? { __get({ _ in nil }, \.owner, { _ in nil }) }
-
             struct Person: Decodable, Sendable, Hashable {
 
                 var __typename: String { "Person" }

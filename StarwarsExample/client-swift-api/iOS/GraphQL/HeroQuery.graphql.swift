@@ -60,16 +60,6 @@ struct HeroQuery: GraphQLQuery {
 
             var __typename: String { __get(\.__typename, \.__typename, \.__typename) }
 
-            var id: ID? { __get(\.id, \.id, { _ in nil }) }
-
-            var name: String? { __get(\.name, \.name, { _ in nil }) }
-
-            var lightSaberColor: String? { __get(\.lightSaberColor, { _ in nil }, { _ in nil }) }
-
-            var primaryFunction: String? { __get({ _ in nil }, \.primaryFunction, { _ in nil }) }
-
-            var `operator`: String? { __get({ _ in nil }, \.`operator`, { _ in nil }) }
-
             struct Jedi: Decodable, Sendable, Hashable {
 
                 var __typename: String { "Jedi" }

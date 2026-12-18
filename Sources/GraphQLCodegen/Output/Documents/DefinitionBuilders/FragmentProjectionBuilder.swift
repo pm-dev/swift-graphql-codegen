@@ -52,25 +52,13 @@ struct FragmentProjectionBuilder {
         return lines
     }
 
-    func commonProperty(
-        key: String,
-        property: String,
-        type: String,
-        target: ResolvedField,
-        source: ResolvedField,
-        optional: Bool
-    ) throws -> [String] {
+    func commonField(_ key: String, target: ResolvedField, source: ResolvedField, optional: Bool) throws -> String {
         let projected = optional ? target.asOptional().type : target.type
-        let result = try project(projected, from: source.type, value: "self." + identifier(key), depth: 1)
+        let result = try project(projected, from: source.type, value: "value." + identifier(key), depth: 2)
         guard !result.isThrowing else {
             throw Codegen.Error(description: "Cannot guarantee common selection for \(key)")
         }
-        let name = projected.sourceTypeName(responseKey: type, types: configuration.output.typeNames).formatted()
-        var lines = ["fileprivate var \(property): \(name) {"] + (indent + result.source).components(separatedBy: "\n") + ["}"]
-        if source.hasDeprecatedFields {
-            lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0)
-        }
-        return lines
+        return result.source
     }
 
     private func projectPayload(
@@ -204,7 +192,7 @@ extension ResolvedFieldType {
 }
 
 extension ResolvedSelectionSet {
-    fileprivate var hasDeprecatedFields: Bool {
+    var hasDeprecatedFields: Bool {
         values.contains { selection in
             guard case .field(let field, _) = selection else { return false }
             return field.hasDeprecatedFields
@@ -213,7 +201,7 @@ extension ResolvedSelectionSet {
 }
 
 extension ResolvedField {
-    fileprivate var hasDeprecatedFields: Bool {
+    var hasDeprecatedFields: Bool {
         deprecation != nil || type.unwrappedMap()?.hasDeprecatedFields == true
     }
 }

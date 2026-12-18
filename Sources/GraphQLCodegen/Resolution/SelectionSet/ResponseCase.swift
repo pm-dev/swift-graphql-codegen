@@ -30,9 +30,11 @@ extension ResolvedSelectionSet {
         let names = discriminator.refinements
         var fallback = "Other"
         while names.contains(fallback) { fallback += "_" }
+        let fallbackMatch = TypeMatch(typename: nil, names: names)
         let specialized = Set(compactMap { key, item -> String? in
             guard case .field(let field, _) = item,
-                  field.type.unwrappedMap()?.dependsOnParent(at: 1) == true else { return nil }
+                  let child = field.type.unwrappedMap(),
+                  fallbackMatch.resolve(item.condition, depth: 0) == .never || child.dependsOnParent(at: 1) else { return nil }
             return key
         })
         let markers = OrderedSet(values.flatMap { $0.condition.markerKeys })
@@ -53,7 +55,7 @@ extension ResolvedSelectionSet {
                 typename: typename,
                 typeName: typename?.capitalizedFirst ?? fallback,
                 selection: fields,
-                specializedFields: specialized,
+                specializedFields: typename == nil ? [] : specialized,
                 markerKeys: markers
             )
         }

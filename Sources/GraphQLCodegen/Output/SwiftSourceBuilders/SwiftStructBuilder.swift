@@ -106,8 +106,8 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
-    mutating func addTypealias(_ name: String, for target: String, filePrivate: Bool = false) {
-        let access = filePrivate ? "fileprivate " : (builder.isPublic ? "public " : "")
+    mutating func addTypealias(_ name: String, for target: String) {
+        let access = builder.isPublic ? "public " : ""
         builder.addLine("\(access)typealias \(name) = \(target)")
     }
 

@@ -37,7 +37,8 @@ struct ResponseEnumBuilder {
             parent = SwiftTypeNames.availableAlias("__Selection", avoiding: types.shadowed)
             builder.addLine("\(access)typealias \(parent) = Self")
         }
-        let projections = commonProjectionNames(for: cases)
+        // The fallback contains only fields selected without a concrete type condition.
+        guard let common = cases.last?.selection else { return builder }
         for payload in cases {
             builder.addLine("case \(payload.caseName)(\(identifier(payload.typeName)))")
             var model = SwiftStructBuilder(
@@ -46,31 +47,10 @@ struct ResponseEnumBuilder {
                 name: payload.typeName,
                 conformances: conformances.map(types.conformance)
             )
-            for (key, item) in payload.selection {
+            for (key, item) in payload.selection where !payload.specializedFields.contains(key) {
                 guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { continue }
                 let type = SwiftTypeIdentifier(capitalizing: key)
-                let shared = "\(parent).\(type.source)"
-                guard let names = projections[key], case .field(let common, _) = selection[key] else {
-                    model.addTypealias(type.source, for: shared)
-                    continue
-                }
-                // Extensions on a nested payload cannot refer to its parent's
-                // sibling types by their unqualified names.
-                model.addTypealias(names.type, for: shared, filePrivate: true)
-                let projection = FragmentProjectionBuilder(
-                    configuration: configuration,
-                    fragment: nil,
-                    encodable: configuration.output.documents.preservesMarkers(for: conformances)
-                )
-                let lines = try projection.commonProperty(
-                    key: key,
-                    property: names.property,
-                    type: names.type,
-                    target: common,
-                    source: field,
-                    optional: item.condition != .always
-                )
-                model.addExtensionMember(lines, in: .projections)
+                model.addTypealias(type.source, for: "\(parent).\(type.source)")
             }
             try model.addSelectionSet(
                 payload.selection,
@@ -85,46 +65,49 @@ struct ResponseEnumBuilder {
         }
         var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
         for (key, item) in selection {
-            if let nested = try SwiftStructBuilder.nestedType(
-                key,
-                item,
-                context: context,
-                immutable: immutable,
-                isPublic: isPublic,
-                conformances: conformances,
-                configuration: configuration
-            ) {
-                builder.addNestedType(nested)
-            }
-            let conditions = cases.map { $0.selection[key]?.condition }
-            guard conditions.contains(where: { $0 != nil }) else { continue }
-            let optional = conditions.contains { $0 != .always }
-            let property: String
-            let type: String
             switch item {
             case .membership: continue
-            case .field(let field, _):
-                property = identifier(key)
-                type = (optional ? field.asOptional() : field).sourceTypeName(responseKey: key, types: types).formatted()
             case .fragmentSpread(let name, _):
-                property = try SelectionSetTypePlan.reserveFragmentProperty(for: name, in: &propertyNames)
-                type = types.fragmentType(name) + (optional ? "?" : "")
-            }
-            let paths = cases.map { payload in
-                guard payload.selection[key] != nil else { return "{ _ in nil }" }
-                return "\\." + (projections[key]?.property ?? property)
-            }.joined(separator: ", ")
-            let declaration = "\(access)var \(property): \(type) {"
-            let getter = "__get(\(paths))"
-            switch item {
-            case .membership: continue
-            case .fragmentSpread:
-                builder.addExtensionMember(["\(declaration) \(getter) }"], in: .projections)
-            case .field(let field, _):
+                let conditions = cases.map { $0.selection[key]?.condition }
+                guard conditions.contains(where: { $0 != nil }) else { continue }
+                let property = try SelectionSetTypePlan.reserveFragmentProperty(for: name, in: &propertyNames)
+                let type = types.fragmentType(name) + (conditions.contains { $0 != .always } ? "?" : "")
+                let paths = cases.map { $0.selection[key] == nil ? "{ _ in nil }" : "\\." + property }
+                builder.addExtensionMember(
+                    ["\(access)var \(property): \(type) { __get(\(paths.joined(separator: ", "))) }"],
+                    in: .projections
+                )
+            case .field(let original, _):
+                guard let shared = common[key],
+                      case .field(let field, _) = shared,
+                      cases.allSatisfy({ $0.selection[key] != nil }) else { continue }
+                if let nested = try SwiftStructBuilder.nestedType(
+                    key,
+                    shared,
+                    context: context,
+                    immutable: immutable,
+                    isPublic: isPublic,
+                    conformances: conformances,
+                    configuration: configuration
+                ) {
+                    builder.addNestedType(nested)
+                }
+                let property = identifier(key)
+                let optional = cases.contains { $0.selection[key]?.condition != .always }
+                let type = (optional ? field.asOptional() : field).sourceTypeName(responseKey: key, types: types).formatted()
                 builder.addEmptyLine()
                 if let description = field.description, !description.isEmpty { builder.addComment(description) }
                 if let deprecation = field.deprecation { builder.addDeprecation(deprecation.reason) }
-                builder.addLine("\(declaration) \(getter) }")
+                let declaration = "\(access)var \(property): \(type) {"
+                if cases.contains(where: { $0.specializedFields.contains(key) }) {
+                    if original.hasDeprecatedFields { builder.addLine(SwiftTypeBuilder.ignoreDeprecations) }
+                    builder.addLine(declaration)
+                    try addProjection(key, target: field, cases: cases, to: &builder)
+                    builder.addLine("}")
+                } else {
+                    let paths = cases.map { _ in "\\." + property }.joined(separator: ", ")
+                    builder.addLine("\(declaration) __get(\(paths)) }")
+                }
             }
         }
         addGetter(to: &builder, cases: cases)
@@ -132,31 +115,27 @@ struct ResponseEnumBuilder {
         return builder
     }
 
-    private func commonProjectionNames(for cases: [ResponseCase]) -> [String: (property: String, type: String)] {
-        guard let specialized = cases.first?.specializedFields, !specialized.isEmpty else { return [:] }
-        var reserved = types.shadowed.union(selection.keys)
-        reserved.formUnion(types.fragmentAliases.values)
-        for payload in cases { reserved.formUnion(payload.markerKeys) }
-        for item in selection.values {
-            switch item {
-            case .field: continue
-            case .fragmentSpread(let name, _):
-                reserved.insert(SelectionSetTypePlan.fragmentPropertyName(for: name))
-                reserved.insert(membershipKey(name))
-            case .membership(let name, _):
-                reserved.insert(membershipKey(name))
-            }
+    private func addProjection(
+        _ key: String,
+        target: ResolvedField,
+        cases: [ResponseCase],
+        to builder: inout SwiftTypeBuilder
+    ) throws {
+        let projection = FragmentProjectionBuilder(
+            configuration: configuration,
+            fragment: nil,
+            encodable: configuration.output.documents.preservesMarkers(for: conformances)
+        )
+        builder.addLine(indent + "switch self {")
+        for payload in cases {
+            guard case .field(let field, let condition) = payload.selection[key] else { continue }
+            builder.addLine(indent + "case .\(payload.caseName)(let value):")
+            let expression = payload.specializedFields.contains(key)
+                ? try projection.commonField(key, target: target, source: field, optional: condition != .always)
+                : "value." + identifier(key)
+            for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }
         }
-        func allocate(_ preferred: String) -> String {
-            let name = SwiftTypeNames.availableAlias(preferred, avoiding: reserved)
-            reserved.insert(name)
-            return name
-        }
-        var result: [String: (property: String, type: String)] = [:]
-        for key in selection.keys where specialized.contains(key) {
-            result[key] = (allocate("__" + key), allocate("__Common" + key.capitalizedFirst))
-        }
-        return result
+        builder.addLine(indent + "}")
     }
 
     private func addGetter(to builder: inout SwiftTypeBuilder, cases: [ResponseCase]) {

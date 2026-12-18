@@ -18,7 +18,15 @@ struct GraphQLCodegenPluginTests {
         let decoder = JSONDecoder()
         decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalResultQuery(show: show).responseDecodingContext
         let data = try decoder.decode(ConditionalResultQuery.Data.self, from: json)
-        #expect(data.heroes[0].__asResultDetails?.result.title == (show ? "Hello" : nil))
+        if show {
+            guard case .post(let post) = data.heroes[0].__asResultDetails?.result else {
+                Issue.record("Expected a post")
+                return
+            }
+            #expect(post.title == "Hello")
+        } else {
+            #expect(data.heroes[0].__asResultDetails == nil)
+        }
     }
 
     @Test
@@ -30,7 +38,11 @@ struct GraphQLCodegenPluginTests {
             Issue.record("Expected an execution result")
             return
         }
-        #expect(result.data?.__asRoster?.heroes.first?.height == 1.7)
+        guard case .human(let human) = result.data?.__asRoster?.heroes.first else {
+            Issue.record("Expected a human")
+            return
+        }
+        #expect(human.height == 1.7)
     }
 
     @Test(arguments: [true, false])
@@ -64,15 +76,15 @@ struct GraphQLCodegenPluginTests {
         }
         let contact: String = try #require(human.companion.contacts?[1]).name
         #expect(contact == "Han")
-        #expect(data.heroes[0].companion.parent?.name == "Anakin")
-        #expect(data.heroes[1].companion.contacts?[0]?.name == nil)
+        #expect(data.heroes[0].companion.parent?.id == "4")
+        #expect(data.heroes[1].companion.contacts?[0]?.id == "5")
         #expect(human.__asHumanDetails.companion.contacts?.map { $0?.name } == [nil, "Han"])
         let name: String = human.companion.name
         #expect(name == "Leia")
         human.companion.name = "Han"
         data.heroes[0] = .human(human)
         #expect(data.heroes[0].__asHumanDetails?.companion.name == "Han")
-        #expect(data.heroes.map { $0.companion.name } == ["Han", nil])
+        #expect(data.heroes.map { $0.companion.id } == ["1", "2"])
         #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: JSONEncoder().encode(data)) == data)
     }
 
@@ -135,7 +147,6 @@ struct GraphQLCodegenPluginTests {
         #expect(droid.serialNumber == "42")
         #expect(fragment.name == "R2!")
         #expect(data.heroes.map { $0.__asDroid } == [nil, fragment, nil])
-        #expect(data.heroes.map { $0.height } == [1.5, nil, nil])
         #expect(other.__typename == "Alien")
         let encoded = try JSONEncoder().encode(data)
         #expect(try JSONDecoder().decode(HeroesQuery.Data.self, from: encoded) == data)
@@ -212,7 +223,12 @@ struct GraphQLCodegenPluginTests {
         ]}
         """.utf8)
         let heroes = try JSONDecoder().decode(HeroResultsQuery.Data.self, from: json).heroes
-        #expect(heroes.map { $0.result.__asLabel?.name } == ["Ada", nil])
+        guard case .human(let human) = heroes[0] else {
+            Issue.record("Expected a human")
+            return
+        }
+        #expect(human.result.__asLabel?.name == "Ada")
+        #expect(heroes.map { $0.result.__typename } == ["Viewer", "Viewer"])
     }
 
     @Test
@@ -453,8 +469,12 @@ struct GraphQLCodegenPluginTests {
         )
 
         let result = try JSONDecoder().decode(CompanionsQuery.Data.self, from: data)
-        #expect(result.heroes[0].companion.__asCompanionDetails?.name == "Leia")
-        #expect(result.heroes[1].companion.__asCompanionDetails == nil)
+        guard case .human(let human) = result.heroes[0] else {
+            Issue.record("Expected a human")
+            return
+        }
+        #expect(human.companion.__asCompanionDetails.name == "Leia")
+        #expect(result.heroes.map { $0.companion.id } == ["1", "2"])
     }
 
     @Test
