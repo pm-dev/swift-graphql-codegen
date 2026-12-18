@@ -14,19 +14,9 @@ struct SwiftOutputValidationTests {
 
     @Test
     func rejectsCollidingFragmentProperties() async {
-        await expectCodegenError(containing: "Swift property '__details'") {
+        await expectCodegenError(containing: "Swift property '__asDetails'") {
             try await CodegenFixture.generate(
-                document: "query Viewer { __details: value ...details } fragment details on Query { value }",
-                schema: "type Query { value: Int }"
-            )
-        }
-        await expectCodegenError(containing: "Swift property '__typenameFragment'") {
-            try await CodegenFixture.generate(
-                document: """
-                query Viewer { ...typename ...typenameFragment }
-                fragment typename on Query { first: __typename }
-                fragment typenameFragment on Query { second: __typename }
-                """,
+                document: "query Viewer { __asDetails: value ...details } fragment details on Query { value }",
                 schema: "type Query { value: Int }"
             )
         }
@@ -56,10 +46,10 @@ struct SwiftOutputValidationTests {
         )
 
         #expect(output.contains("let __typename: String"))
-        #expect(output.contains("let __typenameFragment: Typename?"))
+        #expect(output.contains("var __asTypename: Typename?"))
         #expect(
             output.contains(
-                "__typenameFragment = __typename == \"Human\" ? try Typename(from: decoder) : nil"
+                "__hasTypename = __typename == \"Human\""
             )
         )
     }
@@ -100,7 +90,7 @@ struct SwiftOutputValidationTests {
             configuration.output.support.accessLevel = .public
         }
         #expect(output.contains("public typealias __AvatarFragment = Avatar"))
-        #expect(output.contains("__Avatar: __AvatarFragment"))
+        #expect(output.contains("__asAvatar: __AvatarFragment"))
     }
 
     @Test

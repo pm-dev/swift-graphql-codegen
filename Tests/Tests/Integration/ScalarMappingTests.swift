@@ -6,7 +6,7 @@ struct ScalarMappingTests {
     func qualifiesScalarMetatypesShadowedByResponseProperties() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer { String: name age ...Details }
+            query Viewer($show: Boolean!) { String: name age ...Details @include(if: $show) }
             fragment Details on Query { name }
             """,
             schema: "type Query { name: String! age: Int! }"
@@ -19,9 +19,9 @@ struct ScalarMappingTests {
     func qualifiesOnlyShadowedTypesInResponseModels() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer {
+            query Viewer($show: Boolean!) {
               codingKey
-              decoder: viewer { id ...Details }
+              decoder: viewer { id ...Details @include(if: $show) }
             }
             fragment Details on Viewer { name }
             """,

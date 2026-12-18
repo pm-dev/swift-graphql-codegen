@@ -2,6 +2,7 @@ import Foundation
 import OrderedCollections
 
 struct OperationBuilder {
+    let context: DocumentContext
     let httpPlan: HTTPGenerationPlan?
     let configuration: Configuration
     let document: Document
@@ -258,6 +259,7 @@ struct OperationBuilder {
         do {
             try structBuilder.addSelectionSet(
                 resolvedOperation.resolvedSelectionSet,
+                context: context,
                 immutable: configuration.output.documents.operations.responseData.immutable,
                 isPublic: isPublic,
                 conformances: OrderedSet(configuration.output.documents.operations.responseData.conformances),

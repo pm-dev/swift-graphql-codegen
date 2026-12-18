@@ -30,6 +30,7 @@ struct DocumentsWriter {
         }
 
         func buildable(
+            context: DocumentContext,
             configuration: Configuration,
             document: Document,
             httpPlan: HTTPGenerationPlan?
@@ -37,6 +38,7 @@ struct DocumentsWriter {
             switch self {
             case .operation(let operation, let declaration):
                 try OperationBuilder(
+                    context: context,
                     httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
                     configuration: configuration,
                     document: document,
@@ -45,6 +47,7 @@ struct DocumentsWriter {
                 ).buildable()
             case .fragment(let fragment, let declaration):
                 try FragmentBuilder(
+                    context: context,
                     configuration: configuration,
                     document: document,
                     resolvedFragment: fragment,
@@ -85,6 +88,7 @@ struct DocumentsWriter {
     let documentPlans: [DocumentPlan]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
+    private let context: DocumentContext
     private let httpPlan: HTTPGenerationPlan?
 
     init(
@@ -92,6 +96,7 @@ struct DocumentsWriter {
         outputLocation: Configuration.Output.DocumentOutputLocation,
         resolvedDocuments: ResolvedDocuments
     ) throws {
+        self.context = DocumentContext(resolvedDocuments)
         self.httpPlan = httpPlan
         self.documentPlans = try resolvedDocuments.documents.map {
             try DocumentPlan($0, outputLocation: outputLocation)
@@ -123,6 +128,7 @@ struct DocumentsWriter {
             file.setImports(configuration.output.documents.importedModules)
             for definition in plannedDocument.definitions {
                 try file.addType(definition.buildable(
+                    context: context,
                     configuration: configuration,
                     document: plannedDocument.document,
                     httpPlan: httpPlan

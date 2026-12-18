@@ -56,23 +56,39 @@ struct NodeQuery: GraphQLQuery {
 
             let __typename: String
 
-            let __person: Person?
+            let __hasPerson: Bool
 
-            let __service: Service?
+            let __hasEntityFields: Bool
+
+            let id: ID?
+
+            let name: String?
+
+            let email: String?
+
+            let __hasService: Bool
+
+            let purpose: String?
+
+            let owner: String?
         }
     }
 }
 
 struct Person: Decodable, Sendable, Hashable {
 
-    var __entityFields: EntityFields
+    var id: ID
+
+    var name: String
 
     var email: String
 }
 
 struct Service: Decodable, Sendable, Hashable {
 
-    var __entityFields: EntityFields
+    var id: ID
+
+    var name: String
 
     var purpose: String?
 
@@ -86,40 +102,91 @@ struct EntityFields: Decodable, Sendable, Hashable {
     var name: String
 }
 
+// MARK: - Fragment projections
+
+extension NodeQuery.Data.Node {
+    var __asPerson: Person? {
+        guard __hasPerson else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name),
+            email: required(self.email)
+        )
+    }
+
+    var __asEntityFields: EntityFields? {
+        guard __hasEntityFields else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name)
+        )
+    }
+
+    var __asService: Service? {
+        guard __hasService else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name),
+            purpose: self.purpose,
+            owner: self.owner
+        )
+    }
+}
+
+extension Person {
+    var __asEntityFields: EntityFields {
+        return .init(
+            id: self.id,
+            name: self.name
+        )
+    }
+}
+
+extension Service {
+    var __asEntityFields: EntityFields {
+        return .init(
+            id: self.id,
+            name: self.name
+        )
+    }
+}
+
 // MARK: - Codable
 
 extension NodeQuery.Data.Node {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case __typename
-        }
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.__typename = try container.decode(String.self, forKey: .__typename)
-        self.__person = __typename == "Person" ? try Person(from: decoder) : nil
-        self.__service = __typename == "Service" ? try Service(from: decoder) : nil
-    }
-}
-
-extension Person {
-    init(from decoder: Decoder) throws {
-        enum CodingKeys: CodingKey {
+            case id
+            case name
             case email
-        }
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.email = try container.decode(String.self, forKey: .email)
-        self.__entityFields = try EntityFields(from: decoder)
-    }
-}
-
-extension Service {
-    init(from decoder: Decoder) throws {
-        enum CodingKeys: CodingKey {
             case purpose
             case owner
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.purpose = try container.decode(String?.self, forKey: .purpose)
-        self.owner = try container.decode(String?.self, forKey: .owner)
-        self.__entityFields = try EntityFields(from: decoder)
+        self.__typename = try container.decode(String.self, forKey: .__typename)
+        self.id = try container.decodeIfPresent(ID.self, forKey: .id)
+        self.name = try container.decodeIfPresent(String.self, forKey: .name)
+        self.email = try container.decodeIfPresent(String.self, forKey: .email)
+        self.purpose = try container.decodeIfPresent(String.self, forKey: .purpose)
+        self.owner = try container.decodeIfPresent(String.self, forKey: .owner)
+        self.__hasPerson = __typename == "Person"
+        self.__hasEntityFields = (__typename == "Person" || __typename == "Service")
+        self.__hasService = __typename == "Service"
+        if __hasPerson, __asPerson == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...person")) }
+        if __hasEntityFields, __asEntityFields == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...entityFields")) }
+        if __hasService, __asService == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...service")) }
     }
 }

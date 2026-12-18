@@ -12,7 +12,7 @@ struct SelectionSetTypePlan {
     }
 
     static func fragmentPropertyName(for fragment: String) -> String {
-        fragment == "typename" ? "__typenameFragment" : "__" + fragment
+        "__as" + fragment.capitalizedFirst
     }
 
     let declarations: [Declaration]
@@ -40,9 +40,13 @@ struct SelectionSetTypePlan {
                         )
                     )
                 }
-            case .fragmentSpread(_, let condition):
+            case .fragmentSpread(_, let condition) where condition != .always:
                 hasFragments = true
                 markerKeys.formUnion(condition.markerKeys)
+            case .membership(_, let condition):
+                hasFragments = true
+                markerKeys.formUnion(condition.markerKeys)
+            case .fragmentSpread: break
             }
         }
         if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in

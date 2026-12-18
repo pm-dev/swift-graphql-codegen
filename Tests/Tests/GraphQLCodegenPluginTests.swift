@@ -9,6 +9,29 @@ import Testing
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
+    @Test(arguments: [true, false])
+    func nestedSpreadUsesItsOwnDirective(show: Bool) throws {
+        let json = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"}}}"#.utf8)
+        let decode = GraphQLRequest<SpreadPathsQuery>.defaultDecoder
+        guard case .executionResult(let response) = try decode(SpreadPathsQuery(show: show), json) else {
+            Issue.record("Expected an execution result")
+            return
+        }
+        let viewer = try #require(response.data?.viewer)
+        #expect(viewer.__asCompanionDetails.name == "Leia")
+        #expect(viewer.__asSummary.__asCompanionDetails?.name == (show ? "Leia" : nil))
+    }
+
+    @Test
+    func projectsMergedOptionalObjectsAndLists() throws {
+        let json = Data(#"{"viewer":{"parent":{"id":"1","name":"Leia"},"contacts":[null,{"id":"2","name":"Han"}]}}"#.utf8)
+        let viewer = try JSONDecoder().decode(DirectoryQuery.Data.self, from: json).viewer
+        #expect(viewer.__asNames.parent?.name == "Leia")
+        #expect(viewer.__asIdentifiers.parent?.id == "1")
+        #expect(viewer.__asNames.contacts?.map { $0?.name } == [nil, "Han"])
+        #expect(viewer.__asIdentifiers.contacts?.map { $0?.id } == [nil, "2"])
+    }
+
     @Test
     func decodesAbstractFragmentsUsingServerMembership() throws {
         let json = Data("""
@@ -20,8 +43,8 @@ struct GraphQLCodegenPluginTests {
         ]}
         """.utf8)
         let results = try JSONDecoder().decode(SearchQuery.Data.self, from: json).results
-        #expect(results.map { $0.__Label?.name } == ["Leia", nil, "Ada", nil])
-        #expect(results.map { $0.__Other?.__typename } == ["Viewer", nil, nil, "Contractor"])
+        #expect(results.map { $0.__asLabel?.name } == ["Leia", nil, "Ada", nil])
+        #expect(results.map { $0.__asOther?.__typename } == ["Viewer", nil, nil, "Contractor"])
         let missingName = Data(#"{"results":[{"__typename":"Employee","__gql_0":"Employee"}]}"#.utf8)
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(SearchQuery.Data.self, from: missingName)
@@ -32,7 +55,7 @@ struct GraphQLCodegenPluginTests {
     func decodesMarkerInsideFragmentWithoutOtherFields() throws {
         let json = Data(#"{"results":[{"__gql_0_ResultFields":"Employee","name":"Ada"},{}]}"#.utf8)
         let results = try JSONDecoder().decode(IndirectQuery.Data.self, from: json).results
-        #expect(results.map { $0.__ResultFields.__Label?.name } == ["Ada", nil])
+        #expect(results.map { $0.__asResultFields.__asLabel?.name } == ["Ada", nil])
     }
 
     @Test
@@ -44,7 +67,7 @@ struct GraphQLCodegenPluginTests {
         ]}
         """.utf8)
         let heroes = try JSONDecoder().decode(NestedSearchQuery.Data.self, from: json).heroes
-        #expect(heroes.map { $0.companion.__Label?.name } == ["Ada", nil])
+        #expect(heroes.map { $0.companion.__asLabel?.name } == ["Ada", nil])
     }
 
     @Test
@@ -56,7 +79,7 @@ struct GraphQLCodegenPluginTests {
         ]}
         """.utf8)
         let heroes = try JSONDecoder().decode(HeroResultsQuery.Data.self, from: json).heroes
-        #expect(heroes.map { $0.result.__Label?.name } == ["Ada", nil])
+        #expect(heroes.map { $0.result.__asLabel?.name } == ["Ada", nil])
     }
 
     @Test
@@ -69,7 +92,7 @@ struct GraphQLCodegenPluginTests {
                 return
             }
             let data = try #require(result.data)
-            #expect(data.results.first?.__Label?.name == (show ? "Ada" : nil))
+            #expect(data.results.first?.__asLabel?.name == (show ? "Ada" : nil))
         }
     }
 
@@ -83,8 +106,8 @@ struct GraphQLCodegenPluginTests {
             return
         }
         let item = try #require(result.data?.results.first)
-        #expect(item.__Label?.name == (showLabel ? "Ada" : nil))
-        #expect(item.__Kind?.__typename == (hideKind ? nil : "Employee"))
+        #expect(item.__asLabel?.name == (showLabel ? "Ada" : nil))
+        #expect(item.__asKind?.__typename == (hideKind ? nil : "Employee"))
     }
 
     @Test
@@ -97,15 +120,15 @@ struct GraphQLCodegenPluginTests {
         """.utf8)
         let data = try JSONDecoder().decode(ShadowedFragmentConstructorsQuery.Data.self, from: json)
         #expect(data.viewer.CompanionDetails == "1")
-        #expect(data.viewer.__CompanionDetails.name == "Leia")
-        #expect(data.results.map { $0.__Label?.name } == ["Ada", nil])
+        #expect(data.viewer.__asCompanionDetails.name == "Leia")
+        #expect(data.results.map { $0.__asLabel?.name } == ["Ada", nil])
     }
 
     @Test
     func decodesShadowedFragmentAsItsTopLevelType() throws {
         let json = Data(#"{"viewer":{"avatar":[{"id":"1"}],"__AvatarFragment":"2","name":"Leia"}}"#.utf8)
         let viewer = try JSONDecoder().decode(ShadowedFragmentQuery.Data.self, from: json).viewer
-        let fragment: Avatar = viewer.__Avatar
+        let fragment: Avatar = viewer.__asAvatar
         #expect(viewer.avatar.first?.id == "1")
         #expect(fragment.name == "Leia")
     }
@@ -114,8 +137,8 @@ struct GraphQLCodegenPluginTests {
     func decodesFragmentsNamedAfterSwiftScalars() throws {
         let json = Data(#"{"viewer":{"name":"Leia"},"count":7}"#.utf8)
         let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)
-        #expect(result.__Swift.__String.viewer.name == "Leia")
-        #expect(result.__Int.count == 7)
+        #expect(result.__asSwift.__asString.viewer.name == "Leia")
+        #expect(result.__asInt.count == 7)
     }
 
     @Test
@@ -210,8 +233,8 @@ struct GraphQLCodegenPluginTests {
         }
         let id: String = try #require(hidden.data).viewer.id
         #expect(id == "1")
-        #expect(hidden.data?.viewer.__CompanionDetails == nil)
-        #expect(visible.data?.viewer.__CompanionDetails?.name == "Leia")
+        #expect(hidden.data?.viewer.__asCompanionDetails == nil)
+        #expect(visible.data?.viewer.__asCompanionDetails?.name == "Leia")
     }
 
     @Test
@@ -224,11 +247,11 @@ struct GraphQLCodegenPluginTests {
             Issue.record("Expected execution results")
             return
         }
-        #expect(hidden.data?.__BasicViewer.viewer.id == "1")
-        #expect(hidden.data?.viewer?.__CompanionDetails == nil)
-        #expect(hidden.data?.other?.__CompanionDetails == nil)
-        #expect(visible.data?.viewer?.__CompanionDetails?.name == "Leia")
-        #expect(visible.data?.other?.__CompanionDetails?.name == "Leia")
+        #expect(hidden.data?.__asBasicViewer.viewer.id == "1")
+        #expect(hidden.data?.viewer.__asCompanionDetails == nil)
+        #expect(hidden.data?.other.__asCompanionDetails == nil)
+        #expect(visible.data?.viewer.__asCompanionDetails?.name == "Leia")
+        #expect(visible.data?.other.__asCompanionDetails?.name == "Leia")
     }
 
     @Test
@@ -260,12 +283,12 @@ struct GraphQLCodegenPluginTests {
     func decodesNestedTypesShadowedByTheirOwnOrSiblingProperties() throws {
         let json = Data("""
         {
-          "Viewer": {"Friends":[{"id":"1"}],"peers":[{"id":"2"}],"Peers":"3","name":"Leia"},
+          "Profile": {"Friends":[{"id":"1"}],"peers":[{"id":"2"}],"Peers":"3","name":"Leia"},
           "viewer": {"id":"4"},
           "other": {"id":"5"}
         }
         """.utf8)
-        let viewer = try JSONDecoder().decode(ShadowedResponseTypesQuery.Data.self, from: json).Viewer
+        let viewer = try JSONDecoder().decode(ShadowedResponseTypesQuery.Data.self, from: json).Profile
         #expect(viewer.Friends.first?.id == "1")
         #expect(viewer.peers.first?.id == "2")
         #expect(viewer.Peers == "3")
@@ -297,8 +320,8 @@ struct GraphQLCodegenPluginTests {
         )
 
         let result = try JSONDecoder().decode(CompanionsQuery.Data.self, from: data)
-        #expect(result.heroes[0].companion.__CompanionDetails?.name == "Leia")
-        #expect(result.heroes[1].companion.__CompanionDetails == nil)
+        #expect(result.heroes[0].companion.__asCompanionDetails?.name == "Leia")
+        #expect(result.heroes[1].companion.__asCompanionDetails == nil)
     }
 
     @Test

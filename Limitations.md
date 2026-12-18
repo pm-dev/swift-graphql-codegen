@@ -51,9 +51,7 @@ codegen automatically adds an aliased `__typename` selection to indicate whether
 
 Define each fragment once across all files. Other operations can spread the same definition.
 
-- `...details` creates a property named `__details`. Rename a conflicting alias to `summary`.
-- `...typename` and `...typenameFragment` both create `__typenameFragment`. Rename one fragment
-  if you spread both on the same object.
+The read-only projection `__asDetails` for `...details` shares its fields with the response. Rename conflicting aliases.
 
 ## Swift types
 
