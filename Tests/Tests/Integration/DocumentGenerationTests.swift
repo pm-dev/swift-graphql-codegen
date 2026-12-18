@@ -166,11 +166,14 @@ struct DocumentGenerationTests {
             """
         )
 
-        #expect(output.contains("let name: String"))
-        #expect(output.contains(#"message: "Jedi.legacy, Droid.legacy: Use model. Human.legacy: Use id""#))
+        for type in ["Jedi", "Human", "Droid"] {
+            let declaration = try #require(output.range(of: "struct \(type):"))
+            let fields = output[declaration.upperBound...].prefix { $0 != "}" }
+            #expect(fields.contains("let name: String"))
+            #expect(fields.contains(#"message: "Jedi.legacy, Droid.legacy: Use model. Human.legacy: Use id""#))
+        }
         #expect(!output.contains("var legacy:"))
         #expect(!output.contains("var name:"))
-        #expect(output.components(separatedBy: "@available(*, deprecated").count == 4)
     }
 
     @Test(arguments: [

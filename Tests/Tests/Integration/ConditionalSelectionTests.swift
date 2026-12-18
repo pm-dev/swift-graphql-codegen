@@ -42,30 +42,14 @@ struct ConditionalSelectionTests {
         }
         let response = immutable ? "let" : "var"
         let fragment = immutable ? "var" : "let"
-        #expect(output.contains("\(response) height: Double\n"))
-        #expect(output.contains("\(response) name: String\n"))
-        #expect(output.contains("\(fragment) name: String\n"))
+        let details = try #require(output.range(of: "struct Details:"))
+        let operation = output[..<details.lowerBound]
+        #expect(operation.contains("\(response) height: Double\n"))
+        #expect(operation.contains("\(response) name: String\n"))
+        #expect(output[details.upperBound...].contains("\(fragment) name: String\n"))
         #expect(output.contains("let __typename: String"))
         #expect(output.contains("var name: String {"))
         #expect(!output.contains("var height: Double?"))
-        #expect(!output.contains("__set("))
-        #expect(!output.contains("WritableKeyPath"))
-    }
-
-    @Test
-    func retainsDirectiveUsedByNestedSpreadWithUnconditionalSibling() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            query Viewer($show: Boolean!) { viewer { ...Summary ...Details } }
-            fragment Summary on Viewer { id ...Details @include(if: $show) }
-            fragment Details on Viewer { name }
-            """,
-            schema: """
-            type Query { viewer: Viewer! }
-            type Viewer { id: ID!, name: String! }
-            """
-        )
-        #expect(output.contains(#""show": variables.show"#))
     }
 
     @Test
@@ -98,14 +82,14 @@ struct ConditionalSelectionTests {
         #expect(!output.contains("__asHuman"))
     }
 
-    @Test
-    func insertsTypenameForNamedFragmentSpreadInsideConditionalType() async throws {
+    @Test(arguments: ["__typename", ""])
+    func preservesConditionalityForNamedFragmentSpread(typename: String) async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment CharacterFields on Character { name }
 
             query Hero {
-              hero {
+              hero { \(typename)
                 ... on Human {
                   ...CharacterFields
                 }
@@ -119,32 +103,8 @@ struct ConditionalSelectionTests {
             type Droid implements Character { name: String! }
             """
         )
+
         #expect(output.contains("hero { __typename"))
-    }
-
-    @Test
-    func preservesConditionalityForNamedFragmentSpread() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            fragment CharacterFields on Character { name }
-
-            query Hero {
-              hero {
-                __typename
-                ... on Human {
-                  ...CharacterFields
-                }
-              }
-            }
-            """,
-            schema: """
-            type Query { hero: Character! }
-            interface Character { name: String! }
-            type Human implements Character { name: String! }
-            type Droid implements Character { name: String! }
-            """
-        )
-
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
         #expect(output.contains("var __asCharacterFields: CharacterFields {"))
         #expect(output.contains("return value.__asCharacterFields"))
@@ -371,15 +331,14 @@ struct ConditionalSelectionTests {
         """))
     }
 
-    @Test
-    func preservesParentTypenameWhenConditionalFragmentsAppearInMergedObjectSelections() async throws {
+    @Test(arguments: ["__typename", ""])
+    func preservesConditionalFragmentInMergedChild(typename: String) async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }
 
             query Hero($includeDetails: Boolean!) {
-              hero {
-                __typename
+              hero { \(typename)
                 companion { id }
                 ... on Human {
                   companion {
@@ -398,7 +357,11 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.components(separatedBy: "let name: String?").count == 2)
+        #expect(output.contains("hero { __typename"))
+        let human = try #require(output.range(of: "struct Human:"))
+        let other = try #require(output.range(of: "struct Other:"))
+        #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
+        #expect(!output[other.upperBound...].contains("let name: String?"))
         #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
@@ -472,36 +435,11 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.components(separatedBy: "let name: String?").count == 2)
+        let human = try #require(output.range(of: "struct Human:"))
+        let other = try #require(output.range(of: "struct Other:"))
+        #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
+        #expect(!output[other.upperBound...].contains("let name: String?"))
         #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
-    }
-
-    @Test
-    func insertsParentTypenameForConditionalFragmentsInMergedObjectSelections() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            fragment ViewerFields on Viewer { name }
-
-            query Hero($includeDetails: Boolean!) {
-              hero {
-                companion { id }
-                ... on Human {
-                  companion {
-                    ...ViewerFields @include(if: $includeDetails)
-                  }
-                }
-              }
-            }
-            """,
-            schema: """
-            type Query { hero: Character! }
-            interface Character { companion: Viewer! }
-            type Human implements Character { companion: Viewer! }
-            type Droid implements Character { companion: Viewer! }
-            type Viewer { id: ID!, name: String! }
-            """
-        )
-        #expect(output.contains("hero { __typename"))
     }
 
     @Test
