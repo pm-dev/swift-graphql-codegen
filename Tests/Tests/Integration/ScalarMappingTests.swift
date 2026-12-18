@@ -3,6 +3,32 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
+    func qualifiesDiscriminatorAndMarkerTypesShadowedByAliases() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer {
+              hero { __typename String: name ... on Human { height } }
+              result { String: __typename ...Details }
+            }
+            fragment Details on Named { name }
+            """,
+            schema: """
+            type Query { hero: Named! result: Result! }
+            interface Named { name: String! }
+            type Human implements Named { name: String! height: Float! }
+            type Droid implements Named { name: String! }
+            type Post { title: String! }
+            union Result = Human | Post
+            """
+        ) {
+            $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
+            $0.output.documents.fragments.conformances = ["Codable", "Sendable"]
+        }
+        #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
+        #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
+    }
+
+    @Test
     func qualifiesScalarMetatypesShadowedByResponseProperties() async throws {
         let output = try await CodegenFixture.generate(
             document: """

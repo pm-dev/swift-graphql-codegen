@@ -171,6 +171,10 @@ fragment ResultDetails on Character {
   result { ... on Post { title } }
 }
 
+query SkippedCrew {
+  heroes { id ...CrewMember @skip(if: true) }
+}
+
 query OptionalCrew($show: Boolean!) {
   heroes {
     id

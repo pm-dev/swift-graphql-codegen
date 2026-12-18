@@ -145,17 +145,16 @@ struct ResponseEnumBuilder {
         if conformances.includesDecodable {
             // The discriminator itself may be inside a skipped spread on a shared object.
             let method = selection["__typename"]?.condition == .always ? "decode" : "decodeIfPresent"
+            var decodingTypes = types
+            decodingTypes.shadowed.formUnion(selection.keys)
             var lines = [
                 "\(access)init(from decoder: \(types[.decoder])) throws {",
                 indent + "let container = try decoder.container(keyedBy: CodingKeys.self)",
-                indent + "let typename = try container.\(method)(\(types[.string]).self, forKey: .__typename)",
-                indent + "switch typename {",
+                indent + "switch try container.\(method)(\(decodingTypes[.string]).self, forKey: .__typename) {",
             ]
             for payload in cases {
                 let pattern = payload.typename.map { "case \"\($0)\"" } ?? "default"
-                let value = payload.typename == nil && payload.selection.count == 1 && payload.markerKeys.isEmpty
-                    ? ".init(__typename: typename)" : "try .init(from: decoder)"
-                lines.append(indent + "\(pattern): self = .\(payload.caseName)(\(value))")
+                lines.append(indent + "\(pattern): self = .\(payload.caseName)(try .init(from: decoder))")
             }
             builder.addExtensionMember(lines + [indent + "}", "}"])
         }

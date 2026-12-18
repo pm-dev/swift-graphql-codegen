@@ -144,11 +144,10 @@ extension HeroQuery.Data.Hero {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let typename = try container.decode(String.self, forKey: .__typename)
-        switch typename {
+        switch try container.decode(String.self, forKey: .__typename) {
         case "Jedi": self = .jedi(try .init(from: decoder))
         case "Droid": self = .droid(try .init(from: decoder))
-        default: self = .other(.init(__typename: typename))
+        default: self = .other(try .init(from: decoder))
         }
     }
 }

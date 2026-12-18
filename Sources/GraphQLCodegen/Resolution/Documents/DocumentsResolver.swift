@@ -144,7 +144,7 @@ struct DocumentsResolver {
         }
 
         while let (selectionSet, decodable) = selectionSets.popLast() {
-            for selection in selectionSet.values {
+            for selection in selectionSet.modelSelections {
                 switch selection {
                 case .fragmentSpread(_, let condition), .membership(_, let condition):
                     if decodable, condition.dependsOnAncestorTypename() {

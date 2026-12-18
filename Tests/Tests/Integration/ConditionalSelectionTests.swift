@@ -210,7 +210,7 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func tracksAncestorTypenamesWithoutDirectiveVariables() async throws {
+    func omitsAncestorTrackingForConditionsResolvedByResponseCases() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             query Hero {
@@ -232,10 +232,7 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift"
         )
 
-        #expect(output.contains("enum GraphQLResponseDecodingContext"))
-        #expect(output.contains("static func withAncestorTypename"))
-        #expect(!output.contains("directiveVariables"))
-        #expect(!output.contains("graphQLResponseDecodingContext"))
+        #expect(!output.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test

@@ -141,11 +141,10 @@ extension NodeQuery.Data.Node {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let typename = try container.decode(String.self, forKey: .__typename)
-        switch typename {
+        switch try container.decode(String.self, forKey: .__typename) {
         case "Person": self = .person(try .init(from: decoder))
         case "Service": self = .service(try .init(from: decoder))
-        default: self = .other(.init(__typename: typename))
+        default: self = .other(try .init(from: decoder))
         }
     }
 }

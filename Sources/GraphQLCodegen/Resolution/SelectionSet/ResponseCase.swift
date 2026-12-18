@@ -16,6 +16,21 @@ extension ResolvedSelectionSet {
         return field.responseCases
     }
 
+    /// Ancestor conditions resolved by a case need no runtime decoding context.
+    var modelSelections: [ResolvedSelection] {
+        let cases = responseCases
+        guard let fallback = cases.last else { return Array(values) }
+        var selections = Array(fallback.selection.values)
+        for payload in cases.dropLast() {
+            for (key, item) in payload.selection {
+                // Shared child models are already covered by the fallback.
+                if case .field = item, !payload.specializedFields.contains(key), fallback.selection[key] != nil { continue }
+                selections.append(item)
+            }
+        }
+        return selections
+    }
+
     /// Plan only after merging every spread. Validation, model generation and
     /// fragment projections then consume the same cases.
     func planningCases() -> Self {

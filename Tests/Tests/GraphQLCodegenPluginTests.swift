@@ -11,6 +11,13 @@ import Testing
 
 struct GraphQLCodegenPluginTests {
     @Test
+    func decodesSingleFieldWhenSkippedFragmentOmitsTypename() throws {
+        let json = Data(#"{"heroes":[{"id":"1"}]}"#.utf8)
+        let data = try JSONDecoder().decode(SkippedCrewQuery.Data.self, from: json)
+        #expect(data.heroes.first?.id == "1")
+    }
+
+    @Test
     func fieldAliasesDoNotRenameResponseCases() throws {
         let json = Data("""
         [{"__typename":"Human","other":{"id":"1"},"human":{"name":"Leia"},"height":1.5},

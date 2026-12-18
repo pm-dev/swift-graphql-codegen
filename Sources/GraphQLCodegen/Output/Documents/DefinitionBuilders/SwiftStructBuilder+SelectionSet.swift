@@ -228,14 +228,15 @@ extension SwiftStructBuilder {
             name: SwiftTypeIdentifier.codingKeys.source,
             conformances: [types[.codingKey]]
         ) : nil
+        var decodingTypes = types
+        decodingTypes.shadowed.formUnion(selectionSet.keys)
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
             if preserveMarkers {
-                initializerBody.append("self.\(key) = try container.decodeIfPresent(\(types[.string]).self, forKey: .\(key))")
+                initializerBody
+                    .append("self.\(key) = try container.decodeIfPresent(\(decodingTypes[.string]).self, forKey: .\(key))")
             }
         }
-        var decodingTypes = types
-        decodingTypes.shadowed.formUnion(selectionSet.keys)
         let propertyNames = Set(selectionSet.keys.map(identifier))
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
@@ -346,7 +347,7 @@ extension SwiftStructBuilder {
         in selectionSet: ResolvedSelectionSet,
         levelsUp: Int? = nil
     ) -> String? {
-        for selection in selectionSet.values {
+        for selection in selectionSet.modelSelections {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition.dependsOnAncestorTypename(levelsUp: levelsUp) { return name }
