@@ -15,14 +15,16 @@
 
 # Swift GraphQL Codegen
 
-Swift GraphQL Codegen generates type-safe Swift models and optional networking helpers from GraphQL schemas and operation documents. No runtime dependency required!
+Swift GraphQL Codegen generates type-safe Swift models and optional networking helpers from GraphQL schemas and operation documents.
 
-Version `1.0.0-beta.3` supports the [September 2026 GraphQL specification](https://spec.graphql.org/September2026/), including `@oneOf` input objects,
+The generator supports the [September 2026 GraphQL specification](https://spec.graphql.org/September2026/), including `@oneOf` input objects,
 empty selection sets, executable-document descriptions, schema coordinates, and deprecated directives and input values.
 
-- Operation and response models built from Swift structs with stored properties
+- Response models that use Swift structs and enums to represent the fields you select
+- Exhaustive switching over concrete types selected on interfaces and unions
 - GraphQL enums and `@oneOf` input objects represented as Swift enums
-- Typed named fragments and conditional `@include` and `@skip` directives
+- Reusable [named fragments](#named-and-inline-fragments) with read-only projections
+- Conditional selections with `@include` and `@skip`
 - Native `Codable` generation and `Sendable` defaults
 - No runtime package dependency in client applications
 
@@ -106,7 +108,7 @@ let package = Package(
         .executable(name: "my-codegen-cli", targets: ["MyCodegenCLI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/pm-dev/swift-graphql-codegen", exact: "1.0.0-beta.3"),
+        .package(url: "https://github.com/pm-dev/swift-graphql-codegen", exact: "1.0.0-beta.4"),
     ],
     targets: [
         .executableTarget(
