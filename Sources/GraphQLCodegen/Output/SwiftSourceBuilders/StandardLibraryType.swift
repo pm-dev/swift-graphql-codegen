@@ -43,8 +43,6 @@ enum StandardLibraryType: String {
     case urlResponse = "URLResponse"
     case urlSession = "URLSession"
 
-    case sha256 = "SHA256"
-
     var module: String {
         switch self {
         case .array, .asyncThrowingStream, .bool, .caseIterable, .codable, .codingKey, .codingUserInfoKey,
@@ -55,8 +53,6 @@ enum StandardLibraryType: String {
         case .characterSet, .data, .httpURLResponse, .jsonDecoder, .jsonEncoder, .url, .urlComponents, .urlRequest,
              .urlResponse, .urlSession:
             "Foundation"
-        case .sha256:
-            "CryptoKit"
         }
     }
 }

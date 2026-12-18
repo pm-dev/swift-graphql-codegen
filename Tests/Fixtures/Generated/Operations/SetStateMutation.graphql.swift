@@ -10,7 +10,7 @@ struct SetStateMutation: GraphQLMutation {
     }
     """#
 
-    static let operationIdentifier = computeOperationIdentifier()
+    static let operationIdentifier = computeOperationIdentifier(for: document)
 
     let variables: Variables
 

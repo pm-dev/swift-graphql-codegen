@@ -109,7 +109,7 @@ struct ExecutableConfigurationFileTests {
         let automatic = try configuration(
             httpSupport: #"{"persistedOperations":{"strategy":"automatic"}}"#
         )
-        guard case .automatic? = automatic.output.support.HTTPSupport?.persistedOperations else {
+        guard case .automatic(.runtime)? = automatic.output.support.HTTPSupport?.persistedOperations else {
             Issue.record("Expected automatic persisted operations")
             return
         }
@@ -126,7 +126,7 @@ struct ExecutableConfigurationFileTests {
         let registeredByDefault = try configuration(
             httpSupport: #"{"persistedOperations":{"strategy":"registered"}}"#
         )
-        guard case .registered(let defaultAllowUnregisteredOperations)? =
+        guard case .registered(let defaultAllowUnregisteredOperations, .runtime)? =
             registeredByDefault.output.support.HTTPSupport?.persistedOperations
         else {
             Issue.record("Expected registered persisted operations with the factory default")
@@ -135,9 +135,9 @@ struct ExecutableConfigurationFileTests {
         #expect(!defaultAllowUnregisteredOperations)
 
         let registered = try configuration(
-            httpSupport: #"{"persistedOperations":{"strategy":"registered","allowUnregisteredOperations":true}}"#
+            httpSupport: #"{"persistedOperations":{"strategy":"registered","allowUnregisteredOperations":true,"operationIdentifierGeneration":"codegen"}}"#
         )
-        guard case .registered(let allowUnregisteredOperations)? =
+        guard case .registered(let allowUnregisteredOperations, .codegen)? =
             registered.output.support.HTTPSupport?.persistedOperations
         else {
             Issue.record("Expected registered persisted operations")

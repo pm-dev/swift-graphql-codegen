@@ -54,7 +54,11 @@ struct RequestPayloadWriter: SupportOutput {
 
     private var initializer: String {
         var parameters = "_ operation: Operation"
-        var assignments = ["self.operationName = Operation.operationName", "self.variables = operation.requestVariables"]
+        let common = """
+        self.operationName = Operation.operationName
+        self.variables = operation.requestVariables
+        """
+        var assignments = [common]
         let fullDocument = """
         self.query = Operation.document
         self.extensions = operation.extensions
@@ -63,9 +67,9 @@ struct RequestPayloadWriter: SupportOutput {
         switch plan.persistence {
         case .none:
             assignments.append(fullDocument)
-        case .registered(false):
+        case .registered(false, _):
             assignments.append(persistedExtensions)
-        case .registered(true):
+        case .registered(true, _):
             parameters += ", useRegisteredOperation: \(types[.bool])"
             assignments.append("""
             if useRegisteredOperation {
@@ -87,11 +91,23 @@ struct RequestPayloadWriter: SupportOutput {
             }
             """)
         }
-        return """
-        \(prefix)init<Operation: GraphQLOperation>(\(parameters)) {
+        let constraint = plan.automatic ? plan.singleResponseProtocol : "GraphQLOperation"
+        var source = """
+        \(prefix)init<Operation: \(constraint)>(\(parameters)) {
         \(assignments.joined(separator: "\n").indented())
         }
         """
+        if plan.automatic && plan.includesSubscriptions {
+            source += """
+
+
+            init<Operation: GraphQLSubscription>(_ operation: Operation) {
+            \(common.indented())
+            \(fullDocument.indented())
+            }
+            """
+        }
+        return source
     }
 
     private var persistedExtensions: String {

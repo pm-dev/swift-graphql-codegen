@@ -155,7 +155,6 @@ struct GraphQLRequestWriter: SupportOutput {
         var payload = "GraphQLRequestPayload(\(name))"
         if plan.automatic {
             if entry == .subscription {
-                payload = "GraphQLRequestPayload(subscription, phase: nil)"
                 body.append("self.retry = nil")
             } else {
                 if usesMethod {

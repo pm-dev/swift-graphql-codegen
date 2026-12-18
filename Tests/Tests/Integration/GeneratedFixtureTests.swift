@@ -67,7 +67,7 @@ struct GeneratedFixtureTests {
                         directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory),
                         HTTPSupport: .httpSupport(
                             enableGETQueries: true,
-                            persistedOperations: .automatic,
+                            persistedOperations: .automatic(),
                             subscriptionSupport: true
                         )
                     )

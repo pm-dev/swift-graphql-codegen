@@ -27,8 +27,13 @@ struct OperationBuilder {
     func buildable() throws -> SwiftTypeBuildable {
         var operationStruct = makeOperationStruct()
         addOperationNameProperty(to: &operationStruct)
-        addDocumentProperty(to: &operationStruct)
-        if usesHTTP, httpPlan?.persistence != nil {
+        if !usesHTTP || httpPlan?.includesDocument != false {
+            addDocumentProperty(to: &operationStruct)
+        }
+        if usesHTTP, let httpPlan, httpPlan.needsIdentifier(for: operation.ast.operation) {
+            let identifier = httpPlan.hashesAtRuntime
+                ? "computeOperationIdentifier(for: document)"
+                : SwiftSource(value: resolvedOperation.identifier).singleLineStringLiteral
             operationStruct.addProperty(
                 description: nil,
                 deprecation: nil,
@@ -36,7 +41,7 @@ struct OperationBuilder {
                 isStatic: true,
                 immutable: true,
                 name: "operationIdentifier",
-                value: .assigned("computeOperationIdentifier()", type: nil)
+                value: .assigned(identifier, type: nil)
             )
         }
         addVariablesProperty(to: &operationStruct)

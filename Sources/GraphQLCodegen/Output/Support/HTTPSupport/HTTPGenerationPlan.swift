@@ -42,14 +42,23 @@ struct HTTPGenerationPlan: Sendable {
     }
 
     var allowsUnregisteredOperations: Bool {
-        if case .registered(true) = persistence { return true }
+        if case .registered(true, _) = persistence { return true }
         return false
     }
 
     var registeredOnly: Bool {
-        if case .registered(false) = persistence { return true }
+        if case .registered(false, _) = persistence { return true }
         return false
     }
+
+    var hashesAtRuntime: Bool {
+        switch persistence {
+        case .automatic(.runtime), .registered(_, .runtime): true
+        default: false
+        }
+    }
+
+    var includesDocument: Bool { !registeredOnly || hashesAtRuntime }
 
     var automatic: Bool {
         if case .automatic = persistence { return true }
@@ -64,7 +73,7 @@ struct HTTPGenerationPlan: Sendable {
         guard !operations.isEmpty else { return nil }
         try Self.validate(
             configuration.output.documents.operations,
-            hasVariables: operations.contains { $0.operation.ast.variableDefinitions?.isEmpty == false }
+            hasVariables: operations.contains(where: \.hasVariables)
         )
         let kinds = Set(operations.map(\.operation.ast.operation))
         self.kinds = kinds
@@ -75,6 +84,14 @@ struct HTTPGenerationPlan: Sendable {
             self.persistence = nil
         } else {
             self.persistence = http.persistedOperations
+        }
+    }
+
+    func needsIdentifier(for kind: GraphQLAST.OperationType) -> Bool {
+        switch persistence {
+        case .none: false
+        case .automatic: kind != .subscription
+        case .registered: true
         }
     }
 }

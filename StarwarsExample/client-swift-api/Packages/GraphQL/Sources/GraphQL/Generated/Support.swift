@@ -1,5 +1,4 @@
 // @generated
-import CryptoKit
 import Foundation
 
 public struct AnyEncodable: Encodable, Sendable {
@@ -290,58 +289,16 @@ public struct GraphQLRequestPayload: Encodable {
     }
 }
 
-/// A `GraphQLOperation` represents a GraphQL document containing a single operation.
 public protocol GraphQLOperation: Sendable {
-
-    /// The optional name of the operation.
-    /// https://spec.graphql.org/September2026/#sec-Execution
-    static var operationName: String? { get }
-
-    /// The executable string operated on by a GraphQL service, containing
-    /// an operation definition and zero or more fragment definitions.
-    /// https://spec.graphql.org/September2026/#sec-Document
-    static var document: String { get }
-
-    /// The SHA-256 hash of the UTF-8 bytes of the operation document.
-    static var operationIdentifier: String { get }
-
-    /// The parameterized variables to execute the operation with.
-    /// https://spec.graphql.org/September2026/#sec-Language.Variables
-    var variables: Variables { get }
-
-    /// The operation's variables erased for request encoding.
-    /// Variable-free operations return `nil` so request encoders omit them.
-    var requestVariables: AnyEncodable? { get }
-
-    /// Metadata associated with the operation to include in the request.
-    var extensions: [String: AnyEncodable]? { get }
-
-    associatedtype Variables: Encodable, Sendable
     associatedtype Data: Decodable, Sendable
-}
-
-extension GraphQLOperation {
-    /// Handwritten operations hash on access. Generated operations cache this value in a static let.
-    public static var operationIdentifier: String {
-        computeOperationIdentifier()
-    }
-
-    public static func computeOperationIdentifier() -> String {
-        let digits = Array("0123456789abcdef")
-        let characters = SHA256.hash(data: Array(document.utf8)).flatMap { byte in
-            [digits[Int(byte >> 4)], digits[Int(byte & 0x0f)]]
-        }
-        return String(characters)
-    }
-
-    public var requestVariables: AnyEncodable? {
-        let requestVariables: AnyEncodable = AnyEncodable(variables)
-        return requestVariables
-    }
-}
-
-extension GraphQLOperation where Variables == Never? {
-    public var requestVariables: AnyEncodable? { nil }
+    static var operationName: String? { get }
+    static var document: String { get }
+    associatedtype Variables: Encodable, Sendable
+    var variables: Variables { get }
+    var requestVariables: AnyEncodable? { get }
+    var extensions: [String: AnyEncodable]? { get }
+    /// The identifier for this operation in the server's registered manifest.
+    static var operationIdentifier: String { get }
 }
 
 public protocol GraphQLSingleResponseOperation: GraphQLOperation {}
@@ -351,6 +308,17 @@ public protocol GraphQLQuery: GraphQLSingleResponseOperation {}
 public protocol GraphQLMutation: GraphQLSingleResponseOperation {}
 
 public protocol GraphQLSubscription: GraphQLOperation {}
+
+extension GraphQLOperation {
+    public var requestVariables: AnyEncodable? {
+        let value: AnyEncodable = AnyEncodable(variables)
+        return value
+    }
+}
+
+extension GraphQLOperation where Variables == Never? {
+    public var requestVariables: AnyEncodable? { nil }
+}
 
 public protocol HTTPBodyEncoder {
     var contentType: String { get }
