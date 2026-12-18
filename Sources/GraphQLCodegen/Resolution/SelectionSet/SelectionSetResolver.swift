@@ -31,15 +31,31 @@ struct SelectionSetResolver {
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
     /// https://spec.graphql.org/September2026/#sec-Field-Collection
     func resolve() throws -> ResolvedSelectionSet {
-        try collect(
+        var refinements = OrderedSet<String>()
+        var result = try collect(
+            refinements: &refinements,
             selectionSet: selectionSet,
             onType: onType,
             typeCondition: .always,
             directiveCondition: .always
         )
+        if !refinements.isEmpty {
+            if result["__typename"]?.condition != .always {
+                markers.selectTypename(in: selectionSet)
+            }
+            let discriminator = ResolvedField(
+                refinements: refinements,
+                type: .scalar(typeName: "String", isEnum: false),
+                coordinatesByDeprecationReason: [:],
+                description: nil
+            )
+            try result.addSelection(.field(discriminator, condition: .always), responseKey: "__typename")
+        }
+        return result
     }
 
     private func collect(
+        refinements: inout OrderedSet<String>,
         selectionSet: GraphQLAST.SelectionSet,
         onType: Schema.SelectionSet,
         typeCondition: TypeCondition,
@@ -94,13 +110,13 @@ struct SelectionSetResolver {
                     fragmentType: fragmentType,
                     onType: onType
                 )
+                if case .typename(let concrete) = fragmentTypeCondition { refinements.append(concrete) }
                 let match: SelectionCondition
                 if hasAbstractAncestor || fragmentTypeCondition.isAbstract {
                     // Let the server decide membership, including for types added after generation.
                     let key = markerByType[fragmentType.name] ?? markers.add(
                         before: fragmentSpread,
-                        on: fragmentType.name,
-                        avoiding: documents.responseAliases
+                        on: fragmentType.name
                     )
                     markerByType[fragmentType.name] = key
                     match = .marker(key)
@@ -113,14 +129,13 @@ struct SelectionSetResolver {
                 )
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
+                let nested = nestedTypeCondition(typeCondition, fragmentType: fragmentType, onType: onType)
+                if case .typename(let concrete) = nested { refinements.append(concrete) }
                 let fragmentGroupedSelections = try collect(
+                    refinements: &refinements,
                     selectionSet: inlineFragment.selectionSet,
                     onType: fragmentType,
-                    typeCondition: nestedTypeCondition(
-                        typeCondition,
-                        fragmentType: fragmentType,
-                        onType: onType
-                    ),
+                    typeCondition: nested,
                     directiveCondition: directives
                 )
                 try resolvedSelectionSet.merge(fragmentGroupedSelections) { try $0.merging(with: $1) }

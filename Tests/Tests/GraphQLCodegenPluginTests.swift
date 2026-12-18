@@ -35,7 +35,7 @@ struct GraphQLCodegenPluginTests {
 
     @Test
     func encodesMergedFieldsAndMembershipAfterMutation() throws {
-        let input = Data(#"{"results":[{"__typename":"Employee","__gql_0":"Employee","name":"Ada"}]}"#.utf8)
+        let input = Data(#"{"results":[{"__typename":"Employee","__matchesNamed":"Employee","name":"Ada"}]}"#.utf8)
         var response = try JSONDecoder().decode(SearchQuery.Data.self, from: input)
         let snapshot = response.results[0].__asLabel
         response.results[0].name = "Grace"
@@ -43,7 +43,7 @@ struct GraphQLCodegenPluginTests {
         #expect(response.results[0].__asLabel?.name == "Grace")
         let encoded = try JSONEncoder().encode(response)
         let fields = try JSONDecoder().decode([String: [[String: String]]].self, from: encoded)
-        #expect(fields["results"] == [["__typename": "Employee", "__gql_0": "Employee", "name": "Grace"]])
+        #expect(fields["results"] == [["__typename": "Employee", "__matchesNamed": "Employee", "name": "Grace"]])
         #expect(try JSONDecoder().decode(SearchQuery.Data.self, from: encoded) == response)
     }
 
@@ -61,16 +61,16 @@ struct GraphQLCodegenPluginTests {
     func decodesAbstractFragmentsUsingServerMembership() throws {
         let json = Data("""
         {"results":[
-          {"__typename":"Viewer","__gql_0":"Viewer","__gql_1":"Viewer","name":"Leia"},
+          {"__typename":"Viewer","__matchesNamed":"Viewer","__matchesOtherResult":"Viewer","name":"Leia"},
           {"__typename":"Post"},
-          {"__typename":"Employee","__gql_0":"Employee","name":"Ada"},
-          {"__typename":"Contractor","name":"Grace","__gql_1":"Contractor"}
+          {"__typename":"Employee","__matchesNamed":"Employee","name":"Ada"},
+          {"__typename":"Contractor","name":"Grace","__matchesOtherResult":"Contractor"}
         ]}
         """.utf8)
         let results = try JSONDecoder().decode(SearchQuery.Data.self, from: json).results
         #expect(results.map { $0.__asLabel?.name } == ["Leia", nil, "Ada", nil])
         #expect(results.map { $0.__asOther?.__typename } == ["Viewer", nil, nil, "Contractor"])
-        let missingName = Data(#"{"results":[{"__typename":"Employee","__gql_0":"Employee"}]}"#.utf8)
+        let missingName = Data(#"{"results":[{"__typename":"Employee","__matchesNamed":"Employee"}]}"#.utf8)
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(SearchQuery.Data.self, from: missingName)
         }
@@ -78,7 +78,7 @@ struct GraphQLCodegenPluginTests {
 
     @Test
     func decodesMarkerInsideFragmentWithoutOtherFields() throws {
-        let json = Data(#"{"results":[{"__gql_0_ResultFields":"Employee","name":"Ada"},{}]}"#.utf8)
+        let json = Data(#"{"results":[{"__matchesNamed_ResultFields":"Employee","name":"Ada"},{}]}"#.utf8)
         let results = try JSONDecoder().decode(IndirectQuery.Data.self, from: json).results
         #expect(results.map { $0.__asResultFields.__asLabel?.name } == ["Ada", nil])
     }
@@ -87,7 +87,7 @@ struct GraphQLCodegenPluginTests {
     func mergedChildUsesTheMarkerForItsAbstractAncestor() throws {
         let json = Data("""
         {"heroes":[
-          {"companion":{"id":"1","__gql_0":"Viewer","name":"Ada"}},
+          {"companion":{"id":"1","__matchesNamed":"Viewer","name":"Ada"}},
           {"companion":{"id":"2"}}
         ]}
         """.utf8)
@@ -99,7 +99,7 @@ struct GraphQLCodegenPluginTests {
     func concreteSpreadMergedWithMarkerStillRequiresHumanParent() throws {
         let json = Data("""
         {"heroes":[
-          {"__typename":"Human","result":{"__typename":"Viewer","__gql_0":"Viewer","name":"Ada"}},
+          {"__typename":"Human","result":{"__typename":"Viewer","__matchesNamed":"Viewer","name":"Ada"}},
           {"__typename":"Droid","result":{"__typename":"Viewer"}}
         ]}
         """.utf8)
@@ -110,7 +110,7 @@ struct GraphQLCodegenPluginTests {
     @Test
     func repeatedAbstractSpreadsRespectTheirOwnDirectives() throws {
         let decode = GraphQLRequest<ConditionalSearchQuery>.defaultDecoder
-        let json = Data(#"{"data":{"results":[{"__gql_0":"Employee","name":"Ada"}]}}"#.utf8)
+        let json = Data(#"{"data":{"results":[{"__matchesNamed":"Employee","name":"Ada"}]}}"#.utf8)
         for show in [true, false] {
             guard case .executionResult(let result) = try decode(ConditionalSearchQuery(show: show), json) else {
                 Issue.record("Expected an execution result")
@@ -123,9 +123,9 @@ struct GraphQLCodegenPluginTests {
 
     @Test(arguments: [true, false], [true, false])
     func siblingFragmentsShareMembershipButRespectTheirOwnDirectives(showLabel: Bool, hideKind: Bool) throws {
-        #expect(!SharedMarkerQuery.document.contains("__gql_1"))
+        #expect(!SharedMarkerQuery.document.contains("__matchesNamed_2"))
         let query = SharedMarkerQuery(showLabel: showLabel, hideKind: hideKind)
-        let json = Data(#"{"data":{"results":[{"__gql_0":"Employee","name":"Ada","__typename":"Employee"}]}}"#.utf8)
+        let json = Data(#"{"data":{"results":[{"__matchesNamed":"Employee","name":"Ada","__typename":"Employee"}]}}"#.utf8)
         guard case .executionResult(let result) = try GraphQLRequest<SharedMarkerQuery>.defaultDecoder(query, json) else {
             Issue.record("Expected an execution result")
             return
@@ -140,7 +140,7 @@ struct GraphQLCodegenPluginTests {
         let json = Data("""
         {
           "viewer": {"CompanionDetails":"1","name":"Leia"},
-          "results": [{"Label":"Viewer","__gql_0":"Viewer","name":"Ada"},{"Label":"Post"}]
+          "results": [{"Label":"Viewer","__matchesNamed":"Viewer","name":"Ada"},{"Label":"Post"}]
         }
         """.utf8)
         let data = try JSONDecoder().decode(ShadowedFragmentConstructorsQuery.Data.self, from: json)
