@@ -38,10 +38,7 @@ struct HTTPGenerationTests {
         let parameters = support[start.lowerBound..<end.lowerBound]
         #expect(!parameters.contains("automaticPersistedOperations"))
         if enableGETQueries {
-            #expect(parameters.contains("strategy: SubscriptionStrategy = .GET()"))
-            let strategy = try #require(support.range(of: "enum SubscriptionStrategy"))
-            let cases = support[strategy.upperBound...].prefix { $0 != "}" }
-            #expect(!cases.contains("AutomaticPersistedOperation"))
+            #expect(parameters.contains("method: Method = .get()"))
         } else {
             #expect(parameters.contains("bodyEncoder: HTTPBodyEncoder"))
         }

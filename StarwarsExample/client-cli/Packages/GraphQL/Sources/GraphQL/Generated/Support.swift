@@ -390,8 +390,8 @@ extension URLSession {
         _ request: GraphQLRequest<Operation>,
         decoder: (Operation, Data) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
     ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {
-        func execute(_ request: GraphQLRequest<Operation>) async throws -> GraphQLResponse<Operation.Data> {
-            let (data, response) = try await data(for: request.urlRequest)
+        func execute(_ urlRequest: URLRequest) async throws -> GraphQLResponse<Operation.Data> {
+            let (data, response) = try await data(for: urlRequest)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw HTTPError.invalidType(response)
             }
@@ -412,16 +412,16 @@ extension URLSession {
             return try decoder(request.operation, data)
         }
 
-        var result = try await execute(request)
+        var result = try await execute(request.urlRequest)
         if case .requestError(let error) = result,
-           let retry = request.persistedOperationRetry,
            error.errors.contains(where: { error in
                if case .string("PERSISTED_QUERY_NOT_FOUND")? = error.extensions?["code"] {
                    return true
                }
                return error.message == "PersistedQueryNotFound"
-           }) {
-            result = try await execute(request.updated(for: retry))
+           }),
+           let retry = try request.persistedOperationRetry() {
+            result = try await execute(retry)
         }
         switch result {
         case .executionResult(let executionResult): return executionResult
@@ -738,235 +738,109 @@ extension URLSession {
     }
 }
 
-private extension URL {
-    func appending(queryItems: [URLEncodedQueryItem]) -> URL {
-        var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
-        let percentEncodedQuery = queryItems.map(\.percentEncoded).joined(separator: "&")
-        if let existingQuery = components.percentEncodedQuery, !existingQuery.isEmpty {
-            components.percentEncodedQuery = existingQuery + "&" + percentEncodedQuery
-        } else {
-            components.percentEncodedQuery = percentEncodedQuery
-        }
-        return components.url!
-    }
-}
-
-enum PersistedOperationRetry {
-    case GET(queryEncoder: URLQueryEncoder)
-    case POST(bodyEncoder: HTTPBodyEncoder)
-}
-
-/// A `GraphQLRequest` represents a `URLRequest` for a GraphQL operation.
 public struct GraphQLRequest<Operation: GraphQLOperation> {
-
-    /// The `URLRequest` used to execute a GraphQL request. Callers may mutate this property
-    /// after initialization to set authorization headers, timeouts, and other request options.
+    /// Customize headers, timeouts, or other options before sending.
     public var urlRequest: URLRequest
-
-    /// The GraphQL endpoint the request will be made to.
-    public let endpoint: URL
-
-    /// The GraphQL operation executed in the request.
     public let operation: Operation
-    /// The retry configuration for an unknown persisted operation.
-    let persistedOperationRetry: PersistedOperationRetry?
 
-    private init(
-        urlRequest: URLRequest,
-        endpoint: URL,
-        operation: Operation,
-        persistedOperationRetry: PersistedOperationRetry?
-    ) {
-        self.urlRequest = urlRequest
-        self.endpoint = endpoint
-        self.operation = operation
-        self.persistedOperationRetry = persistedOperationRetry
-    }
-}
+    private let retry: (endpoint: URL, method: Method)?
 
-extension GraphQLRequest {
-    /// The decoding function used by default for an operation and its GraphQL response.
-    public static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
-        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
+    public enum Method {
+        case get(URLQueryEncoder = DefaultURLQueryEncoder())
+        case post(HTTPBodyEncoder = JSONBodyEncoder())
     }
 
-    /// Returns a request updated to retry an unknown persisted operation with its full document.
-    func updated(
-        for retry: PersistedOperationRetry
-    ) throws -> Self where Operation: GraphQLSingleResponseOperation {
-        var urlRequest = urlRequest
-        switch retry {
-        case .GET(let queryEncoder):
-            urlRequest.url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
-            )
-            urlRequest.httpMethod = "GET"
-            urlRequest.httpBody = nil
-            urlRequest.setValue(nil, forHTTPHeaderField: "content-type")
-        case .POST(let bodyEncoder):
-            urlRequest.url = endpoint
-            urlRequest.httpMethod = "POST"
-            urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
-            urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        }
-        return Self(
-            urlRequest: urlRequest,
-            endpoint: endpoint,
-            operation: operation,
-            persistedOperationRetry: nil
-        )
+    public enum AutomaticPersistedOperations {
+        case disabled
+        case enabled(retryWith: Method = .post())
     }
 
-    /// Describes how the `GraphQLRequest` should encode a `GraphQLQuery` operation into its `URLRequest`
-    public enum QueryStrategy {
-
-        /// Describes how to retry an automatic persisted operation when its hash is not recognized.
-        public enum AutomaticPersistedOperationRetryPolicy {
-
-            /// Retries with the full document encoded in the URL query component.
-            case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-            /// Retries with the full document encoded in the HTTP body.
-            case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-
-            var retry: PersistedOperationRetry {
-                switch self {
-                case .GET(let queryEncoder):
-                    return .GET(queryEncoder: queryEncoder)
-                case .POST(let bodyEncoder):
-                    return .POST(bodyEncoder: bodyEncoder)
-                }
-            }
-        }
-
-        /// Instructs the request to be a GET request without support for automatic persisted queries
-        case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-        /// Instructs the request to be a POST request without support for automatic persisted queries
-        case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-
-        /// Instructs the request to be a GET request, enabling automatic persisted queries
-        case GETWithAutomaticPersistedOperations(
-            queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder(),
-            retryPolicy: AutomaticPersistedOperationRetryPolicy = .POST()
-        )
-
-        /// Instructs the request to be a POST request, enabling automatic persisted queries.
-        /// The retry policy must be selected explicitly.
-        case POSTWithAutomaticPersistedOperations(
-            bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-            retryPolicy: AutomaticPersistedOperationRetryPolicy
-        )
-    }
-
-    /// Initializes a new `GraphQLRequest` with a query operation
-    /// - Parameters:
-    ///   - query: The GraphQLQuery operation the request is for.
-    ///   - endpoint: The GraphQL server endpoint.
-    ///   - strategy: The option describing whether the request should be a GET or POST and whether
-    ///   automatic persisted operations is enabled. By default `GET` is used
-    ///   and automatic persisted operations is enabled. If the initial request results in a
-    ///   "PersistedQueryNotFound" error, the configured retry policy sends the full query document.
-    ///   - accept: The value to use in the "accept" header field. By default this is
-    ///   "application/graphql-response+json, application/json;q=0.9". This field is required by the spec:
-    ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
     public init(
         query: Operation,
         endpoint: URL,
-        strategy: QueryStrategy = .GETWithAutomaticPersistedOperations(),
+        method: Method = .get(),
+        automaticPersistedOperations: AutomaticPersistedOperations = .enabled(),
         accept: String = "application/graphql-response+json, application/json;q=0.9"
     ) throws where Operation: GraphQLQuery {
-        let persistedOperationRetry: PersistedOperationRetry?
-        switch strategy {
-        case .GET(let queryEncoder):
-            persistedOperationRetry = nil
-            let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: nil))
-            )
-            self.urlRequest = URLRequest(url: url)
-            self.urlRequest.httpMethod = "GET"
-        case .POST(let bodyEncoder):
-            persistedOperationRetry = nil
-            self.urlRequest = URLRequest(url: endpoint)
-            self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: nil))
-            self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        case .GETWithAutomaticPersistedOperations(let queryEncoder, let retryPolicy):
-            persistedOperationRetry = retryPolicy.retry
-            let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
-            )
-            self.urlRequest = URLRequest(url: url)
-            self.urlRequest.httpMethod = "GET"
-        case .POSTWithAutomaticPersistedOperations(let bodyEncoder, let retryPolicy):
-            persistedOperationRetry = retryPolicy.retry
-            self.urlRequest = URLRequest(url: endpoint)
-            self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
-            self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        }
-        self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = query
-        self.persistedOperationRetry = persistedOperationRetry
+        if case .enabled(let retryMethod) = automaticPersistedOperations {
+            self.retry = (endpoint, retryMethod)
+        } else {
+            self.retry = nil
+        }
+        let payload = GraphQLRequestPayload(query, phase: retry == nil ? nil : .initial)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: method, into: &request)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        self.urlRequest = request
     }
 
-    /// Initializes a POST request for a single-response GraphQL operation.
     public init(
         operation: Operation,
         endpoint: URL,
-        automaticPersistedOperations: Bool = true,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
+        automaticPersistedOperations: Bool = true,
         accept: String = "application/graphql-response+json, application/json;q=0.9"
     ) throws where Operation: GraphQLSingleResponseOperation {
-        self.urlRequest = URLRequest(url: endpoint)
-        self.urlRequest.httpMethod = "POST"
-        self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: automaticPersistedOperations ? .initial : nil))
-        self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = operation
-        self.persistedOperationRetry = automaticPersistedOperations ? .POST(bodyEncoder: bodyEncoder) : nil
+        self.retry = automaticPersistedOperations ? (endpoint, .post(bodyEncoder)) : nil
+        let payload = GraphQLRequestPayload(operation, phase: retry == nil ? nil : .initial)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: .post(bodyEncoder), into: &request)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        self.urlRequest = request
     }
 
-    /// Describes how the `GraphQLRequest` should encode a `GraphQLSubscription` operation into its
-    /// `URLRequest`.
-    public enum SubscriptionStrategy {
-
-        /// Instructs the request to be a GET request.
-        case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-        /// Instructs the request to be a POST request.
-        case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-    }
-
-    /// Initializes a new `GraphQLRequest` with a subscription operation
-    /// - Parameters:
-    ///   - subscription: The GraphQLSubscription operation the request is for.
-    ///   - endpoint: The GraphQL server endpoint supporting GraphQL over Server-Sent Events.
-    ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-    ///   Automatic persisted operations are unavailable because subscription fallback is not supported.
     public init(
         subscription: Operation,
         endpoint: URL,
-        strategy: SubscriptionStrategy = .GET()
+        method: Method = .get()
     ) throws where Operation: GraphQLSubscription {
-        switch strategy {
-        case .GET(let queryEncoder):
-            let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
-            )
-            self.urlRequest = URLRequest(url: url)
-            self.urlRequest.httpMethod = "GET"
-        case .POST(let bodyEncoder):
-            self.urlRequest = URLRequest(url: endpoint)
-            self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
-            self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-        }
-        self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-        self.endpoint = endpoint
         self.operation = subscription
-        self.persistedOperationRetry = nil
+        self.retry = nil
+        let payload = GraphQLRequestPayload(subscription, phase: nil)
+        var request = URLRequest(url: endpoint)
+        try Self.encode(payload, using: method, into: &request)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        self.urlRequest = request
+    }
+
+    func persistedOperationRetry() throws -> URLRequest? where Operation: GraphQLSingleResponseOperation {
+        guard let retry else { return nil }
+        let payload = GraphQLRequestPayload(operation, phase: .retry)
+        var request = urlRequest
+        request.url = retry.endpoint
+        try Self.encode(payload, using: retry.method, into: &request)
+        return request
+    }
+
+    private static func encode(
+        _ payload: GraphQLRequestPayload,
+        using method: Method,
+        into request: inout URLRequest
+    ) throws {
+        switch method {
+        case .get(let queryEncoder):
+            var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+            let query = try queryEncoder.encode(payload).map(\.percentEncoded).joined(separator: "&")
+            if let existing = components.percentEncodedQuery, !existing.isEmpty {
+                components.percentEncodedQuery = existing + "&" + query
+            } else {
+                components.percentEncodedQuery = query
+            }
+            request.url = components.url!
+            request.httpMethod = "GET"
+            request.httpBody = nil
+            request.setValue(nil, forHTTPHeaderField: "Content-Type")
+        case .post(let bodyEncoder):
+            request.httpMethod = "POST"
+            request.httpBody = try bodyEncoder.encode(payload)
+            request.setValue(bodyEncoder.contentType, forHTTPHeaderField: "Content-Type")
+        }
+    }
+
+    /// The decoding function used by default for an operation and its GraphQL response.
+    public static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
+        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
     }
 }

@@ -1,149 +1,204 @@
-import Foundation
-
 struct GraphQLRequestWriter: SupportOutput {
+    private enum EntryPoint: String {
+        case operation
+        case query
+        case subscription
+
+        var constraint: String {
+            switch self {
+            case .operation: "GraphQLSingleResponseOperation"
+            case .query: "GraphQLQuery"
+            case .subscription: "GraphQLSubscription"
+            }
+        }
+    }
+
     let plan: HTTPGenerationPlan
     let configuration: Configuration
     let requiresResponseDecodingContext: Bool
-
-    var topLevelTypeNames: [SwiftTypeIdentifier] {
-        var typeNames = [SwiftTypeIdentifier(swiftName: "GraphQLRequest")]
-        if case .automatic = plan.persistence {
-            typeNames.append(SwiftTypeIdentifier(swiftName: "PersistedOperationRetry"))
-        }
-        return typeNames
-    }
+    let topLevelTypeNames = [SwiftTypeIdentifier(swiftName: "GraphQLRequest")]
 
     var source: String {
-        switch plan.mode {
-        case .getWithAutomaticPersistence:
-            requestContent(
-                querySupport: automaticQuerySupport(),
-                subscriptionSupport: subscriptionSupportGetWithAutomaticPersistedOperations()
-            )
-        case .getWithRegisteredPersistence:
-            requestContent(
-                querySupport: registeredQuerySupport(),
-                subscriptionSupport: subscriptionSupportGetWithRegisteredPersistedOperations()
-            )
-        case .getWithoutPersistence:
-            requestContent(
-                querySupport: querySupportWithoutPersistence(),
-                subscriptionSupport: subscriptionSupportGetWithNoPersistedOperations()
-            )
-        case .postWithAutomaticPersistence:
-            requestContent(subscriptionSupport: subscriptionSupportPostWithAutomaticPersistedOperations())
-        case .postWithRegisteredPersistence:
-            requestContent(subscriptionSupport: subscriptionSupportPostWithRegisteredPersistedOperations())
-        case .postWithoutPersistence:
-            requestContent(subscriptionSupport: subscriptionSupportPostWithNoPersistedOperations())
-        }
-    }
-
-    private func requestDeclaration() -> String {
-        """
-        /// A `GraphQLRequest` represents a `URLRequest` for a GraphQL operation.
-        \(accessLevel)struct GraphQLRequest<Operation: GraphQLOperation> {
-
-            /// The `URLRequest` used to execute a GraphQL request. Callers may mutate this property
-            /// after initialization to set authorization headers, timeouts, and other request options.
+        var members = [
+            """
+            /// Customize headers, timeouts, or other options before sending.
             \(accessLevel)var urlRequest: \(types[.urlRequest])
-
-            /// The GraphQL endpoint the request will be made to.
-            \(accessLevel)let endpoint: \(types[.url])
-
-            /// The GraphQL operation executed in the request.
-            \(accessLevel)let operation: Operation\(requestStateProperties())\(requestStateInitializer())
+            \(accessLevel)let operation: Operation
+            """,
+        ]
+        if plan.automatic {
+            members.append(
+                plan.enablesGETQueries
+                    ? "private let retry: (endpoint: \(types[.url]), method: Method)?"
+                    : "private let retry: HTTPBodyEncoder?"
+            )
         }
-        """
-    }
-
-    private func requestStateInitializer() -> String {
-        guard case .automatic = plan.persistence else { return "" }
-        return """
-
-
-            private init(
-                urlRequest: \(types[.urlRequest]),
-                endpoint: \(types[.url]),
-                operation: Operation,
-                persistedOperationRetry: PersistedOperationRetry?
-            ) {
-                self.urlRequest = urlRequest
-                self.endpoint = endpoint
-                self.operation = operation
-                self.persistedOperationRetry = persistedOperationRetry
-            }
-        """
-    }
-
-    private func persistedOperationRetryDeclaration() -> String {
-        guard case .automatic = plan.persistence else { return "" }
-        return """
-        enum PersistedOperationRetry {
-        \(persistedOperationGETRetryCase())
-            case POST(bodyEncoder: HTTPBodyEncoder)
-        }
-
-        """
-    }
-
-    private func persistedOperationGETRetryCase() -> String {
-        guard plan.enablesGETQueries else { return "" }
-        return "    case GET(queryEncoder: URLQueryEncoder)"
-    }
-
-    private func persistedOperationUpdate() -> String {
-        guard case .automatic = plan.persistence else { return "" }
-        return """
-
-
-            /// Returns a request updated to retry an unknown persisted operation with its full document.
-            func updated(
-                for retry: PersistedOperationRetry
-            ) throws -> Self where Operation: GraphQLSingleResponseOperation {
-                var urlRequest = urlRequest
-                switch retry {\(persistedOperationGETUpdate())
-                case .POST(let bodyEncoder):
-                    urlRequest.url = endpoint
-                    urlRequest.httpMethod = "POST"
-                    urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
-                    urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
+        if plan.enablesGETQueries {
+            members.append(method)
+            if plan.automatic {
+                members.append("""
+                \(accessLevel)enum AutomaticPersistedOperations {
+                    case disabled
+                    case enabled(retryWith: Method = .post())
                 }
-                return Self(
-                    urlRequest: urlRequest,
-                    endpoint: endpoint,
-                    operation: operation,
-                    persistedOperationRetry: nil
-                )
+                """)
             }
-        """
-    }
-
-    private func persistedOperationGETUpdate() -> String {
-        guard plan.enablesGETQueries else { return "" }
-        return """
-
-                case .GET(let queryEncoder):
-                    urlRequest.url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
-                    )
-                    urlRequest.httpMethod = "GET"
-                    urlRequest.httpBody = nil
-                    urlRequest.setValue(nil, forHTTPHeaderField: "content-type")
-        """
-    }
-
-    private func requestStateProperties() -> String {
-        switch plan.persistence {
-        case .automatic:
-            """
-
-                /// The retry configuration for an unknown persisted operation.
-                let persistedOperationRetry: PersistedOperationRetry?
-            """
-        case .none, .registered:
-            ""
+            members.append(initializer(for: .query))
         }
+        members.append(initializer(for: .operation))
+        if plan.includesSubscriptions {
+            members.append(initializer(for: .subscription))
+        }
+        if plan.automatic { members.append(retryRequest) }
+        if needsSharedEncoder {
+            members.append(encoder)
+        }
+        return """
+        \(accessLevel)struct GraphQLRequest<Operation: GraphQLOperation> {
+        \(members.joined(separator: "\n\n").indented())
+        \(defaultDecoderDeclaration())
+        }
+        """
+    }
+
+    private var retryRequest: String {
+        let resetURL = plan.enablesGETQueries ? "\n    request.url = retry.endpoint" : ""
+        let encoder = plan.enablesGETQueries ? "retry.method" : "retry"
+        return """
+        func persistedOperationRetry() throws -> \(types[.urlRequest])? where Operation: GraphQLSingleResponseOperation {
+            guard let retry else { return nil }
+            let payload = GraphQLRequestPayload(operation, phase: .retry)
+            var request = urlRequest\(resetURL)
+            try Self.encode(payload, using: \(encoder), into: &request)
+            return request
+        }
+        """
+    }
+
+    private var needsSharedEncoder: Bool {
+        plan.enablesGETQueries || plan.automatic || plan.includesSubscriptions
+    }
+
+    private var method: String {
+        """
+        \(accessLevel)enum Method {
+            case get(URLQueryEncoder = DefaultURLQueryEncoder())
+            case post(HTTPBodyEncoder = JSONBodyEncoder())
+        }
+        """
+    }
+
+    private var postArgument: String {
+        plan.enablesGETQueries ? ".post(bodyEncoder)" : "bodyEncoder"
+    }
+
+    private var post: String {
+        """
+        request.httpMethod = "POST"
+        request.httpBody = try bodyEncoder.encode(payload)
+        request.setValue(bodyEncoder.contentType, forHTTPHeaderField: "Content-Type")
+        """
+    }
+
+    private var encoder: String {
+        let parameter = plan.enablesGETQueries ? "method: Method" : "bodyEncoder: HTTPBodyEncoder"
+        let implementation = plan.enablesGETQueries ? """
+        switch method {
+        case .get(let queryEncoder):
+        \(get.indented())
+        case .post(let bodyEncoder):
+        \(post.indented())
+        }
+        """ : post
+        return """
+        private static func encode(
+            _ payload: GraphQLRequestPayload,
+            using \(parameter),
+            into request: inout \(types[.urlRequest])
+        ) throws {
+        \(implementation.indented())
+        }
+        """
+    }
+
+    private var get: String {
+        let clearBody = plan.automatic ? """
+
+        request.httpBody = nil
+        request.setValue(nil, forHTTPHeaderField: "Content-Type")
+        """ : ""
+        return """
+        var components = \(types[.urlComponents])(url: request.url!, resolvingAgainstBaseURL: false)!
+        let query = try queryEncoder.encode(payload).map(\\.percentEncoded).joined(separator: "&")
+        if let existing = components.percentEncodedQuery, !existing.isEmpty {
+            components.percentEncodedQuery = existing + "&" + query
+        } else {
+            components.percentEncodedQuery = query
+        }
+        request.url = components.url!
+        request.httpMethod = "GET"\(clearBody)
+        """
+    }
+
+    private func initializer(for entry: EntryPoint) -> String {
+        let name = entry.rawValue
+        let usesMethod = plan.enablesGETQueries && entry != .operation
+        var parameters = [
+            "\(name): Operation",
+            "endpoint: \(types[.url])",
+            usesMethod ? "method: Method = .get()" : "bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()",
+        ]
+        var body = ["self.operation = \(name)"]
+        var payload = "GraphQLRequestPayload(\(name))"
+        if plan.automatic {
+            if entry == .subscription {
+                payload = "GraphQLRequestPayload(subscription, phase: nil)"
+                body.append("self.retry = nil")
+            } else {
+                if usesMethod {
+                    parameters.append("automaticPersistedOperations: AutomaticPersistedOperations = .enabled()")
+                    body.append("""
+                    if case .enabled(let retryMethod) = automaticPersistedOperations {
+                        self.retry = (endpoint, retryMethod)
+                    } else {
+                        self.retry = nil
+                    }
+                    """)
+                } else {
+                    parameters.append("automaticPersistedOperations: \(types[.bool]) = true")
+                    let retry = plan.enablesGETQueries ? "(endpoint, .post(bodyEncoder))" : "bodyEncoder"
+                    body.append("self.retry = automaticPersistedOperations ? \(retry) : nil")
+                }
+                payload = "GraphQLRequestPayload(\(name), phase: retry == nil ? nil : .initial)"
+            }
+        } else if plan.allowsUnregisteredOperations {
+            parameters.append("useRegisteredOperation: \(types[.bool]) = true")
+            payload = "GraphQLRequestPayload(\(name), useRegisteredOperation: useRegisteredOperation)"
+        }
+
+        let accept: String
+        if entry == .subscription {
+            accept = "\"text/event-stream\""
+        } else {
+            parameters.append("accept: \(types[.string]) = \"application/graphql-response+json, application/json;q=0.9\"")
+            accept = "accept"
+        }
+        body.append("let payload = \(payload)")
+        body.append("var request = \(types[.urlRequest])(url: endpoint)")
+        if needsSharedEncoder {
+            body.append("try Self.encode(payload, using: \(usesMethod ? "method" : postArgument), into: &request)")
+        } else {
+            body.append(post)
+        }
+        body.append("request.setValue(\(accept), forHTTPHeaderField: \"Accept\")")
+        body.append("self.urlRequest = request")
+        return """
+        \(accessLevel)init(
+        \(parameters.joined(separator: ",\n").indented())
+        ) throws where Operation: \(entry.constraint) {
+        \(body.joined(separator: "\n").indented())
+        }
+        """
     }
 
     private func defaultDecoderDeclaration() -> String {
@@ -166,533 +221,6 @@ struct GraphQLRequestWriter: SupportOutput {
             /// The decoding function used by default for an operation and its GraphQL response.
             \(accessLevel)static var defaultDecoder: @Sendable (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> {
         \(decoderBody)
-            }
-        """
-    }
-
-    private func operationInitializer() -> String {
-        switch plan.persistence {
-        case .automatic: automaticOperationInitializer()
-        case .registered: registeredOperationInitializer()
-        case .none: operationInitializerWithoutPersistence()
-        }
-    }
-
-    private func automaticOperationInitializer() -> String {
-        """
-
-
-            /// Initializes a POST request for a single-response GraphQL operation.
-            \(accessLevel)init(
-                operation: Operation,
-                endpoint: \(types[.url]),
-                automaticPersistedOperations: \(types[.bool]) = true,
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: automaticPersistedOperations ? .initial : nil))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = operation
-                self.persistedOperationRetry = automaticPersistedOperations ? .POST(bodyEncoder: bodyEncoder) : nil
-            }
-        """
-    }
-
-    private func registeredOperationInitializer() -> String {
-        guard plan.allowsUnregisteredOperations else { return operationInitializerWithoutPersistence() }
-        return """
-
-
-            /// Initializes a POST request for a registered single-response GraphQL operation.
-            \(accessLevel)init(
-                operation: Operation,
-                endpoint: \(types[.url]),
-                useRegisteredOperation: \(types[.bool]) = true,
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = operation
-            }
-        """
-    }
-
-    private func operationInitializerWithoutPersistence() -> String {
-        """
-
-
-            /// Initializes a POST request for a single-response GraphQL operation.
-            \(accessLevel)init(
-                operation: Operation,
-                endpoint: \(types[.url]),
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLSingleResponseOperation {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = operation
-            }
-        """
-    }
-
-    private func automaticQuerySupport() -> String {
-        """
-
-
-            /// Describes how the `GraphQLRequest` should encode a `GraphQLQuery` operation into its `URLRequest`
-            \(accessLevel)enum QueryStrategy {
-
-                /// Describes how to retry an automatic persisted operation when its hash is not recognized.
-                \(accessLevel)enum AutomaticPersistedOperationRetryPolicy {
-
-                    /// Retries with the full document encoded in the URL query component.
-                    case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-                    /// Retries with the full document encoded in the HTTP body.
-                    case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-
-                    var retry: PersistedOperationRetry {
-                        switch self {
-                        case .GET(let queryEncoder):
-                            return .GET(queryEncoder: queryEncoder)
-                        case .POST(let bodyEncoder):
-                            return .POST(bodyEncoder: bodyEncoder)
-                        }
-                    }
-                }
-
-                /// Instructs the request to be a GET request without support for automatic persisted queries
-                case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-                /// Instructs the request to be a POST request without support for automatic persisted queries
-                case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-
-                /// Instructs the request to be a GET request, enabling automatic persisted queries
-                case GETWithAutomaticPersistedOperations(
-                    queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder(),
-                    retryPolicy: AutomaticPersistedOperationRetryPolicy = .POST()
-                )
-
-                /// Instructs the request to be a POST request, enabling automatic persisted queries.
-                /// The retry policy must be selected explicitly.
-                case POSTWithAutomaticPersistedOperations(
-                    bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
-                    retryPolicy: AutomaticPersistedOperationRetryPolicy
-                )
-            }
-
-            /// Initializes a new `GraphQLRequest` with a query operation
-            /// - Parameters:
-            ///   - query: The GraphQLQuery operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - strategy: The option describing whether the request should be a GET or POST and whether
-            ///   automatic persisted operations is enabled. By default `GET` is used
-            ///   and automatic persisted operations is enabled. If the initial request results in a
-            ///   "PersistedQueryNotFound" error, the configured retry policy sends the full query document.
-            ///   - accept: The value to use in the "accept" header field. By default this is
-            ///   "application/graphql-response+json, application/json;q=0.9". This field is required by the spec:
-            ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
-            \(accessLevel)init(
-                query: Operation,
-                endpoint: \(types[.url]),
-                strategy: QueryStrategy = .GETWithAutomaticPersistedOperations(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLQuery {
-                let persistedOperationRetry: PersistedOperationRetry?
-                switch strategy {
-                case .GET(let queryEncoder):
-                    persistedOperationRetry = nil
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: nil))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    persistedOperationRetry = nil
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: nil))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                case .GETWithAutomaticPersistedOperations(let queryEncoder, let retryPolicy):
-                    persistedOperationRetry = retryPolicy.retry
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POSTWithAutomaticPersistedOperations(let bodyEncoder, let retryPolicy):
-                    persistedOperationRetry = retryPolicy.retry
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = query
-                self.persistedOperationRetry = persistedOperationRetry
-            }
-        """
-    }
-
-    private func registeredQuerySupport() -> String {
-        guard plan.allowsUnregisteredOperations else { return querySupportWithoutPersistence() }
-        return """
-
-
-            /// Describes how the `GraphQLRequest` should encode a `GraphQLQuery` operation into its `URLRequest`.
-            \(accessLevel)enum QueryStrategy {
-
-                /// Instructs the request to be a GET request, encoding the operation into the url query component.
-                case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-                /// Instructs the request to be a POST request, encoding the operation into the http body.
-                case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-            }
-
-            /// Initializes a new `GraphQLRequest` with a query operation
-            /// - Parameters:
-            ///   - query: The GraphQLQuery operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-            ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-            ///   - accept: The value to use in the "accept" header field. By default this is
-            ///   "application/graphql-response+json, application/json;q=0.9". This field is required by the spec:
-            ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
-            \(accessLevel)init(
-                query: Operation,
-                endpoint: \(types[.url]),
-                useRegisteredOperation: \(types[.bool]) = true,
-                strategy: QueryStrategy = .GET(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLQuery {
-                switch strategy {
-                case .GET(let queryEncoder):
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = query
-            }
-        """
-    }
-
-    private func querySupportWithoutPersistence() -> String {
-        """
-
-
-            /// Describes how the `GraphQLRequest` should encode a `GraphQLQuery` operation into its `URLRequest`.
-            \(accessLevel)enum QueryStrategy {
-
-                /// Instructs the request to be a GET request, encoding the operation into the url query component.
-                case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-                /// Instructs the request to be a POST request, encoding the operation into the http body.
-                case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-            }
-
-            /// Initializes a new `GraphQLRequest` with a query operation
-            /// - Parameters:
-            ///   - query: The GraphQLQuery operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-            ///   - accept: The value to use in the "accept" header field. By default this is
-            ///   "application/graphql-response+json, application/json;q=0.9". This field is required by the spec:
-            ///   https://graphql.github.io/graphql-over-http/draft/#sec-Accept
-            \(accessLevel)init(
-                query: Operation,
-                endpoint: \(types[.url]),
-                strategy: QueryStrategy = .GET(),
-                accept: \(types[.string]) = "application/graphql-response+json, application/json;q=0.9"
-            ) throws where Operation: GraphQLQuery {
-                switch strategy {
-                case .GET(let queryEncoder):
-                    let url = endpoint.appending(queryItems: try queryEncoder.encode(GraphQLRequestPayload(query)))
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = query
-            }
-        """
-    }
-
-    private func requestContent(
-        querySupport: String = "",
-        subscriptionSupport: String
-    ) -> String {
-        """
-        \(queryItemEncoding())\(persistedOperationRetryDeclaration())
-        \(requestDeclaration())
-
-        extension GraphQLRequest {\(defaultDecoderDeclaration())\(persistedOperationUpdate())\(querySupport)\(operationInitializer())\(subscriptionSupport)
-        }
-        """
-    }
-
-    private func queryItemEncoding() -> String {
-        guard plan.enablesGETQueries else { return "" }
-        return """
-        private extension \(types[.url]) {
-            func appending(queryItems: [URLEncodedQueryItem]) -> \(types[.url]) {
-                var components = \(types[.urlComponents])(url: self, resolvingAgainstBaseURL: false)!
-                let percentEncodedQuery = queryItems.map(\\.percentEncoded).joined(separator: "&")
-                if let existingQuery = components.percentEncodedQuery, !existingQuery.isEmpty {
-                    components.percentEncodedQuery = existingQuery + "&" + percentEncodedQuery
-                } else {
-                    components.percentEncodedQuery = percentEncodedQuery
-                }
-                return components.url!
-            }
-        }
-
-
-        """
-    }
-
-    private func subscriptionStrategyDeclaration() -> String {
-        """
-            /// Describes how the `GraphQLRequest` should encode a `GraphQLSubscription` operation into its
-            /// `URLRequest`.
-            \(accessLevel)enum SubscriptionStrategy {
-
-                /// Instructs the request to be a GET request.
-                case GET(queryEncoder: URLQueryEncoder = DefaultURLQueryEncoder())
-
-                /// Instructs the request to be a POST request.
-                case POST(bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder())
-            }
-        """
-    }
-
-    private func subscriptionSupportGetWithAutomaticPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        return """
-
-
-        \(subscriptionStrategyDeclaration())
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint supporting GraphQL over Server-Sent Events.
-            ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-            ///   Automatic persisted operations are unavailable because subscription fallback is not supported.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                strategy: SubscriptionStrategy = .GET()
-            ) throws where Operation: GraphQLSubscription {
-                switch strategy {
-                case .GET(let queryEncoder):
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
-                self.persistedOperationRetry = nil
-            }
-        """
-    }
-
-    private func subscriptionSupportGetWithRegisteredPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        guard plan.allowsUnregisteredOperations else {
-            return subscriptionSupportGetWithNoPersistedOperations()
-        }
-        return """
-
-
-        \(subscriptionStrategyDeclaration())
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-            ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                useRegisteredOperation: \(types[.bool]) = true,
-                strategy: SubscriptionStrategy = .GET()
-            ) throws where Operation: GraphQLSubscription {
-                switch strategy {
-                case .GET(let queryEncoder):
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
-            }
-        """
-    }
-
-    private func subscriptionSupportGetWithNoPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        return """
-
-
-        \(subscriptionStrategyDeclaration())
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - strategy: The option describing whether the request should be a GET or POST. `GET` by default.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                strategy: SubscriptionStrategy = .GET()
-            ) throws where Operation: GraphQLSubscription {
-                switch strategy {
-                case .GET(let queryEncoder):
-                    let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription))
-                    )
-                    self.urlRequest = \(types[.urlRequest])(url: url)
-                    self.urlRequest.httpMethod = "GET"
-                case .POST(let bodyEncoder):
-                    self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                    self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription))
-                    self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                }
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
-            }
-        """
-    }
-
-    private func subscriptionSupportPostWithAutomaticPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        return """
-
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - bodyEncoder: The encoder used to serialize the operation into HTTP body data.
-            ///
-            /// Automatic persisted operations are unavailable because subscription fallback is not supported.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
-            ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
-                self.persistedOperationRetry = nil
-            }
-        """
-    }
-
-    private func subscriptionSupportPostWithRegisteredPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        guard plan.allowsUnregisteredOperations else {
-            return subscriptionSupportPostWithNoPersistedOperations()
-        }
-        return """
-
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-            ///   - bodyEncoder: The encoder used to serialize the operation into HTTP body data.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                useRegisteredOperation: \(types[.bool]) = true,
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
-            ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
-            }
-        """
-    }
-
-    private func subscriptionSupportPostWithNoPersistedOperations() -> String {
-        guard plan.includesSubscriptions else { return "" }
-        return """
-
-
-            /// Initializes a new `GraphQLRequest` with a subscription operation
-            /// - Parameters:
-            ///   - subscription: The GraphQLSubscription operation the request is for.
-            ///   - endpoint: The GraphQL server endpoint.
-            ///   - bodyEncoder: The encoder used to serialize the operation into HTTP body data.
-            \(accessLevel)init(
-                subscription: Operation,
-                endpoint: \(types[.url]),
-                bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()
-            ) throws where Operation: GraphQLSubscription {
-                self.urlRequest = \(types[.urlRequest])(url: endpoint)
-                self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription))
-                self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
-                self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
-                self.endpoint = endpoint
-                self.operation = subscription
             }
         """
     }
