@@ -222,9 +222,14 @@ When selections of the same object merge, fields contributed only by a condition
 can be absent. Fields selected on every path remain required when the schema requires them.
 See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for when to select `__typename`.
 
-The generated HTTP decoder applies operation defaults for `@include` and `@skip`.
-If a custom decoder handles a variable-dependent fragment, pass the operation's
-`responseDecodingContext` in `decoder.userInfo[.graphQLResponseDecodingContext]`.
+When a named fragment depends on a variable in `@include` or `@skip`, the generated operation
+provides a `responseDecodingContext` with the effective Boolean values, including defaults.
+The HTTP decoder uses this context automatically. If you use a custom decoder, pass the
+context in `decoder.userInfo[.graphQLResponseDecodingContext]`.
+
+If a handwritten operation reuses such a response type, supply its effective directive values
+in `responseDecodingContext`. This also works for response types generated from subscriptions
+when `subscriptionSupport` is disabled.
 
 ## Configuration
 
@@ -252,15 +257,12 @@ Generated HTTP requests send the full operation document by default. If your ser
 automatic persisted queries (APQ), you can send a hash first. On a cache miss, the generated
 `URLSession` helper retries with the document and hash. APQ applies only to queries and mutations.
 
-**Upgrading from `1.0.0-beta.3` or earlier?** If you relied on APQ being enabled by default, opt in
-before regenerating to keep the same request behavior and APQ-specific Swift APIs.
-
-In the Swift example above, pass `.automatic` when configuring the support output.
+In the Swift example above, pass `.automatic()` when configuring the support output.
 
 ```swift
 support: .support(
     directory: generatedDirectory,
-    HTTPSupport: .httpSupport(persistedOperations: .automatic)
+    HTTPSupport: .httpSupport(persistedOperations: .automatic())
 )
 ```
 
@@ -274,6 +276,41 @@ For the build-tool plugin or CLI, set the strategy in `output.support` in `graph
 }
 ```
 
+### When to hash operation documents
+
+Both `.automatic()` and `.registered()` default to `operationIdentifierGeneration: .runtime`.
+Generated operations keep their document and use CryptoKit to compute the SHA-256 identifier
+once, on first access. This avoids conflicts on a generated hash line when teammates edit
+different parts of the same operation and commit generated Swift.
+
+Choose `.codegen` to embed the identifier during generation. The client then needs no CryptoKit
+or runtime hashing. This works well when generating Swift during a build. If you commit generated
+Swift, regenerate it after merging document changes so the embedded hash stays in sync.
+
+| Strategy | Runtime hashing | Codegen hashing |
+| --- | --- | --- |
+| Automatic | Retains the document for retries | Retains the document for retries |
+| Registered with fallback | Retains the document for fallback | Retains the document for fallback |
+| Registered only | Retains the document for hashing | Omits the document |
+
+Registered-only requests always omit the `query` field. Enabling `allowUnregisteredOperations`
+is what lets a caller opt into sending the document. For registered operations, regenerate and
+publish the manifest whenever the document bytes change, including changes to minification.
+Runtime hashing avoids conflicts in generated Swift, but a checked-in manifest can still conflict.
+
+For example, to omit the document from a registered-only client, use
+`.registered(operationIdentifierGeneration: .codegen)` or set `output.support.httpSupport.persistedOperations` to
+
+```json
+{
+  "strategy": "registered",
+  "operationIdentifierGeneration": "codegen"
+}
+```
+
+For APQ, use `.automatic(operationIdentifierGeneration: .codegen)` or set the same JSON option
+with `"strategy": "automatic"`. See [handwritten operation requirements](Limitations.md#custom-http-model-conformances).
+
 ### Document output ownership
 
 Every document directory must be readable. Generation stops if discovery fails. A successful run
@@ -284,6 +321,10 @@ See [document naming requirements](Limitations.md#document-filenames) for shared
 ## Contributing
 
 Contributions, documentation improvements, bug reports, and feature requests are welcome through pull requests and GitHub issues.
+
+Run [`Scripts/check-http-clients`](Scripts/check-http-clients) from the repository root to
+generate clients for 128 HTTP configurations. The script uses Python 3 and Swift to compile
+each distinct client and check requests from a separate module.
 
 ## Requirements
 

@@ -4,9 +4,9 @@ extension Configuration.Output.Support {
     /// This support ensures requests conform to the GraphQL over HTTP spec:
     /// https://graphql.github.io/graphql-over-http/draft/#sec-GraphQL-over-HTTP
     ///
-    /// Codegen will use options from `Configuration` to craft Networking APIs specifically to your
-    /// use case. For example, if `persistedOperations` is `nil` the generated
-    /// APIs for creating a GraphQL request will not include those options.
+    /// Only operations that can run over HTTP contribute to the generated API. For example,
+    /// a mutation-only client always uses POST and has no GET encoder or method parameter.
+    /// Without eligible operations, the generator omits HTTP support.
     ///
     /// The default response decoder supplies operation variables when decoding named fragments selected
     /// conditionally with `@include` or `@skip`.
@@ -14,8 +14,9 @@ extension Configuration.Output.Support {
         /// Call this function to create a new `HTTPSupport` instance.
         ///
         /// - Parameters:
-        ///   - enableGETQueries: Pass `true` to enable making `query` operation requests using the HTTP GET
-        ///   method. Passing `false` will ensure all operation requests are made using the HTTP POST method
+        ///   - enableGETQueries: When enabled, queries and supported subscriptions default to GET
+        ///   and accept `method: .post()`. Use `init(query:endpoint:...)` for GET-enabled queries.
+        ///   Otherwise, queries use the same POST initializer as mutations, `init(operation:endpoint:...)`.
         ///   - persistedOperations: By default (`nil`), requests include the full operation document.
         ///   Choose `.automatic()` for servers that support automatic persisted queries or `.registered()`
         ///   for operations registered with the server.

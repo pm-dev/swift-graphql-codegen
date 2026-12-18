@@ -125,10 +125,23 @@ A field of type `[String]` still uses `GraphQLNullable` for its elements.
 
 ### Custom HTTP model conformances
 
-Keep the defaults or include these conformances when HTTP support is enabled.
+The generator checks conformances only for operations it can execute over HTTP.
+Subscriptions count only when `subscriptionSupport` is enabled.
 
 - Response data needs `Decodable` and `Sendable`.
-- Variables need `Encodable` and `Sendable`.
+- If any of these operations declares variables, its variables type needs `Encodable` and `Sendable`.
+
+The generated protocols also accept handwritten operations. Supply `operationName` and `variables`
+even when every generated operation is anonymous or has no variables. For an anonymous operation,
+use `static let operationName: String? = nil`. For an operation without variables, use
+`let variables: Never? = nil`. When the protocol requires `operationIdentifier`, supply a static string.
+
+For APQ, use the lowercase hexadecimal SHA-256 digest of the exact UTF-8 document sent on retry,
+including fragments and whitespace. For registered operations, use the ID in the server's manifest.
+Registered-only handwritten operations can supply the manifest ID without declaring a document.
+With runtime hashing, a handwritten operation can use
+`static let operationIdentifier = computeOperationIdentifier(for: document)` to hash its `document` once.
+With codegen hashing, supply the identifier yourself. Formatting or minification can change the hash.
 
 If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP requirements.
 
