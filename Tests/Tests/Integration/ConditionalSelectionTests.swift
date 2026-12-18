@@ -3,6 +3,22 @@ import Testing
 
 struct ConditionalSelectionTests {
     @Test
+    func retainsDirectiveUsedByNestedSpreadWithUnconditionalSibling() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer($show: Boolean!) { viewer { ...Summary ...Details } }
+            fragment Summary on Viewer { id ...Details @include(if: $show) }
+            fragment Details on Viewer { name }
+            """,
+            schema: """
+            type Query { viewer: Viewer! }
+            type Viewer { id: ID!, name: String! }
+            """
+        )
+        #expect(output.contains(#""show": variables.show"#))
+    }
+
+    @Test
     func preservesConditionalityAcrossNestedTypeConditions() async throws {
         let output = try await CodegenFixture.generate(
             document: """

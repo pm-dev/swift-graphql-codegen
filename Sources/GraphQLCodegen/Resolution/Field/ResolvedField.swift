@@ -1,7 +1,7 @@
 import OrderedCollections
 
 struct ResolvedField {
-    let type: ResolvedFieldType
+    var type: ResolvedFieldType
     let coordinatesByDeprecationReason: OrderedDictionary<String, OrderedSet<String>>
     let description: String?
 

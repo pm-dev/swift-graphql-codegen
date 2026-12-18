@@ -179,7 +179,7 @@ struct SelectionSetResolver {
 }
 
 extension ResolvedSelectionSet {
-    fileprivate mutating func addSelection(_ selection: ResolvedSelection, responseKey: String) throws {
+    mutating func addSelection(_ selection: ResolvedSelection, responseKey: String) throws {
         if let existing = self[responseKey] {
             self[responseKey] = try existing.merging(with: selection)
         } else {

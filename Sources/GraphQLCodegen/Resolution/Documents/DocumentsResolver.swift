@@ -48,6 +48,7 @@ struct DocumentsResolver {
     private func resolveDocuments(
         resolvedFragments: [String: ResolvedFragment]
     ) throws -> [ResolvedDocument] {
+        var expansion = FragmentExpansion(fragments: resolvedFragments)
         var resolvedDocuments: [ResolvedDocument] = []
         for document in documents.documents {
             var resolvedDefinitions: [ResolvedDefinition] = []
@@ -62,12 +63,17 @@ struct DocumentsResolver {
                         documents: documents,
                         markers: markers
                     ).resolve()
+                    let merged = try expansion.resolve(selectionSet)
+                    // An unconditional sibling can satisfy the same response key without
+                    // satisfying a directive inside a separately decoded fragment.
+                    var variables = fragmentDirectiveVariableNames(in: merged)
                     let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
-                            throw Codegen.Error(description: "Unable to resolve fragment \\(name)")
+                            throw Codegen.Error(description: "Unable to resolve fragment \(name)")
                         }
+                        variables.formUnion(fragmentDirectiveVariableNames(in: resolved.resolvedSelectionSet))
                         return resolved.sourceText
                     }
                     let text = ([source] + fragments).joined(separator: "\n")
@@ -77,10 +83,7 @@ struct DocumentsResolver {
                                 operation: operation,
                                 documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
                                 resolvedSelectionSet: selectionSet,
-                                fragmentDirectiveVariableNames: fragmentDirectiveVariableNames(
-                                    in: selectionSet,
-                                    resolvedFragments: resolvedFragments
-                                )
+                                fragmentDirectiveVariableNames: variables
                             )
                         )
                     )
@@ -96,27 +99,16 @@ struct DocumentsResolver {
         return resolvedDocuments
     }
 
-    private func fragmentDirectiveVariableNames(
-        in selectionSet: ResolvedSelectionSet,
-        resolvedFragments: [String: ResolvedFragment]
-    ) -> Set<String> {
-        var names: Set<String> = []
+    private func fragmentDirectiveVariableNames(in selections: ResolvedSelectionSet) -> Set<String> {
         guard decodeResponses || decodeFragments else { return [] }
-        var selectionSets = [(selectionSet, decodeResponses)]
-        var visitedFragments: Set<String> = []
-        while let (selectionSet, decodable) = selectionSets.popLast() {
-            for selection in selectionSet.values {
-                switch selection {
-                case .fragmentSpread(let name, let condition):
-                    if decodable { names.formUnion(condition.directiveVariableNames) }
-                    guard decodeFragments,
-                          visitedFragments.insert(name).inserted,
-                          let fragment = resolvedFragments[name] else { continue }
-                    selectionSets.append((fragment.resolvedSelectionSet, true))
-                case .field(let field, _):
-                    if let nestedSelectionSet = field.type.unwrappedMap() {
-                        selectionSets.append((nestedSelectionSet, decodable))
-                    }
+        var names: Set<String> = []
+        for selection in selections.values {
+            switch selection {
+            case .fragmentSpread(_, let condition):
+                names.formUnion(condition.directiveVariableNames)
+            case .field(let field, _):
+                if let nested = field.type.unwrappedMap() {
+                    names.formUnion(fragmentDirectiveVariableNames(in: nested))
                 }
             }
         }
