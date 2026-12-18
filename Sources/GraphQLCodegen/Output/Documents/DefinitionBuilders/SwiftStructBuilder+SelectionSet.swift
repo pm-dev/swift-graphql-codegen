@@ -97,10 +97,44 @@ extension SwiftStructBuilder {
                 )
             }
         }
+        // Only wire fields belong in synthesized encoding. Membership flags also
+        // depend on directives and are recomputed by the decoder.
+        let preserveMarkers = conformances.includesEncodable || configuration.output.documents.fragments.conformances
+            .includesEncodable
+        if preserveMarkers {
+            for marker in typePlan.markerKeys {
+                addProperty(
+                    description: nil,
+                    deprecation: nil,
+                    isPublic: false,
+                    isStatic: false,
+                    immutable: true,
+                    name: marker,
+                    value: .unassigned(
+                        type: types[.string] + "?",
+                        initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
+                    )
+                )
+            }
+        }
+        if conformances.includesEncodable, typePlan.hasFragments {
+            let indent = configuration.output.indentation.string
+            let keys = selectionSet.compactMap { key, selection -> String? in
+                guard case .field = selection else { return nil }
+                return key
+            } + Array(typePlan.markerKeys)
+            addExtensionMember(
+                ["private enum CodingKeys: \(types[.codingKey]) {"] +
+                    keys.map { indent + "case " + identifier($0) } + ["}"],
+                in: .coding
+            )
+        }
         if conformances.includesDecodable, typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
+                preserveMarkers: preserveMarkers,
+                hasCodingKeys: conformances.includesEncodable && typePlan.hasFragments,
                 hasNonnilTypenameField: hasNonnilTypenameField,
                 configuration: configuration
             )
@@ -161,6 +195,8 @@ extension SwiftStructBuilder {
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
         typePlan: SelectionSetTypePlan,
+        preserveMarkers: Bool,
+        hasCodingKeys: Bool,
         hasNonnilTypenameField: Bool,
         configuration: Configuration
     ) throws {
@@ -177,7 +213,7 @@ extension SwiftStructBuilder {
                 "let container = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"
             )
         }
-        var codingKeysEnum = needsContainer ? SwiftEnumBuilder(
+        var codingKeysEnum = needsContainer && !hasCodingKeys ? SwiftEnumBuilder(
             description: nil,
             isPublic: false,
             name: SwiftTypeIdentifier.codingKeys.source,
@@ -185,6 +221,9 @@ extension SwiftStructBuilder {
         ) : nil
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
+            if preserveMarkers {
+                initializerBody.append("self.\(key) = try container.decodeIfPresent(\(types[.string]).self, forKey: .\(key))")
+            }
         }
         var decodingTypes = types
         decodingTypes.shadowed.formUnion(selectionSet.keys)
@@ -206,7 +245,8 @@ extension SwiftStructBuilder {
                 // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
                 let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.shadowed.contains("Self")
                     && name != identifier("Type") && name != identifier("Protocol")
-                var typeName = (condition == .always ? type : type.required).formatted(qualifiedBySelf: qualify)
+                let optional = condition != .always || field.type.isOptional
+                var typeName = type.required.formatted(qualifiedBySelf: qualify)
                 if isShadowed && !qualify {
                     // Resolve the type outside the expression where a property can hide it.
                     var alias = "__Decoded_\(responseKey)"
@@ -214,7 +254,7 @@ extension SwiftStructBuilder {
                     initializerBody.append("typealias \(alias) = \(typeName)")
                     typeName = alias
                 }
-                let method = condition == .always ? "decode" : "decodeIfPresent"
+                let method = optional ? "decodeIfPresent" : "decode"
                 let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
                 if let nestedSelectionSet,
                    ancestorTypenameFragment(in: nestedSelectionSet) != nil {
