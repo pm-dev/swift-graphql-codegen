@@ -10,6 +10,8 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         var parameterDocumentation: [ParameterDocumentation] = []
     }
 
+    static let ignoreDeprecations = "@diagnose(DeprecatedDeclaration, as: ignored)"
+
     let isPublic: Bool
 
     private let declaration: [String]
@@ -21,7 +23,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     private var nestedTypes: [SwiftTypeBuildable] = []
 
     var deprecationSuppression: String? {
-        hasDeprecatedMembers ? "@diagnose(DeprecatedDeclaration, as: ignored)" : nil
+        hasDeprecatedMembers ? Self.ignoreDeprecations : nil
     }
 
     init(

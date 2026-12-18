@@ -26,6 +26,7 @@ enum SelectionSetError: Error {
 extension SwiftStructBuilder {
     mutating func addSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
+        context: DocumentContext,
         immutable: Bool,
         isPublic: Bool,
         conformances: OrderedSet<String>,
@@ -35,6 +36,7 @@ extension SwiftStructBuilder {
         var configuration = configuration
         configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
         let types = configuration.output.typeNames
+        let source = selectionSet
         let selectionSet = try selectionSet.withSwiftPropertyNames()
 
         var hasNonnilTypenameField = false
@@ -48,7 +50,7 @@ extension SwiftStructBuilder {
                     deprecation: field.deprecation,
                     isPublic: isPublic,
                     isStatic: false,
-                    immutable: immutable,
+                    immutable: immutable || responseKey == "__typename",
                     name: responseKey,
                     value: .unassigned(
                         type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
@@ -56,30 +58,38 @@ extension SwiftStructBuilder {
                             .direct(defaultValue: nil) : nil
                     )
                 )
-            case .fragmentSpread(let fragmentSpreadName, let condition):
-                addProperty(
-                    description: nil,
-                    deprecation: nil,
-                    isPublic: isPublic,
-                    isStatic: false,
-                    immutable: immutable,
-                    name: responseKey,
-                    value: .unassigned(
-                        type: types.fragmentType(fragmentSpreadName) +
-                            (condition == .always ? "" : "?"),
-                        initialized: configuration.output.documents.memberwiseInitializer ?
-                            .direct(defaultValue: nil) : nil
+            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
+                if condition != .always {
+                    addProperty(
+                        description: nil,
+                        deprecation: nil,
+                        isPublic: false,
+                        isStatic: false,
+                        immutable: true,
+                        name: membershipKey(name),
+                        value: .unassigned(
+                            type: types[.bool],
+                            initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
+                        )
                     )
-                )
+                }
+                guard case .fragmentSpread = selection else { continue }
+                guard let target = context.fragments[name] else {
+                    throw Codegen.Error(description: "Missing fragment \(name)")
+                }
+                let projection = FragmentProjectionBuilder(configuration: configuration, fragment: name)
+                let lines = try projection.build(condition: condition, target: target, source: source)
+                addExtensionMember(lines, in: .projections)
             }
         }
         for (responseKey, selection) in selectionSet {
             switch selection {
-            case .fragmentSpread: break
+            case .fragmentSpread, .membership: break
             case .field(let field, _):
                 try addNestedStruct(
                     responseKey: responseKey,
                     for: field.type,
+                    context: context,
                     immutable: immutable,
                     isPublic: isPublic,
                     conformances: conformances,
@@ -100,6 +110,7 @@ extension SwiftStructBuilder {
     private mutating func addNestedStruct(
         responseKey: String,
         for fieldType: ResolvedFieldType,
+        context: DocumentContext,
         immutable: Bool,
         isPublic: Bool,
         conformances: OrderedSet<String>,
@@ -117,6 +128,7 @@ extension SwiftStructBuilder {
             do {
                 try nestedStruct.addSelectionSet(
                     map,
+                    context: context,
                     immutable: immutable,
                     isPublic: isPublic,
                     conformances: conformances,
@@ -137,6 +149,7 @@ extension SwiftStructBuilder {
             try addNestedStruct(
                 responseKey: responseKey,
                 for: innerType,
+                context: context,
                 immutable: immutable,
                 isPublic: isPublic,
                 conformances: conformances,
@@ -214,12 +227,12 @@ extension SwiftStructBuilder {
                 }
                 codingKeysEnum?.addCase(description: nil, deprecation: nil, name: responseKey)
                 initializerBody.append(assignment)
-            case .fragmentSpread: break
+            case .fragmentSpread, .membership: break
             }
         }
         if selectionSet.contains(where: { _, selection in
-            guard case .fragmentSpread(_, let condition) = selection else { return false }
-            return condition.dependsOnDirectiveVariables
+            if case .field = selection { return false }
+            return selection.condition.dependsOnDirectiveVariables
         }) {
             let indentation = configuration.output.indentation.string
             initializerBody.append(contentsOf: [
@@ -232,25 +245,26 @@ extension SwiftStructBuilder {
                 "}",
             ])
         }
-        for (responseKey, selection) in selectionSet {
-            switch selection {
-            case .field: break
-            case .fragmentSpread(let fragmentSpreadName, let condition):
-                let fragmentType = SwiftTypeIdentifier(capitalizing: fragmentSpreadName)
-                let constructor = selectionSet[fragmentType.unescaped] == nil ? types.fragmentType(fragmentSpreadName) : ".init"
-                var assignment = "self.\(identifier(responseKey)) = "
+        var checks: [String] = []
+        for (key, selection) in selectionSet {
+            if case .membership(let path, let condition) = selection {
                 if condition != .always {
-                    if condition.requiresCurrentTypename, !hasNonnilTypenameField {
-                        throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: fragmentSpreadName)
-                    }
-                    assignment.append(fragmentConditionSource(condition) + " ? ")
-                    assignment.append("try \(constructor)(from: decoder) : nil")
-                } else {
-                    assignment.append("try \(constructor)(from: decoder)")
+                    initializerBody.append("self.\(membershipKey(path)) = \(fragmentConditionSource(condition))")
                 }
-                initializerBody.append(assignment)
+                continue
             }
+            guard case .fragmentSpread(let name, let condition) = selection, condition != .always else { continue }
+            if condition.requiresCurrentTypename, !hasNonnilTypenameField {
+                throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: name)
+            }
+            let flag = membershipKey(name)
+            initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
+            checks
+                .append(
+                    "if \(flag), \(key) == nil { throw \(types[.decodingError]).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
+                )
         }
+        initializerBody += checks
         if let codingKeysEnum {
             initializerBody = codingKeysEnum.build(configuration: configuration) + initializerBody
         }
@@ -284,7 +298,7 @@ extension SwiftStructBuilder {
     ) -> String? {
         for selection in selectionSet.values {
             switch selection {
-            case .fragmentSpread(let name, let condition):
+            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition.dependsOnAncestorTypename(levelsUp: levelsUp) { return name }
             case .field(let field, _):
                 guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
@@ -306,6 +320,11 @@ extension ResolvedSelectionSet {
             switch selection {
             case .field:
                 properties[key] = selection
+            case .membership(let path, _):
+                guard names.insert(membershipKey(path)).inserted else {
+                    throw Codegen.Error(description: "Fragment membership conflicts with an alias for \(path).")
+                }
+                properties[key] = selection
             case .fragmentSpread(let fragment, _):
                 let name = SelectionSetTypePlan.fragmentPropertyName(for: fragment)
                 guard names.insert(name).inserted else {
@@ -313,6 +332,9 @@ extension ResolvedSelectionSet {
                     Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
                     Rename the fragment or change the field alias.
                     """)
+                }
+                guard selection.condition == .always || names.insert(membershipKey(fragment)).inserted else {
+                    throw Codegen.Error(description: "Fragment membership conflicts with an alias for ...\(fragment).")
                 }
                 properties[name] = selection
             }

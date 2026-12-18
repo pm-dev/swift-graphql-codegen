@@ -1,6 +1,7 @@
 import OrderedCollections
 
 struct FragmentBuilder {
+    let context: DocumentContext
     let configuration: Configuration
     let document: Document
     let resolvedFragment: ResolvedFragment
@@ -25,6 +26,7 @@ struct FragmentBuilder {
         do {
             try fragmentStruct.addSelectionSet(
                 resolvedFragment.resolvedSelectionSet,
+                context: context,
                 immutable: configuration.output.documents.fragments.immutable,
                 isPublic: isPublic,
                 conformances: OrderedSet(configuration.output.documents.fragments.conformances),

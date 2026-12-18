@@ -25,15 +25,36 @@ struct FragmentExpansion {
         var result = ResolvedSelectionSet()
         for (key, selection) in selections {
             switch selection {
+            case .membership: break
             case .field(var field, let condition):
                 field.type = try field.type.mappingSelectionSets { try resolve($0) }
                 try result.addSelection(.field(field, condition: condition), responseKey: key)
             case .fragmentSpread(let name, let condition):
                 try result.addSelection(selection, responseKey: key)
-                for (responseKey, child) in try resolve(name) {
+                for (responseKey, child) in try resolve(name).scoped(to: name) {
                     let combined = SelectionCondition.all([condition, child.condition])
                     try result.addSelection(child.withCondition(combined), responseKey: responseKey)
                 }
+            }
+        }
+        return result
+    }
+}
+
+extension ResolvedSelectionSet {
+    /// Keep the original membership for each conditional projection even when
+    /// another path supplies the very same fields unconditionally.
+    fileprivate func scoped(to fragment: String) -> Self {
+        var result = self
+        for (key, item) in self {
+            switch item {
+            case .field(var field, let condition):
+                field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
+                result[key] = .field(field, condition: condition)
+            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
+                guard condition != .always else { continue }
+                let path = fragment + "." + name
+                result[path] = .membership(path, condition: condition)
             }
         }
         return result

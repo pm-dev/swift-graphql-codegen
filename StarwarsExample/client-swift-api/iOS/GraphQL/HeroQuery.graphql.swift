@@ -57,23 +57,39 @@ struct HeroQuery: GraphQLQuery {
 
             let __typename: String
 
-            let __jedi: Jedi?
+            let __hasJedi: Bool
 
-            let __droid: Droid?
+            let __hasCharacter: Bool
+
+            let id: ID?
+
+            let name: String?
+
+            let lightSaberColor: String?
+
+            let __hasDroid: Bool
+
+            let primaryFunction: String?
+
+            let `operator`: String?
         }
     }
 }
 
 struct Jedi: Decodable, Sendable, Hashable {
 
-    var __character: Character
+    var id: ID
+
+    var name: String
 
     var lightSaberColor: String
 }
 
 struct Droid: Decodable, Sendable, Hashable {
 
-    var __character: Character
+    var id: ID
+
+    var name: String
 
     var primaryFunction: String?
 
@@ -87,40 +103,91 @@ struct Character: Decodable, Sendable, Hashable {
     var name: String
 }
 
+// MARK: - Fragment projections
+
+extension HeroQuery.Data.Hero {
+    var __asJedi: Jedi? {
+        guard __hasJedi else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name),
+            lightSaberColor: required(self.lightSaberColor)
+        )
+    }
+
+    var __asCharacter: Character? {
+        guard __hasCharacter else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name)
+        )
+    }
+
+    var __asDroid: Droid? {
+        guard __hasDroid else { return nil }
+        func required<T>(_ value: T?) throws -> T {
+            guard let value else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing field")) }
+            return value
+        }
+        return try? .init(
+            id: required(self.id),
+            name: required(self.name),
+            primaryFunction: self.primaryFunction,
+            `operator`: self.`operator`
+        )
+    }
+}
+
+extension Jedi {
+    var __asCharacter: Character {
+        return .init(
+            id: self.id,
+            name: self.name
+        )
+    }
+}
+
+extension Droid {
+    var __asCharacter: Character {
+        return .init(
+            id: self.id,
+            name: self.name
+        )
+    }
+}
+
 // MARK: - Codable
 
 extension HeroQuery.Data.Hero {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case __typename
-        }
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.__typename = try container.decode(String.self, forKey: .__typename)
-        self.__jedi = __typename == "Jedi" ? try Jedi(from: decoder) : nil
-        self.__droid = __typename == "Droid" ? try Droid(from: decoder) : nil
-    }
-}
-
-extension Jedi {
-    init(from decoder: Decoder) throws {
-        enum CodingKeys: CodingKey {
+            case id
+            case name
             case lightSaberColor
-        }
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.lightSaberColor = try container.decode(String.self, forKey: .lightSaberColor)
-        self.__character = try Character(from: decoder)
-    }
-}
-
-extension Droid {
-    init(from decoder: Decoder) throws {
-        enum CodingKeys: CodingKey {
             case primaryFunction
             case `operator`
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.primaryFunction = try container.decode(String?.self, forKey: .primaryFunction)
-        self.`operator` = try container.decode(String?.self, forKey: .`operator`)
-        self.__character = try Character(from: decoder)
+        self.__typename = try container.decode(String.self, forKey: .__typename)
+        self.id = try container.decodeIfPresent(ID.self, forKey: .id)
+        self.name = try container.decodeIfPresent(String.self, forKey: .name)
+        self.lightSaberColor = try container.decodeIfPresent(String.self, forKey: .lightSaberColor)
+        self.primaryFunction = try container.decodeIfPresent(String.self, forKey: .primaryFunction)
+        self.`operator` = try container.decodeIfPresent(String.self, forKey: .`operator`)
+        self.__hasJedi = __typename == "Jedi"
+        self.__hasCharacter = (__typename == "Jedi" || __typename == "Droid")
+        self.__hasDroid = __typename == "Droid"
+        if __hasJedi, __asJedi == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...jedi")) }
+        if __hasCharacter, __asCharacter == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...character")) }
+        if __hasDroid, __asDroid == nil { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing required fields for ...droid")) }
     }
 }

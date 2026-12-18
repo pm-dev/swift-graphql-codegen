@@ -114,6 +114,8 @@ type Viewer implements Named {
   id: ID!
   name: String!
   friends: [Viewer!]!
+  parent: Viewer
+  contacts: [Viewer]
 }
 
 type Subscription {

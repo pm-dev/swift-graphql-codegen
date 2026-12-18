@@ -243,6 +243,7 @@ struct SwiftOutputValidator {
                     source: "Response key: \(responseKey)",
                     documentURL: documentURL
                 )
+            case .membership: break
             case .fragmentSpread(let fragmentName, _):
                 if conformances.contains(where: { SwiftConformanceName(source: $0).includesEncodable }) {
                     throw Codegen.Error(description: """

@@ -1,6 +1,10 @@
 query Value {
-  container: oldValue
+  ...LegacyValue
   ...CurrentValue
+}
+
+fragment LegacyValue on Query {
+  container: oldValue
 }
 
 fragment CurrentValue on Query {

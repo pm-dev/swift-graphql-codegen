@@ -52,7 +52,7 @@ query ShadowedSelf {
 }
 
 query ShadowedResponseTypes {
-  Viewer: viewer {
+  Profile: viewer {
     Friends: friends { id }
     peers: friends { id }
     Peers: id
@@ -80,4 +80,30 @@ query ShadowedFragmentConstructors {
     Label: __typename
     ...Label
   }
+}
+
+query Directory {
+  viewer {
+    ...Names
+    ...Identifiers
+  }
+}
+
+fragment Names on Viewer {
+  parent { name }
+  contacts { name }
+}
+
+fragment Identifiers on Viewer {
+  parent { id }
+  contacts { id }
+}
+
+query SpreadPaths($show: Boolean!) {
+  viewer { ...Summary ...CompanionDetails }
+}
+
+fragment Summary on Viewer {
+  id
+  ...CompanionDetails @include(if: $show)
 }

@@ -54,17 +54,17 @@ final class StarWarsViewModel {
                 return
             }
 
-            if let jedi = hero.__jedi {
+            if let jedi = hero.__asJedi {
                 heroStatus = .succeeded(
-                    "Name: \(jedi.__character.name)\n"
-                        + "ID: \(jedi.__character.id)\n"
+                    "Name: \(jedi.__asCharacter.name)\n"
+                        + "ID: \(jedi.__asCharacter.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Lightsaber: \(jedi.lightSaberColor)"
                 )
-            } else if let droid = hero.__droid {
+            } else if let droid = hero.__asDroid {
                 heroStatus = .succeeded(
-                    "Name: \(droid.__character.name)\n"
-                        + "ID: \(droid.__character.id)\n"
+                    "Name: \(droid.__asCharacter.name)\n"
+                        + "ID: \(droid.__asCharacter.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Primary function: \(droid.primaryFunction ?? "Unknown")\n"
                         + "Operator: \(droid.operator ?? "Unknown")"

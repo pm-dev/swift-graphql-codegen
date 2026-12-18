@@ -66,7 +66,7 @@ struct DocumentsResolver {
                     let merged = try expansion.resolve(selectionSet)
                     // An unconditional sibling can satisfy the same response key without
                     // satisfying a directive inside a separately decoded fragment.
-                    var variables = fragmentDirectiveVariableNames(in: merged)
+                    var variables = fragmentDirectiveVariableNames(in: selectionSet)
                     let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
@@ -82,14 +82,18 @@ struct DocumentsResolver {
                             ResolvedOperation(
                                 operation: operation,
                                 documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
-                                resolvedSelectionSet: selectionSet,
+                                resolvedSelectionSet: merged,
                                 fragmentDirectiveVariableNames: variables
                             )
                         )
                     )
                 case .fragment(let name):
                     guard let fragment = resolvedFragments[name] else { continue }
-                    resolvedDefinitions.append(.fragment(fragment))
+                    resolvedDefinitions.append(.fragment(try ResolvedFragment(
+                        fragment: fragment.fragment,
+                        sourceText: fragment.sourceText,
+                        resolvedSelectionSet: expansion.resolve(name)
+                    )))
                 }
             }
             resolvedDocuments.append(
@@ -104,7 +108,7 @@ struct DocumentsResolver {
         var names: Set<String> = []
         for selection in selections.values {
             switch selection {
-            case .fragmentSpread(_, let condition):
+            case .fragmentSpread(_, let condition), .membership(_, let condition):
                 names.formUnion(condition.directiveVariableNames)
             case .field(let field, _):
                 if let nested = field.type.unwrappedMap() {
@@ -137,7 +141,7 @@ struct DocumentsResolver {
         while let (selectionSet, decodable) = selectionSets.popLast() {
             for selection in selectionSet.values {
                 switch selection {
-                case .fragmentSpread(_, let condition):
+                case .fragmentSpread(_, let condition), .membership(_, let condition):
                     if decodable, condition.dependsOnAncestorTypename() {
                         usage.decodingRequirements.ancestorTypenames = true
                     }
