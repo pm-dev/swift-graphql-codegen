@@ -43,6 +43,15 @@ extension ResolvedFieldType {
         }
     }
 
+    func mappingSelectionSets(_ transform: (ResolvedSelectionSet) throws -> ResolvedSelectionSet) rethrows -> Self {
+        switch self {
+        case .scalar: self
+        case .map(let fields): try .map(transform(fields))
+        case .optional(let inner): try .optional(innerType: inner.mappingSelectionSets(transform))
+        case .list(let inner): try .list(innerType: inner.mappingSelectionSets(transform))
+        }
+    }
+
     func unwrappedMap() -> ResolvedSelectionSet? {
         guard case .map(let nested) = leaf else { return nil }
         return nested
