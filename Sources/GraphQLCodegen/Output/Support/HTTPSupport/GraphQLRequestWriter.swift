@@ -106,10 +106,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 case .POST(let bodyEncoder):
                     urlRequest.url = endpoint
                     urlRequest.httpMethod = "POST"
-                    urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: operation,
-                        automaticPersistedOperationPhase: .persistRequestWithDocument
-                    )
+                    urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
                     urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 return Self(
@@ -128,10 +125,7 @@ struct GraphQLRequestWriter: SupportOutput {
 
                 case .GET(let queryEncoder):
                     urlRequest.url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            operation: operation,
-                            automaticPersistedOperationPhase: .persistRequestWithDocument
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(operation, phase: .retry))
                     )
                     urlRequest.httpMethod = "GET"
                     urlRequest.httpBody = nil
@@ -198,10 +192,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(
-                    operation: operation,
-                    automaticPersistedOperationPhase: automaticPersistedOperations ? .initialRequestWithHash : nil
-                )
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, phase: automaticPersistedOperations ? .initial : nil))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
                 self.endpoint = endpoint
@@ -226,10 +217,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(
-                    operation: operation,
-                    useRegisteredOperation: useRegisteredOperation
-                )
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
                 self.endpoint = endpoint
@@ -251,7 +239,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSingleResponseOperation {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(operation: operation)
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
                 self.endpoint = endpoint
@@ -328,10 +316,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 case .GET(let queryEncoder):
                     persistedOperationRetry = nil
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            operation: query,
-                            automaticPersistedOperationPhase: nil
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: nil))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
@@ -339,18 +324,12 @@ struct GraphQLRequestWriter: SupportOutput {
                     persistedOperationRetry = nil
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: query,
-                        automaticPersistedOperationPhase: nil
-                    )
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: nil))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 case .GETWithAutomaticPersistedOperations(let queryEncoder, let retryPolicy):
                     persistedOperationRetry = retryPolicy.retry
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            operation: query,
-                            automaticPersistedOperationPhase: .initialRequestWithHash
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
@@ -358,10 +337,7 @@ struct GraphQLRequestWriter: SupportOutput {
                     persistedOperationRetry = retryPolicy.retry
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: query,
-                        automaticPersistedOperationPhase: .initialRequestWithHash
-                    )
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, phase: .initial))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
@@ -406,20 +382,14 @@ struct GraphQLRequestWriter: SupportOutput {
                 switch strategy {
                 case .GET(let queryEncoder):
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            query: query,
-                            useRegisteredOperation: useRegisteredOperation
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: query,
-                        useRegisteredOperation: useRegisteredOperation
-                    )
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
@@ -459,13 +429,13 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLQuery {
                 switch strategy {
                 case .GET(let queryEncoder):
-                    let url = endpoint.appending(queryItems: try queryEncoder.encode(query: query))
+                    let url = endpoint.appending(queryItems: try queryEncoder.encode(GraphQLRequestPayload(query)))
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(operation: query)
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
@@ -544,20 +514,14 @@ struct GraphQLRequestWriter: SupportOutput {
                 switch strategy {
                 case .GET(let queryEncoder):
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            operation: subscription,
-                            automaticPersistedOperationPhase: nil
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: subscription,
-                        automaticPersistedOperationPhase: nil
-                    )
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
@@ -593,20 +557,14 @@ struct GraphQLRequestWriter: SupportOutput {
                 switch strategy {
                 case .GET(let queryEncoder):
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(
-                            subscription: subscription,
-                            useRegisteredOperation: useRegisteredOperation
-                        )
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(
-                        operation: subscription,
-                        useRegisteredOperation: useRegisteredOperation
-                    )
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
@@ -636,14 +594,14 @@ struct GraphQLRequestWriter: SupportOutput {
                 switch strategy {
                 case .GET(let queryEncoder):
                     let url = endpoint.appending(
-                        queryItems: try queryEncoder.encode(subscription: subscription)
+                        queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription))
                     )
                     self.urlRequest = \(types[.urlRequest])(url: url)
                     self.urlRequest.httpMethod = "GET"
                 case .POST(let bodyEncoder):
                     self.urlRequest = \(types[.urlRequest])(url: endpoint)
                     self.urlRequest.httpMethod = "POST"
-                    self.urlRequest.httpBody = try bodyEncoder.encode(operation: subscription)
+                    self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription))
                     self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 }
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
@@ -672,10 +630,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSubscription {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(
-                    operation: subscription,
-                    automaticPersistedOperationPhase: nil
-                )
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, phase: nil))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
                 self.endpoint = endpoint
@@ -707,10 +662,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSubscription {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(
-                    operation: subscription,
-                    useRegisteredOperation: useRegisteredOperation
-                )
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
                 self.endpoint = endpoint
@@ -736,7 +688,7 @@ struct GraphQLRequestWriter: SupportOutput {
             ) throws where Operation: GraphQLSubscription {
                 self.urlRequest = \(types[.urlRequest])(url: endpoint)
                 self.urlRequest.httpMethod = "POST"
-                self.urlRequest.httpBody = try bodyEncoder.encode(operation: subscription)
+                self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription))
                 self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
                 self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
                 self.endpoint = endpoint

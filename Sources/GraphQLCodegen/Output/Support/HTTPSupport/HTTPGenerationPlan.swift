@@ -17,6 +17,11 @@ struct HTTPGenerationPlan {
         return allowsUnregisteredOperations
     }
 
+    var registeredOnly: Bool {
+        if case .registered(false) = persistence { return true }
+        return false
+    }
+
     var mode: Mode {
         switch (enablesGETQueries, persistence) {
         case (true, .automatic): .getWithAutomaticPersistence

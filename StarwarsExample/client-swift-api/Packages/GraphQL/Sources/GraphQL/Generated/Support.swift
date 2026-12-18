@@ -265,104 +265,28 @@ public enum JSONValue: Decodable, Sendable {
     }
 }
 
-/// A URLQueryEncoder that encodes an operation into `URLEncodedQueryItem`s
-/// using the spec described at:
-/// https://graphql.github.io/graphql-over-http/draft/#sec-GET
-public struct DefaultURLQueryEncoder: URLQueryEncoder {
-    private let jsonEncoder: JSONEncoder
+/// The GraphQL fields to send, with persistence already applied.
+public struct GraphQLRequestPayload: Encodable {
+    public let operationName: String?
+    public let query: String?
+    public let variables: AnyEncodable?
+    public let extensions: [String: AnyEncodable]?
 
-    public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
-        self.jsonEncoder = jsonEncoder
-    }
-
-    public func encode<Query: GraphQLQuery>(
-        query: Query,
-        useRegisteredOperation: Bool
-    ) throws -> [URLEncodedQueryItem] {
-        try .from(Body(operation: query, useRegisteredOperation: useRegisteredOperation), jsonEncoder: jsonEncoder)
-    }
-
-    public func encode<Subscription: GraphQLSubscription>(
-        subscription: Subscription,
-        useRegisteredOperation: Bool
-    ) throws -> [URLEncodedQueryItem] {
-        try .from(Body(operation: subscription, useRegisteredOperation: useRegisteredOperation), jsonEncoder: jsonEncoder)
-    }
-}
-
-private extension [URLEncodedQueryItem] {
-    static func from(_ body: Body, jsonEncoder: JSONEncoder) throws -> Self {
-        var items = [URLEncodedQueryItem]()
-        if let operationName = body.operationName {
-            items.append(URLEncodedQueryItem(name: "operationName", value: operationName))
-        }
-        if let query = body.query {
-            items.append(URLEncodedQueryItem(name: "query", value: query))
-        }
-        if let variables = body.variables {
-            items.append(
-                URLEncodedQueryItem(
-                    name: "variables",
-                    value: String(decoding: try jsonEncoder.encode(variables), as: UTF8.self)
-                )
-            )
-        }
-        if let extensions = body.extensions {
-            items.append(
-                URLEncodedQueryItem(
-                    name: "extensions",
-                    value: String(decoding: try jsonEncoder.encode(extensions), as: UTF8.self)
-                )
-            )
-        }
-        return items
-    }
-}
-
-/// A HTTPBodyEncoder that encodes an operation into json formatted data
-/// as specified by the spec:
-/// https://graphql.github.io/graphql-over-http/draft/#sec-POST
-public struct JSONBodyEncoder: HTTPBodyEncoder {
-    private let jsonEncoder: JSONEncoder
-
-    public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
-        self.jsonEncoder = jsonEncoder
-    }
-
-    public let contentType = "application/json"
-    public func encode<Operation: GraphQLOperation>(
-        operation: Operation,
-        useRegisteredOperation: Bool
-    ) throws -> Data {
-        try jsonEncoder.encode(
-            Body(operation: operation, useRegisteredOperation: useRegisteredOperation)
-        )
-    }
-}
-
-private struct Body: Encodable {
-    let operationName: String?
-    let query: String?
-    let variables: AnyEncodable?
-    let extensions: [String: AnyEncodable]?
-
-    init<Operation: GraphQLOperation>(
-        operation: Operation,
-        useRegisteredOperation: Bool
-    ) {
-        var extensions = operation.extensions
+    init<Operation: GraphQLOperation>(_ operation: Operation, useRegisteredOperation: Bool) {
+        self.operationName = Operation.operationName
+        self.variables = operation.requestVariables
         if useRegisteredOperation {
-            var registeredExtensions = extensions ?? [:]
-            registeredExtensions["persistedQuery"] = AnyEncodable([
+            self.query = nil
+            var extensions = operation.extensions ?? [:]
+            extensions["persistedQuery"] = AnyEncodable([
                 "version": AnyEncodable(1),
                 "sha256Hash": AnyEncodable(Operation.operationIdentifier)
             ])
-            extensions = registeredExtensions
+            self.extensions = extensions
+        } else {
+            self.query = Operation.document
+            self.extensions = operation.extensions
         }
-        self.operationName = Operation.operationName
-        self.query = useRegisteredOperation ? nil : Operation.document
-        self.variables = operation.requestVariables
-        self.extensions = extensions
     }
 }
 
@@ -430,70 +354,22 @@ public protocol GraphQLMutation: GraphQLSingleResponseOperation {}
 
 public protocol GraphQLSubscription: GraphQLOperation {}
 
-/// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
-public struct URLEncodedQueryItem: Sendable {
-    /// The unencoded parameter name.
-    public let name: String
-
-    /// The unencoded parameter value.
-    public let value: String
-
-    public init(name: String, value: String) {
-        self.name = name
-        self.value = value
-    }
-
-    var percentEncoded: String {
-        let allowedCharacters = CharacterSet(
-            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._"
-        )
-        let name = name.addingPercentEncoding(withAllowedCharacters: allowedCharacters)!
-        let value = value.addingPercentEncoding(withAllowedCharacters: allowedCharacters)!
-        return (name + "=" + value).replacingOccurrences(of: "%20", with: "+")
-    }
-}
-
-/// A `URLQueryEncoder` converts a GraphQL query operation into `URLEncodedQueryItem`s when a GET request.
-/// is being used.
-public protocol URLQueryEncoder {
-
-    /// Encodes a query operation for a GET request.
-    /// - Parameters:
-    ///   query: The query operation to encode.
-    ///   useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-    /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
-    func encode<Query: GraphQLQuery>(
-        query: Query,
-        useRegisteredOperation: Bool
-    ) throws -> [URLEncodedQueryItem]
-
-    /// Encodes a subscription operation for a GET request.
-    /// - Parameters:
-    ///   subscription: The subscription operation to encode.
-    ///   useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-    /// - Returns: An array of `URLEncodedQueryItem`s to be used as the URL's query component.
-    func encode<Subscription: GraphQLSubscription>(
-        subscription: Subscription,
-        useRegisteredOperation: Bool
-    ) throws -> [URLEncodedQueryItem]
-}
-
-/// A `HTTPBodyEncoder` converts a GraphQL operation into the data to be set as the HTTP body
-/// of a POST request.
 public protocol HTTPBodyEncoder {
-
-    /// The value to set as the POST request's "content-type" header.
     var contentType: String { get }
+    func encode(_ payload: GraphQLRequestPayload) throws -> Data
+}
 
-    /// Encodes an operation into body data for a POST request.
-    /// - Parameters:
-    ///   operation: The GraphQL operation to encode.
-    ///   useRegisteredOperation: Whether to send the registered operation hash instead of the full document.
-    /// - Returns: The encoded data to be set as the HTTP body of the POST request.
-    func encode<Operation: GraphQLOperation>(
-        operation: Operation,
-        useRegisteredOperation: Bool
-    ) throws -> Data
+public struct JSONBodyEncoder: HTTPBodyEncoder {
+    public let contentType = "application/json"
+    private let jsonEncoder: JSONEncoder
+
+    public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
+        self.jsonEncoder = jsonEncoder
+    }
+
+    public func encode(_ payload: GraphQLRequestPayload) throws -> Data {
+        try jsonEncoder.encode(payload)
+    }
 }
 
 /// Defaults conform to https://graphql.github.io/graphql-over-http/draft/
@@ -535,6 +411,58 @@ extension URLSession {
         case .executionResult(let executionResult): return executionResult
         case .requestError(let error): throw error
         }
+    }
+}
+
+/// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
+public struct URLEncodedQueryItem: Sendable {
+    /// The unencoded parameter name.
+    public let name: String
+
+    /// The unencoded parameter value.
+    public let value: String
+
+    public init(name: String, value: String) {
+        self.name = name
+        self.value = value
+    }
+
+    var percentEncoded: String {
+        let allowedCharacters = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._"
+        )
+        let name = name.addingPercentEncoding(withAllowedCharacters: allowedCharacters)!
+        let value = value.addingPercentEncoding(withAllowedCharacters: allowedCharacters)!
+        return (name + "=" + value).replacingOccurrences(of: "%20", with: "+")
+    }
+}
+
+public protocol URLQueryEncoder {
+    func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]
+}
+
+public struct DefaultURLQueryEncoder: URLQueryEncoder {
+    private let jsonEncoder: JSONEncoder
+
+    public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
+        self.jsonEncoder = jsonEncoder
+    }
+
+    public func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem] {
+        var items = [URLEncodedQueryItem]()
+        if let operationName = payload.operationName {
+            items.append(URLEncodedQueryItem(name: "operationName", value: operationName))
+        }
+        if let query = payload.query {
+            items.append(URLEncodedQueryItem(name: "query", value: query))
+        }
+        if let variables = payload.variables {
+            items.append(URLEncodedQueryItem(name: "variables", value: String(decoding: try jsonEncoder.encode(variables), as: UTF8.self)))
+        }
+        if let extensions = payload.extensions {
+            items.append(URLEncodedQueryItem(name: "extensions", value: String(decoding: try jsonEncoder.encode(extensions), as: UTF8.self)))
+        }
+        return items
     }
 }
 
@@ -855,20 +783,14 @@ extension GraphQLRequest {
         switch strategy {
         case .GET(let queryEncoder):
             let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(
-                    query: query,
-                    useRegisteredOperation: useRegisteredOperation
-                )
+                queryItems: try queryEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
             )
             self.urlRequest = URLRequest(url: url)
             self.urlRequest.httpMethod = "GET"
         case .POST(let bodyEncoder):
             self.urlRequest = URLRequest(url: endpoint)
             self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(
-                operation: query,
-                useRegisteredOperation: useRegisteredOperation
-            )
+            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation))
             self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
         }
         self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
@@ -886,10 +808,7 @@ extension GraphQLRequest {
     ) throws where Operation: GraphQLSingleResponseOperation {
         self.urlRequest = URLRequest(url: endpoint)
         self.urlRequest.httpMethod = "POST"
-        self.urlRequest.httpBody = try bodyEncoder.encode(
-            operation: operation,
-            useRegisteredOperation: useRegisteredOperation
-        )
+        self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation))
         self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
         self.urlRequest.setValue(accept, forHTTPHeaderField: "accept")
         self.endpoint = endpoint
@@ -922,20 +841,14 @@ extension GraphQLRequest {
         switch strategy {
         case .GET(let queryEncoder):
             let url = endpoint.appending(
-                queryItems: try queryEncoder.encode(
-                    subscription: subscription,
-                    useRegisteredOperation: useRegisteredOperation
-                )
+                queryItems: try queryEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
             )
             self.urlRequest = URLRequest(url: url)
             self.urlRequest.httpMethod = "GET"
         case .POST(let bodyEncoder):
             self.urlRequest = URLRequest(url: endpoint)
             self.urlRequest.httpMethod = "POST"
-            self.urlRequest.httpBody = try bodyEncoder.encode(
-                operation: subscription,
-                useRegisteredOperation: useRegisteredOperation
-            )
+            self.urlRequest.httpBody = try bodyEncoder.encode(GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation))
             self.urlRequest.setValue(bodyEncoder.contentType, forHTTPHeaderField: "content-type")
         }
         self.urlRequest.setValue("text/event-stream", forHTTPHeaderField: "accept")
