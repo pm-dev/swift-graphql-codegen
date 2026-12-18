@@ -59,16 +59,6 @@ struct NodeQuery: GraphQLQuery {
             let __person: Person?
 
             let __service: Service?
-
-            init(from decoder: Decoder) throws {
-                enum CodingKeys: CodingKey {
-                    case __typename
-                }
-                let container = try decoder.container(keyedBy: CodingKeys.self)
-                self.__typename = try container.decode(String.self, forKey: .__typename)
-                self.__person = __typename == "Person" ? try Person(from: decoder) : nil
-                self.__service = __typename == "Service" ? try Service(from: decoder) : nil
-            }
         }
     }
 }
@@ -78,7 +68,39 @@ struct Person: Decodable, Sendable, Hashable {
     var __entityFields: EntityFields
 
     var email: String
+}
 
+struct Service: Decodable, Sendable, Hashable {
+
+    var __entityFields: EntityFields
+
+    var purpose: String?
+
+    var owner: String?
+}
+
+struct EntityFields: Decodable, Sendable, Hashable {
+
+    var id: ID
+
+    var name: String
+}
+
+// MARK: - Codable
+
+extension NodeQuery.Data.Node {
+    init(from decoder: Decoder) throws {
+        enum CodingKeys: CodingKey {
+            case __typename
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.__typename = try container.decode(String.self, forKey: .__typename)
+        self.__person = __typename == "Person" ? try Person(from: decoder) : nil
+        self.__service = __typename == "Service" ? try Service(from: decoder) : nil
+    }
+}
+
+extension Person {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case email
@@ -89,14 +111,7 @@ struct Person: Decodable, Sendable, Hashable {
     }
 }
 
-struct Service: Decodable, Sendable, Hashable {
-
-    var __entityFields: EntityFields
-
-    var purpose: String?
-
-    var owner: String?
-
+extension Service {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case purpose
@@ -107,11 +122,4 @@ struct Service: Decodable, Sendable, Hashable {
         self.owner = try container.decode(String?.self, forKey: .owner)
         self.__entityFields = try EntityFields(from: decoder)
     }
-}
-
-struct EntityFields: Decodable, Sendable, Hashable {
-
-    var id: ID
-
-    var name: String
 }

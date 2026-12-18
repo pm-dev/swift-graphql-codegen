@@ -254,13 +254,7 @@ extension SwiftStructBuilder {
         if let codingKeysEnum {
             initializerBody = codingKeysEnum.build(configuration: configuration) + initializerBody
         }
-        addInitializer(
-            arguments: [
-                "from decoder: \(types[.decoder])",
-            ],
-            body: initializerBody,
-            isThrowing: true
-        )
+        addDecoder(initializerBody, decoderType: types[.decoder], indentation: configuration.output.indentation.string)
     }
 
     private func fragmentConditionSource(_ condition: SelectionCondition) -> String {

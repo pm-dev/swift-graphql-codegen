@@ -110,16 +110,22 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         builder.addNestedType(type)
     }
 
-    mutating func addInitializer(
-        arguments: [String],
-        body: [String],
-        isThrowing: Bool
-    ) {
-        builder.addInitializer(
-            arguments: arguments,
-            body: body,
-            isThrowing: isThrowing
-        )
+    func extensions(in section: ExtensionSection, prefix: String, configuration: Configuration) -> [String] {
+        builder.extensions(in: section, prefix: prefix, configuration: configuration)
+    }
+
+    mutating func addExtensionMember(_ lines: [String], in section: ExtensionSection) {
+        builder.addExtensionMember(lines, in: section)
+    }
+
+    mutating func addDecoder(_ body: [String], decoderType: String, indentation: String) {
+        let access = builder.isPublic ? "public " : ""
+        var lines = [String]()
+        if let suppression = builder.deprecationSuppression { lines.append(suppression) }
+        lines.append("\(access)init(from decoder: \(decoderType)) throws {")
+        lines += body.map { indentation + $0 }
+        lines.append("}")
+        addExtensionMember(lines, in: .coding)
     }
 }
 
