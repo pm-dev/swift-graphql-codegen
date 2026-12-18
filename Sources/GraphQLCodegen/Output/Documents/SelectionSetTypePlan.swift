@@ -55,7 +55,7 @@ struct SelectionSetTypePlan {
             case .fragmentSpread(_, let condition), .membership(_, let condition):
                 if condition != .always {
                     hasConditionalMembership = true
-                    markerKeys.formUnion(condition.markerKeys)
+                    markerKeys.formUnion(condition.markerKeys())
                 }
             }
         }

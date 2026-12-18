@@ -216,11 +216,68 @@ By default, codegen warns when an operation uses a deprecated directive or argum
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
 deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
 
+### Named and inline fragments
+
+Each response key has one stored value, even when several fragments select it.
+The named spread `...details` exposes a read-only projection at `hero.__asDetails`.
+
+```graphql
+query Hero {
+  hero {
+    ...details
+    ... on Human { height }
+    ... on Droid { primaryFunction }
+  }
+}
+fragment details on Character { id name }
+```
+
+```swift
+let details = hero.__asDetails
+switch hero {
+case .human(let human): print(human.height)
+case .droid(let droid): print(droid.primaryFunction)
+case .other(let other): print(other.__typename)
+}
+```
+
+Inline and named fragments merge their fields into the types they apply to. Here,
+`hero.id` and `hero.name` come from `...details`. Read `height` on the Human payload
+and `primaryFunction` on the Droid payload. Only concrete types distinguished
+by the selection get a case. Other implementations, including future ones, share `.other`.
+Selections that never distinguish a concrete type keep a struct.
+
+Stored fields use the mutability setting of the model that owns them, including fields from
+inline fragments. Operation responses default to immutable storage (`responseData.immutable`).
+Named fragments default to mutable storage (`fragments.immutable`). Computed properties,
+type discriminators and internal membership flags are always read-only.
+
+For example, a fragment projection gives you an independent value to edit.
+
+```swift
+var draft = hero.__asDetails
+draft.name = "Leia"
+```
+
+With mutable operation responses, edit the stored fields on a concrete payload and assign
+the case back. Reading `hero.__asDetails` again reflects the edit.
+
+```swift
+if case .human(var human) = hero {
+    human.name = "Leia"
+    hero = .human(human)
+}
+```
+
+The same rule applies to nested selections. If all characters select `companion { id }`
+and only humans select `companion { name }`, `hero.companion` exposes just `id`.
+The Human payload exposes both `id` and `name` on its companion.
+
 ### Conditional selections
 
 When selections of the same object merge, fields contributed only by a conditional branch
 can be absent. Fields selected on every path remain required when the schema requires them.
-See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for when to select `__typename`.
+See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for the fields codegen adds to the operation document.
 
 When a named fragment depends on a variable in `@include` or `@skip`, the generated operation
 provides a `responseDecodingContext` with the effective Boolean values, including defaults.

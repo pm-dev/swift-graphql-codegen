@@ -147,7 +147,7 @@ struct DocumentsResolver {
             for selection in selectionSet.modelSelections {
                 switch selection {
                 case .fragmentSpread(_, let condition), .membership(_, let condition):
-                    if decodable, condition.dependsOnAncestorTypename() {
+                    if decodable, condition.dependsOnAncestor() {
                         usage.decodingRequirements.ancestorTypenames = true
                     }
                 case .field(let field, _):

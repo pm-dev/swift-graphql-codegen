@@ -61,7 +61,7 @@ extension SwiftStructBuilder {
                     condition: condition,
                     target: target,
                     source: source,
-                    typename: payload?.typename
+                    sourceCase: payload
                 )
                 projections.append(lines)
             }
@@ -93,7 +93,7 @@ extension SwiftStructBuilder {
             )
         }
         if conformances.includesDecodable,
-           typePlan.hasConditionalMembership || ancestorTypenameFragment(in: selectionSet) != nil {
+           typePlan.hasConditionalMembership || ancestorFragment(in: selectionSet) != nil {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
@@ -129,7 +129,7 @@ extension SwiftStructBuilder {
         configuration: Configuration
     ) throws {
         let types = configuration.output.typeNames
-        let currentTypenameFragment = ancestorTypenameFragment(in: selectionSet, levelsUp: 0)
+        let currentTypenameFragment = ancestorFragment(in: selectionSet, levelsUp: 0)
         if let currentTypenameFragment, !hasNonnilTypenameField {
             throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: currentTypenameFragment)
         }
@@ -186,11 +186,12 @@ extension SwiftStructBuilder {
                 let method = optional ? "decodeIfPresent" : "decode"
                 let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
                 if let nestedSelectionSet,
-                   ancestorTypenameFragment(in: nestedSelectionSet) != nil {
+                   ancestorFragment(in: nestedSelectionSet) != nil {
                     let parentTypename = currentTypenameFragment == nil ? "nil" :
                         (concreteType.map { "\"\($0)\"" } ?? "__typename")
+                    let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
                     assignment.append(
-                        "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)) { \(decode) }"
+                        "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
                     )
                 } else {
                     assignment.append(decode)
@@ -245,7 +246,13 @@ extension SwiftStructBuilder {
         switch condition {
         case .always: return "true"
         case .never: return "false"
-        case .marker(let key): return "container.contains(.\(key))"
+        case .abstract(let types, let depth):
+            return fragmentConditionSource(.any(types.sorted().map {
+                depth == 0 ? .typename($0) : .ancestorTypename($0, levelsUp: depth)
+            }))
+        case .marker(let key, _, 0): return "container.contains(.\(key))"
+        case .marker(let key, _, let depth):
+            return "GraphQLResponseDecodingContext.ancestorContains(\"\(key)\", levelsUp: \(depth))"
         case .typename(let typename):
             return "__typename == \(SwiftSource(value: typename).singleLineStringLiteral)"
         case .ancestorTypename(let typename, let levelsUp):
@@ -262,18 +269,18 @@ extension SwiftStructBuilder {
         }
     }
 
-    private func ancestorTypenameFragment(
+    private func ancestorFragment(
         in selectionSet: ResolvedSelectionSet,
         levelsUp: Int? = nil
     ) -> String? {
         for selection in selectionSet.modelSelections {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                if condition.dependsOnAncestorTypename(levelsUp: levelsUp) { return name }
+                if condition.dependsOnAncestor(levelsUp: levelsUp, includeMarkers: levelsUp == nil) { return name }
             case .field(let field, _):
                 guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
                 let nextLevelsUp = levelsUp.map { $0 + 1 }
-                if let name = ancestorTypenameFragment(in: nestedSelectionSet, levelsUp: nextLevelsUp) {
+                if let name = ancestorFragment(in: nestedSelectionSet, levelsUp: nextLevelsUp) {
                     return name
                 }
             }

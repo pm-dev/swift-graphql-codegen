@@ -17,7 +17,11 @@ enum ResolvedSelection: Sendable {
 
     func conditioned(by parent: SelectionCondition) -> Self {
         guard parent != .always else { return self }
-        return withCondition(condition.conditioned(by: parent))
+        let combined = condition.conditioned(by: parent)
+        // A sibling can select __typename without selecting the same concrete cases.
+        guard case .field(var field, _) = self, !field.refinements.isEmpty else { return withCondition(combined) }
+        field.refinements = field.refinements.mapValues { .all([parent, $0]) }
+        return .field(field, condition: combined)
     }
 
     func withCondition(_ condition: SelectionCondition) -> Self {

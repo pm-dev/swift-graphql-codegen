@@ -23,8 +23,7 @@ extension ResponseModelBuilder {
             parent = SwiftTypeNames.availableAlias("__Selection", avoiding: types.shadowed)
             builder.addLine("\(access)typealias \(parent) = Self")
         }
-        // The fallback contains only fields selected without a concrete type condition.
-        guard let common = cases.last?.selection else { return builder }
+        let common = selection.commonSelection
         for payload in cases {
             builder.addLine("case \(payload.caseName)(\(identifier(payload.typeName)))")
             var model = makeStruct(name: payload.typeName)
@@ -55,9 +54,7 @@ extension ResponseModelBuilder {
                 target = nil
                 builder.addEmptyLine()
             case .field(let original, _):
-                guard let shared = common[key],
-                      case .field(let field, let condition) = shared,
-                      matching.count == cases.count else { continue }
+                guard let shared = common[key], case .field(let field, let condition) = shared else { continue }
                 if let nested = try nestedType(key, shared) {
                     builder.addNestedType(nested)
                 }

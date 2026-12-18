@@ -102,7 +102,10 @@ interface Character {
   companion: Viewer!
 }
 
-type Human implements Character & WithCompanion {
+interface Pilot { name: String! callSign: String! companion: Viewer! }
+
+type Human implements Character & WithCompanion & Pilot {
+  callSign: String!
   height: Float!
   id: ID!
   name: String!

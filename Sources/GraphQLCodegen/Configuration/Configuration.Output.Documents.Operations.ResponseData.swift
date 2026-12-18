@@ -4,9 +4,8 @@ extension Configuration.Output.Documents.Operations {
         /// Call this function to create a new `ResponseData` instance.
         ///
         /// - Parameters:
-        ///   - immutable: Pass `true` to make data structs immutable, meaning `let` will be used
-        ///   for properties. Pass `false` to make data structs mutable, meaning `var` will be used
-        ///   for properties.
+        ///   - immutable: Pass `true` to use `let` for stored response fields. Computed
+        ///     properties, discriminators and membership flags are always read-only.
         ///   - conformances: A list of protocols each generated `Data` struct will conform to.
         /// - Returns: A new `ResponseData` instance to be passed to the `Operations.operations` factory function.
         public static func responseData(

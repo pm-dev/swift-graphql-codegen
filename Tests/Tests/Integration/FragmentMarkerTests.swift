@@ -5,6 +5,31 @@ import Testing
 
 struct FragmentMarkerTests {
     @Test
+    func omitsMembershipStorageForImpossiblePayloads() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Heroes { heroes { ...PilotDetails ... on Human { height } ... on Droid { serial } } }
+            fragment PilotDetails on Pilot { name }
+            """,
+            schema: """
+            type Query { heroes: [Character!]! }
+            interface Character { id: ID! }
+            interface Pilot { name: String! }
+            type Human implements Character & Pilot { id: ID! name: String! height: Float! }
+            type Droid implements Character { id: ID! serial: String! }
+            """
+        ) {
+            $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
+        }
+        #expect(!output.contains("var name: String? {"))
+        for type in ["Human", "Droid", "Other"] {
+            let declaration = try #require(output.range(of: "struct \(type):"))
+            let fields = output[declaration.upperBound...].prefix { $0 != "}" }
+            #expect(fields.contains("let __matchesPilot: String?") == (type != "Droid"))
+        }
+    }
+
+    @Test
     func distinguishesTypeSuffixFromFragmentScope() async throws {
         let output = try await CodegenFixture.generate(
             document: """

@@ -108,20 +108,29 @@ struct GraphQLResponseWriter: SupportOutput {
         let declaration = decodingRequirements.directiveVariables ? "extension" : "\(accessLevel)enum"
         return """
         \(declaration) GraphQLResponseDecodingContext {
-            private static let ancestorTypenames = \(types[.taskLocal])<[\(types[.string])?]>(wrappedValue: [])
+            private typealias Ancestor = (typename: \(types[.string])?, keys: [\(types[.string])])
+            private static let ancestors = \(types[.taskLocal])<[Ancestor]>(wrappedValue: [])
 
             \(accessLevel)static func withAncestorTypename<Value>(
                 _ typename: \(types[.string])?,
+                keys: [\(types[.string])] = [],
                 _ decode: () throws -> Value
             ) rethrows -> Value {
-                try ancestorTypenames.withValue(ancestorTypenames.get() + [typename], operation: decode)
+                try ancestors.withValue(ancestors.get() + [(typename, keys)], operation: decode)
+            }
+
+            private static func ancestor(levelsUp: \(types[.int])) -> Ancestor? {
+                let stack = ancestors.get()
+                let index = stack.count - levelsUp
+                return stack.indices.contains(index) ? stack[index] : nil
             }
 
             \(accessLevel)static func ancestorTypename(levelsUp: \(types[.int])) -> \(types[.string])? {
-                let ancestors = ancestorTypenames.get()
-                let index = ancestors.count - levelsUp
-                guard ancestors.indices.contains(index) else { return nil }
-                return ancestors[index]
+                ancestor(levelsUp: levelsUp)?.typename
+            }
+
+            \(accessLevel)static func ancestorContains(_ key: \(types[.string]), levelsUp: \(types[.int])) -> \(types[.bool]) {
+                ancestor(levelsUp: levelsUp)?.keys.contains(key) == true
             }
         }
 
