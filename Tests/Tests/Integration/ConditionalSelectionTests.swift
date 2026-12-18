@@ -3,19 +3,53 @@ import Testing
 
 struct ConditionalSelectionTests {
     @Test
-    func retainsDirectiveUsedByNestedSpreadWithUnconditionalSibling() async throws {
+    func preservesDescriptionsOnStructAndEnumFragments() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { viewer { ...Summary ...Details } }
-            fragment Summary on Viewer { id ...Details @include(if: $show) }
-            fragment Details on Viewer { name }
+            query Hero { hero { ...Details } }
+            "Character information."
+            fragment Details on Character { ...Identity ... on Human { height } }
+            "Display name."
+            fragment Identity on Character { name }
             """,
             schema: """
-            type Query { viewer: Viewer! }
-            type Viewer { id: ID!, name: String! }
+            type Query { hero: Character! }
+            interface Character { name: String! }
+            type Human implements Character { name: String! height: Float! }
+            type Droid implements Character { name: String! }
             """
         )
-        #expect(output.contains(#""show": variables.show"#))
+        #expect(output.contains("/// Character information.\nenum Details:"))
+        #expect(output.contains("/// Display name.\nstruct Identity:"))
+    }
+
+    @Test(arguments: [true, false])
+    func mutabilityFollowsTheOwnerOfStoredFields(immutable: Bool) async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Hero { hero { ...Details ... on Human { height } } }
+            fragment Details on Character { name }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { name: String! }
+            type Human implements Character { name: String! height: Float! }
+            type Droid implements Character { name: String! }
+            """
+        ) {
+            $0.output.documents.operations.responseData.immutable = immutable
+            $0.output.documents.fragments.immutable = !immutable
+        }
+        let response = immutable ? "let" : "var"
+        let fragment = immutable ? "var" : "let"
+        let details = try #require(output.range(of: "struct Details:"))
+        let operation = output[..<details.lowerBound]
+        #expect(operation.contains("\(response) height: Double\n"))
+        #expect(operation.contains("\(response) name: String\n"))
+        #expect(output[details.upperBound...].contains("\(fragment) name: String\n"))
+        #expect(output.contains("let __typename: String"))
+        #expect(output.contains("var name: String {"))
+        #expect(!output.contains("var height: Double?"))
     }
 
     @Test
@@ -40,17 +74,22 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("let name: String?"))
+        #expect(!output.contains("var name:"))
+        #expect(output.contains("let name: String"))
+        #expect(output.contains("case human(Human)"))
+        #expect(output.contains("case other(Other)"))
+        #expect(!output.contains("case droid"))
+        #expect(!output.contains("__asHuman"))
     }
 
-    @Test
-    func insertsTypenameForNamedFragmentSpreadInsideConditionalType() async throws {
+    @Test(arguments: ["__typename", ""])
+    func preservesConditionalityForNamedFragmentSpread(typename: String) async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment CharacterFields on Character { name }
 
             query Hero {
-              hero {
+              hero { \(typename)
                 ... on Human {
                   ...CharacterFields
                 }
@@ -64,38 +103,11 @@ struct ConditionalSelectionTests {
             type Droid implements Character { name: String! }
             """
         )
+
         #expect(output.contains("hero { __typename"))
-    }
-
-    @Test
-    func preservesConditionalityForNamedFragmentSpread() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            fragment CharacterFields on Character { name }
-
-            query Hero {
-              hero {
-                __typename
-                ... on Human {
-                  ...CharacterFields
-                }
-              }
-            }
-            """,
-            schema: """
-            type Query { hero: Character! }
-            interface Character { name: String! }
-            type Human implements Character { name: String! }
-            type Droid implements Character { name: String! }
-            """
-        )
-
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(
-            output.contains(
-                "__hasCharacterFields = __typename == \"Human\""
-            )
-        )
+        #expect(output.contains("var __asCharacterFields: CharacterFields {"))
+        #expect(output.contains("return value.__asCharacterFields"))
         #expect(!output.contains("responseDecodingContext"))
     }
 
@@ -179,7 +191,7 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func tracksAncestorTypenamesWithoutDirectiveVariables() async throws {
+    func omitsAncestorTrackingForConditionsResolvedByResponseCases() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             query Hero {
@@ -201,10 +213,7 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift"
         )
 
-        #expect(output.contains("enum GraphQLResponseDecodingContext"))
-        #expect(output.contains("static func withAncestorTypename"))
-        #expect(!output.contains("directiveVariables"))
-        #expect(!output.contains("graphQLResponseDecodingContext"))
+        #expect(!output.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test
@@ -322,15 +331,14 @@ struct ConditionalSelectionTests {
         """))
     }
 
-    @Test
-    func preservesParentTypenameWhenConditionalFragmentsAppearInMergedObjectSelections() async throws {
+    @Test(arguments: ["__typename", ""])
+    func preservesConditionalFragmentInMergedChild(typename: String) async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }
 
             query Hero($includeDetails: Boolean!) {
-              hero {
-                __typename
+              hero { \(typename)
                 companion { id }
                 ... on Human {
                   companion {
@@ -349,14 +357,12 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("""
-        companion = try GraphQLResponseDecodingContext.withAncestorTypename(__typename) { \
-        try container.decode(Companion.self, forKey: .companion) }
-        """))
-        #expect(output.contains("""
-        (GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human" && \
-        fragmentDecodingContext.directiveVariables["includeDetails"] == true)
-        """))
+        #expect(output.contains("hero { __typename"))
+        let human = try #require(output.range(of: "struct Human:"))
+        let other = try #require(output.range(of: "struct Other:"))
+        #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
+        #expect(!output[other.upperBound...].contains("let name: String?"))
+        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -394,19 +400,13 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("var __asViewerEnvelope: ViewerEnvelope?"))
-        #expect(output.contains("""
-        companion = try GraphQLResponseDecodingContext.withAncestorTypename(__typename) { \
-        try container.decode(Companion.self, forKey: .companion) }
-        """))
-        #expect(output.contains("""
-        __hasViewerEnvelope = GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 1) == "Human"
-        """))
+        #expect(!output.contains("var __asViewerEnvelope: ViewerEnvelope?"))
+        #expect(output.contains("var __asViewerEnvelope: ViewerEnvelope {"))
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
     }
 
     @Test
-    func preservesAncestorTypenameAcrossMultipleNestedObjectSelections() async throws {
+    func resolvesAncestorTypeAndPreservesNestedFragmentDirective() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }
@@ -435,37 +435,11 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(output.contains("GraphQLResponseDecodingContext.withAncestorTypename(__typename)"))
-        #expect(output.contains("GraphQLResponseDecodingContext.withAncestorTypename(nil)"))
-        #expect(output.contains("GraphQLResponseDecodingContext.ancestorTypename(levelsUp: 2) == \"Human\""))
-    }
-
-    @Test
-    func insertsParentTypenameForConditionalFragmentsInMergedObjectSelections() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            fragment ViewerFields on Viewer { name }
-
-            query Hero($includeDetails: Boolean!) {
-              hero {
-                companion { id }
-                ... on Human {
-                  companion {
-                    ...ViewerFields @include(if: $includeDetails)
-                  }
-                }
-              }
-            }
-            """,
-            schema: """
-            type Query { hero: Character! }
-            interface Character { companion: Viewer! }
-            type Human implements Character { companion: Viewer! }
-            type Droid implements Character { companion: Viewer! }
-            type Viewer { id: ID!, name: String! }
-            """
-        )
-        #expect(output.contains("hero { __typename"))
+        let human = try #require(output.range(of: "struct Human:"))
+        let other = try #require(output.range(of: "struct Other:"))
+        #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
+        #expect(!output[other.upperBound...].contains("let name: String?"))
+        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -494,11 +468,10 @@ struct ConditionalSelectionTests {
             """
         )
 
+        #expect(!output.contains("var name: String? {"))
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains("""
-        ((__typename == "Human" && fragmentDecodingContext.directiveVariables["includeHuman"] == true) || \
-        (__typename == "Droid" && fragmentDecodingContext.directiveVariables["hideDroid"] != true))
-        """))
+        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["includeHuman"] == true"#))
+        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["hideDroid"] != true"#))
     }
 
     @Test

@@ -52,7 +52,6 @@ struct DefaultsQuery {
     }
 
     struct Data: Decodable, Sendable, Hashable {
-
         let defaults: Int
     }
 }

@@ -1,13 +1,8 @@
-enum ExtensionSection: String, CaseIterable {
-    case projections = "Fragment projections"
-    case coding = "Codable"
-}
-
 protocol SwiftTypeBuildable {
-    func extensions(in section: ExtensionSection, prefix: String, configuration: Configuration) -> [String]
+    func extensions(prefix: String, configuration: Configuration) -> [String]
     func build(configuration: Configuration) -> [String]
 }
 
 extension SwiftTypeBuildable {
-    func extensions(in _: ExtensionSection, prefix _: String, configuration _: Configuration) -> [String] { [] }
+    func extensions(prefix _: String, configuration _: Configuration) -> [String] { [] }
 }

@@ -231,6 +231,10 @@ struct SwiftOutputValidator {
                 )
             }
         }
+        for payload in selectionSet.responseCases {
+            let name = SwiftTypeIdentifier(capitalizing: payload.typeName)
+            localTypes[name] = NestedTypeSource(description: "Response case: \(payload.typeName)", responseKey: nil)
+        }
         let typesVisibleInScope = visibleNestedTypes.merging(localTypes) { _, local in local }
         for (responseKey, selection) in selectionSet {
             switch selection {

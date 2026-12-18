@@ -54,22 +54,23 @@ final class StarWarsViewModel {
                 return
             }
 
-            if let jedi = hero.__asJedi {
+            switch hero {
+            case .jedi(let jedi):
                 heroStatus = .succeeded(
-                    "Name: \(jedi.__asCharacter.name)\n"
-                        + "ID: \(jedi.__asCharacter.id)\n"
+                    "Name: \(jedi.name)\n"
+                        + "ID: \(jedi.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Lightsaber: \(jedi.lightSaberColor)"
                 )
-            } else if let droid = hero.__asDroid {
+            case .droid(let droid):
                 heroStatus = .succeeded(
-                    "Name: \(droid.__asCharacter.name)\n"
-                        + "ID: \(droid.__asCharacter.id)\n"
+                    "Name: \(droid.name)\n"
+                        + "ID: \(droid.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Primary function: \(droid.primaryFunction ?? "Unknown")\n"
                         + "Operator: \(droid.operator ?? "Unknown")"
                 )
-            } else {
+            case .other:
                 heroStatus = .failed("The server returned an unsupported hero type: \(hero.__typename).")
             }
         } catch is CancellationError {

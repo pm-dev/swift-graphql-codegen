@@ -1,0 +1,128 @@
+import OrderedCollections
+
+struct ResponseCase: Sendable {
+    /// A nil typename represents all other implementations.
+    let typename: String?
+    let caseName: String
+    let typeName: String
+    let selection: ResolvedSelectionSet
+    let specializedFields: Set<String>
+    let markerKeys: OrderedSet<String>
+}
+
+extension ResolvedSelectionSet {
+    var responseCases: [ResponseCase] {
+        guard case .field(let field, _) = self["__typename"] else { return [] }
+        return field.responseCases
+    }
+
+    /// Ancestor conditions resolved by a case need no runtime decoding context.
+    var modelSelections: [ResolvedSelection] {
+        let cases = responseCases
+        guard let fallback = cases.last else { return Array(values) }
+        var selections = Array(fallback.selection.values)
+        for payload in cases.dropLast() {
+            for (key, item) in payload.selection {
+                // Shared child models are already covered by the fallback.
+                if case .field = item, !payload.specializedFields.contains(key), fallback.selection[key] != nil { continue }
+                selections.append(item)
+            }
+        }
+        return selections
+    }
+
+    /// Plan only after merging every spread. Validation, model generation and
+    /// fragment projections then consume the same cases.
+    func planningCases() -> Self {
+        var planned = mapValues { item in
+            guard case .field(var field, let condition) = item else { return item }
+            field.type = field.type.mappingSelectionSets { $0.planningCases() }
+            return ResolvedSelection.field(field, condition: condition)
+        }
+        guard case .field(var discriminator, let availability) = self["__typename"],
+              !discriminator.refinements.isEmpty else { return planned }
+        let names = discriminator.refinements
+        // Keep the case name independent of any nested types introduced by field aliases.
+        var caseNames = Set<String>()
+        var typeNames = Set(compactMap { key, item -> String? in
+            guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { return nil }
+            return key.capitalizedFirst
+        })
+        typeNames.insert(SwiftTypeIdentifier.codingKeys.unescaped)
+        let fallbackMatch = TypeMatch(typename: nil, names: names)
+        let specialized = Set(compactMap { key, item -> String? in
+            guard case .field(let field, _) = item,
+                  let child = field.type.unwrappedMap(),
+                  fallbackMatch.resolve(item.condition, depth: 0) == .never || child.dependsOnParent(at: 1) else { return nil }
+            return key
+        })
+        let markers = OrderedSet(values.flatMap { $0.condition.markerKeys })
+        discriminator.responseCases = (names.map(Optional.some) + [nil]).map { typename in
+            let match = TypeMatch(typename: typename, names: names)
+            var fields = ResolvedSelectionSet()
+            for (key, item) in planned {
+                let condition = match.resolve(item.condition, depth: 0)
+                guard condition != .never else { continue }
+                if specialized.contains(key), case .field(var field, _) = self[key] {
+                    field.type = field.type.mappingSelectionSets { $0.specializing(match, depth: 1).planningCases() }
+                    fields[key] = .field(field, condition: condition)
+                } else {
+                    fields[key] = item.withCondition(condition)
+                }
+            }
+            let preferred = typename?.capitalizedFirst ?? "Other"
+            let caseName = SwiftTypeNames.availableAlias(
+                preferred.prefix(1).lowercased() + preferred.dropFirst(),
+                avoiding: caseNames
+            )
+            let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames)
+            caseNames.insert(caseName)
+            typeNames.insert(typeName)
+            return ResponseCase(
+                typename: typename,
+                caseName: identifier(caseName),
+                typeName: typeName,
+                selection: fields,
+                specializedFields: typename == nil ? [] : specialized,
+                markerKeys: markers
+            )
+        }
+        planned["__typename"] = .field(discriminator, condition: availability)
+        return planned
+    }
+
+    private func dependsOnParent(at depth: Int) -> Bool {
+        values.contains { item in
+            if item.condition.dependsOnAncestorTypename(levelsUp: depth) { return true }
+            guard case .field(let field, _) = item else { return false }
+            return field.type.unwrappedMap()?.dependsOnParent(at: depth + 1) == true
+        }
+    }
+
+    private func specializing(_ match: TypeMatch, depth: Int) -> Self {
+        compactMapValues { item in
+            let condition = match.resolve(item.condition, depth: depth)
+            guard condition != .never else { return nil }
+            guard case .field(var field, _) = item else { return item.withCondition(condition) }
+            field.type = field.type.mappingSelectionSets { $0.specializing(match, depth: depth + 1) }
+            return .field(field, condition: condition)
+        }
+    }
+}
+
+private struct TypeMatch {
+    let typename: String?
+    let names: OrderedSet<String>
+
+    func resolve(_ condition: SelectionCondition, depth: Int) -> SelectionCondition {
+        switch condition {
+        case .typename(let name) where depth == 0,
+             .ancestorTypename(let name, levelsUp: depth):
+            if let typename { return name == typename ? .always : .never }
+            return names.contains(name) ? .never : condition
+        case .and(let parts): return .all(parts.map { resolve($0, depth: depth) })
+        case .or(let parts): return .any(parts.map { resolve($0, depth: depth) })
+        default: return condition
+        }
+    }
+}

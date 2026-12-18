@@ -16,11 +16,8 @@ struct SwiftFileWriter {
             lines.append(contentsOf: type.build(configuration: configuration))
             lines.append("")
         }
-        for section in ExtensionSection.allCases {
-            let extensions = types.flatMap { $0.extensions(in: section, prefix: "", configuration: configuration) }
-            if !extensions.isEmpty {
-                lines += ["// MARK: - \(section.rawValue)", ""] + extensions
-            }
+        for type in types {
+            lines += type.extensions(prefix: "", configuration: configuration)
         }
         if let lastLine = lines.last, lastLine.isEmpty {
             lines.removeLast()

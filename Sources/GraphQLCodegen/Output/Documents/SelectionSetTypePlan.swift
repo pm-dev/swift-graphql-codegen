@@ -15,19 +15,31 @@ struct SelectionSetTypePlan {
         "__as" + fragment.capitalizedFirst
     }
 
+    static func reserveFragmentProperty(for fragment: String, in names: inout Set<String>) throws -> String {
+        let name = fragmentPropertyName(for: fragment)
+        guard names.insert(name).inserted else {
+            throw Codegen.Error(description: """
+            Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
+            Rename the fragment or change the field alias.
+            """)
+        }
+        return name
+    }
+
     let declarations: [Declaration]
     let fields: [ResolvedField]
-    let hasFragments: Bool
+    let hasConditionalMembership: Bool
     let markerKeys: OrderedSet<String>
 
     init<S: Sequence>(
         selectionSet: ResolvedSelectionSet,
-        conformances: S
+        conformances: S,
+        markerKeys: OrderedSet<String> = []
     ) where S.Element == String {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
-        var hasFragments = false
-        var markerKeys: OrderedSet<String> = []
+        var hasConditionalMembership = false
+        var markerKeys = markerKeys
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, _):
@@ -40,13 +52,11 @@ struct SelectionSetTypePlan {
                         )
                     )
                 }
-            case .fragmentSpread(_, let condition) where condition != .always:
-                hasFragments = true
-                markerKeys.formUnion(condition.markerKeys)
-            case .membership(_, let condition):
-                hasFragments = true
-                markerKeys.formUnion(condition.markerKeys)
-            case .fragmentSpread: break
+            case .fragmentSpread(_, let condition), .membership(_, let condition):
+                if condition != .always {
+                    hasConditionalMembership = true
+                    markerKeys.formUnion(condition.markerKeys)
+                }
             }
         }
         if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in
@@ -56,7 +66,13 @@ struct SelectionSetTypePlan {
         }
         self.declarations = declarations
         self.fields = fields
-        self.hasFragments = hasFragments
+        self.hasConditionalMembership = hasConditionalMembership
         self.markerKeys = markerKeys
+    }
+}
+
+extension Configuration.Output.Documents {
+    func preservesMarkers(for conformances: OrderedSet<String>) -> Bool {
+        conformances.includesEncodable || fragments.conformances.includesEncodable
     }
 }

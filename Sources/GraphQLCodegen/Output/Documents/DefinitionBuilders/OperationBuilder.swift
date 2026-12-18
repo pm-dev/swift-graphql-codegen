@@ -249,26 +249,19 @@ struct OperationBuilder {
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {
-        var structBuilder = SwiftStructBuilder(
-            description: nil,
-            isPublic: isPublic,
-            name: SwiftTypeIdentifier.data.source,
-            conformances: configuration.output.documents.operations.responseData.conformances
-                .map(types.conformance)
+        let options = configuration.output.documents.operations.responseData
+        let models = ResponseModelBuilder(
+            context: context,
+            configuration: configuration,
+            immutable: options.immutable,
+            conformances: OrderedSet(options.conformances)
         )
         do {
-            try structBuilder.addSelectionSet(
-                resolvedOperation.resolvedSelectionSet,
-                context: context,
-                immutable: configuration.output.documents.operations.responseData.immutable,
-                isPublic: isPublic,
-                conformances: OrderedSet(configuration.output.documents.operations.responseData.conformances),
-                configuration: configuration
-            )
+            let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
+            operationStruct.addNestedType(data)
         } catch let error as SelectionSetError {
             throw error.diagnostic(in: document, definition: "operation '\(operation.ast.name?.value ?? "")'")
         }
-        operationStruct.addNestedType(structBuilder)
     }
 }
 

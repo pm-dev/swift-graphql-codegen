@@ -3,6 +3,35 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
+    func qualifiesTypesShadowedByAliasesInDecodersAndProjections() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer($show: Boolean!) {
+              hero { __typename String: name ... on Human { height } }
+              result { String: __typename DecodingError: __typename ...Details @include(if: $show) }
+            }
+            fragment Details on Named { name }
+            """,
+            schema: """
+            type Query { hero: Named! result: Result! }
+            interface Named { name: String! }
+            type Human implements Named { name: String! height: Float! }
+            type Droid implements Named { name: String! }
+            type Post { title: String! }
+            union Result = Human | Post
+            """
+        ) {
+            $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
+            $0.output.documents.fragments.conformances = ["Codable", "Sendable"]
+        }
+        #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
+        #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
+        #expect(output.contains("throw Swift.DecodingError.dataCorrupted(Swift.DecodingError.Context("))
+        #expect(output.contains("guard let value else { throw Swift.DecodingError.dataCorrupted("))
+        #expect(output.contains("if __hasDetails, __asDetails == nil { throw Swift.DecodingError.dataCorrupted("))
+    }
+
+    @Test
     func qualifiesScalarMetatypesShadowedByResponseProperties() async throws {
         let output = try await CodegenFixture.generate(
             document: """

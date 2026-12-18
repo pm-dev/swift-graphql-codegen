@@ -87,7 +87,7 @@ struct DocumentsResolver {
                             ResolvedOperation(
                                 operation: operation,
                                 documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
-                                resolvedSelectionSet: merged,
+                                resolvedSelectionSet: merged.planningCases(),
                                 fragmentDirectiveVariableNames: variables
                             )
                         )
@@ -97,7 +97,7 @@ struct DocumentsResolver {
                     resolvedDefinitions.append(.fragment(try ResolvedFragment(
                         fragment: fragment.fragment,
                         sourceText: fragment.sourceText,
-                        resolvedSelectionSet: expansion.resolve(name)
+                        resolvedSelectionSet: expansion.resolve(name).planningCases()
                     )))
                 }
             }
@@ -144,7 +144,7 @@ struct DocumentsResolver {
         }
 
         while let (selectionSet, decodable) = selectionSets.popLast() {
-            for selection in selectionSet.values {
+            for selection in selectionSet.modelSelections {
                 switch selection {
                 case .fragmentSpread(_, let condition), .membership(_, let condition):
                     if decodable, condition.dependsOnAncestorTypename() {

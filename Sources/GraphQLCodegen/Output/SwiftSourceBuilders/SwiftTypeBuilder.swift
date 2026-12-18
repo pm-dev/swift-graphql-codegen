@@ -18,7 +18,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     private var hasDeprecatedMembers = false
     private var propertyInitializer = Initializer()
     private let name: String
-    private var members: [ExtensionSection: [[String]]] = [:]
+    private var extensionMembers: [String] = []
     private var contents: [String] = []
     private var nestedTypes: [SwiftTypeBuildable] = []
 
@@ -52,24 +52,22 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         nestedTypes.append(builder)
     }
 
-    mutating func addExtensionMember(_ lines: [String], in section: ExtensionSection) {
-        members[section, default: []].append(lines)
+    mutating func addExtensionMember(_ lines: [String]) {
+        if !extensionMembers.isEmpty { extensionMembers.append("") }
+        extensionMembers += lines
     }
 
-    func extensions(in section: ExtensionSection, prefix: String, configuration: Configuration) -> [String] {
+    func extensions(prefix: String, configuration: Configuration) -> [String] {
         let path = prefix + name
         let indent = configuration.output.indentation.string
         var lines: [String] = []
-        if let group = members[section] {
+        if !extensionMembers.isEmpty {
             lines.append("extension \(path) {")
-            for member in group {
-                if lines.count > 1 { lines.append("") }
-                lines += member.map { $0.isEmpty ? "" : indent + $0 }
-            }
+            lines += extensionMembers.map { $0.isEmpty ? "" : indent + $0 }
             lines += ["}", ""]
         }
         for nested in nestedTypes {
-            lines += nested.extensions(in: section, prefix: path + ".", configuration: configuration)
+            lines += nested.extensions(prefix: path + ".", configuration: configuration)
         }
         return lines
     }

@@ -20,7 +20,6 @@ struct FavoriteEpisodeChangedSubscription: GraphQLSubscription {
     }
 
     struct Data: Decodable, Sendable, Hashable {
-
         let favoriteEpisodeChanged: GraphQLEnum<Episode>
     }
 }

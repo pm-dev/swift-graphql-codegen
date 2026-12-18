@@ -4,6 +4,12 @@ struct SwiftTypeNames: Sendable {
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
+    func shadowing(_ names: some Sequence<String>) -> Self {
+        var types = self
+        types.shadowed.formUnion(names)
+        return types
+    }
+
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
         return shadowed.contains(name) ? qualifiedName(name, in: type.module) : name
@@ -44,15 +50,19 @@ struct SwiftTypeNames: Sendable {
 }
 
 extension SwiftTypeNames {
+    static func availableAlias(_ preferred: String, avoiding reservedNames: Set<String>) -> String {
+        var alias = preferred
+        while reservedNames.contains(alias) { alias.append("_") }
+        return alias
+    }
+
     static func resolveFragmentAliases(
         for shadowedFragments: Set<SwiftTypeIdentifier>,
         reserving reservedNames: Set<String>
     ) -> [SwiftTypeIdentifier: String] {
         var aliases: [SwiftTypeIdentifier: String] = [:]
         for fragment in shadowedFragments {
-            var alias = "__\(fragment.unescaped)Fragment"
-            while reservedNames.contains(alias) { alias.append("_") }
-            aliases[fragment] = alias
+            aliases[fragment] = availableAlias("__\(fragment.unescaped)Fragment", avoiding: reservedNames)
         }
         return aliases
     }

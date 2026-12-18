@@ -1,123 +1,87 @@
-import OrderedCollections
-
-enum SelectionSetError: Error {
-    case fragmentSpreadNeedsTypename(fragmentSpread: String)
-    case selectionSetNeedsTypename(field: String, fragmentSpread: String)
-
-    func diagnostic(in document: Document, definition: String) -> Codegen.Error {
-        let location: String
-        let fragment: String
-        switch self {
-        case .fragmentSpreadNeedsTypename(let spread):
-            location = "on \(definition)"
-            fragment = spread
-        case .selectionSetNeedsTypename(let field, let spread):
-            location = "in selection set under the '\(field)' field"
-            fragment = spread
-        }
-        return Codegen.Error(description: """
-        \(document.url)
-        '__typename' needed \(location).
-        Select an unconditional, unaliased '__typename' here to resolve '...\(fragment)'.
-        """)
-    }
-}
-
 extension SwiftStructBuilder {
     mutating func addSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
-        context: DocumentContext,
-        immutable: Bool,
-        isPublic: Bool,
-        conformances: OrderedSet<String>,
-        configuration: Configuration
+        payload: ResponseCase? = nil,
+        using models: ResponseModelBuilder
     ) throws {
-        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
-        var configuration = configuration
-        configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
+        let conformances = models.conformances
+        let isPublic = models.isPublic
+        let typePlan = SelectionSetTypePlan(
+            selectionSet: selectionSet,
+            conformances: conformances,
+            markerKeys: payload?.markerKeys ?? []
+        )
+        var models = models
+        models.configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
+        let configuration = models.configuration
         let types = configuration.output.typeNames
         let source = selectionSet
-        let selectionSet = try selectionSet.withSwiftPropertyNames()
+        var selectionSet = try selectionSet.withSwiftPropertyNames()
+        var projections: [[String]] = []
+        if let typename = payload?.typename {
+            selectionSet.removeValue(forKey: "__typename")
+            let access = isPublic ? "public " : ""
+            projections.append(["\(access)var __typename: \(types[.string]) { \"\(typename)\" }"])
+        }
 
-        var hasNonnilTypenameField = false
+        let initialized: PropertyValue.Initialized? = configuration.output.documents
+            .memberwiseInitializer ? .direct(defaultValue: nil) : nil
+        let hasNonnilTypenameField = selectionSet["__typename"]?.condition == .always
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, let condition):
-                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == .always)
                 let conditionalField = condition == .always ? field : field.asOptional()
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
                     isPublic: isPublic,
                     isStatic: false,
-                    immutable: immutable || responseKey == "__typename",
+                    immutable: models.immutable || responseKey == "__typename",
                     name: responseKey,
                     value: .unassigned(
                         type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
-                        initialized: configuration.output.documents.memberwiseInitializer ?
-                            .direct(defaultValue: nil) : nil
-                    )
+                        initialized: initialized
+                    ),
+                    separated: field.description?.isEmpty == false || field.deprecation != nil
                 )
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition != .always {
-                    addProperty(
-                        description: nil,
-                        deprecation: nil,
-                        isPublic: false,
-                        isStatic: false,
-                        immutable: true,
-                        name: membershipKey(name),
-                        value: .unassigned(
-                            type: types[.bool],
-                            initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
-                        )
-                    )
+                    addMembershipProperty(membershipKey(name), type: types[.bool], initialized: initialized)
                 }
                 guard case .fragmentSpread = selection else { continue }
-                guard let target = context.fragments[name] else {
+                guard let target = models.context.fragments[name] else {
                     throw Codegen.Error(description: "Missing fragment \(name)")
                 }
-                let projection = FragmentProjectionBuilder(configuration: configuration, fragment: name)
-                let lines = try projection.build(condition: condition, target: target, source: source)
-                addExtensionMember(lines, in: .projections)
+                let projection = SelectionProjectionBuilder(
+                    configuration: configuration,
+                    preserveMarkers: configuration.output.documents.fragments.conformances.includesEncodable
+                )
+                let lines = try projection.fragment(
+                    named: name,
+                    condition: condition,
+                    target: target,
+                    source: source,
+                    typename: payload?.typename
+                )
+                projections.append(lines)
             }
         }
-        for (responseKey, selection) in selectionSet {
-            switch selection {
-            case .fragmentSpread, .membership: break
-            case .field(let field, _):
-                try addNestedStruct(
-                    responseKey: responseKey,
-                    for: field.type,
-                    context: context,
-                    immutable: immutable,
-                    isPublic: isPublic,
-                    conformances: conformances,
-                    configuration: configuration
-                )
+        for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
+            if let nested = try models.nestedType(key, selection) {
+                addNestedType(nested)
             }
         }
         // Only wire fields belong in synthesized encoding. Membership flags also
         // depend on directives and are recomputed by the decoder.
-        let preserveMarkers = conformances.includesEncodable || configuration.output.documents.fragments.conformances
-            .includesEncodable
+        let preserveMarkers = configuration.output.documents.preservesMarkers(for: conformances)
         if preserveMarkers {
             for marker in typePlan.markerKeys {
-                addProperty(
-                    description: nil,
-                    deprecation: nil,
-                    isPublic: false,
-                    isStatic: false,
-                    immutable: true,
-                    name: marker,
-                    value: .unassigned(
-                        type: types[.string] + "?",
-                        initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
-                    )
-                )
+                addMembershipProperty(marker, type: types[.string] + "?", initialized: initialized)
             }
         }
-        if conformances.includesEncodable, typePlan.hasFragments {
+        addComputedProperties(projections)
+        let hasCodingKeys = conformances.includesEncodable && typePlan.hasConditionalMembership
+        if hasCodingKeys {
             let indent = configuration.output.indentation.string
             let keys = selectionSet.compactMap { key, selection -> String? in
                 guard case .field = selection else { return nil }
@@ -125,71 +89,34 @@ extension SwiftStructBuilder {
             } + Array(typePlan.markerKeys)
             addExtensionMember(
                 ["private enum CodingKeys: \(types[.codingKey]) {"] +
-                    keys.map { indent + "case " + identifier($0) } + ["}"],
-                in: .coding
+                    keys.map { indent + "case " + identifier($0) } + ["}"]
             )
         }
-        if conformances.includesDecodable, typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil {
+        if conformances.includesDecodable,
+           typePlan.hasConditionalMembership || ancestorTypenameFragment(in: selectionSet) != nil {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
                 preserveMarkers: preserveMarkers,
-                hasCodingKeys: conformances.includesEncodable && typePlan.hasFragments,
-                hasNonnilTypenameField: hasNonnilTypenameField,
+                hasCodingKeys: hasCodingKeys,
+                hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
+                concreteType: payload?.typename,
                 configuration: configuration
             )
         }
     }
 
-    private mutating func addNestedStruct(
-        responseKey: String,
-        for fieldType: ResolvedFieldType,
-        context: DocumentContext,
-        immutable: Bool,
-        isPublic: Bool,
-        conformances: OrderedSet<String>,
-        configuration: Configuration
-    ) throws {
-        switch fieldType {
-        case .scalar: break
-        case .map(let map):
-            var nestedStruct = SwiftStructBuilder(
-                description: nil,
-                isPublic: isPublic,
-                name: SwiftTypeIdentifier(capitalizing: responseKey).source,
-                conformances: conformances.map(configuration.output.typeNames.conformance)
-            )
-            do {
-                try nestedStruct.addSelectionSet(
-                    map,
-                    context: context,
-                    immutable: immutable,
-                    isPublic: isPublic,
-                    conformances: conformances,
-                    configuration: configuration
-                )
-            } catch {
-                switch error as? SelectionSetError {
-                case .fragmentSpreadNeedsTypename(let fragmentSpread):
-                    throw SelectionSetError.selectionSetNeedsTypename(
-                        field: responseKey,
-                        fragmentSpread: fragmentSpread
-                    )
-                case .none, .selectionSetNeedsTypename: throw error
-                }
-            }
-            addNestedType(nestedStruct)
-        case .list(let innerType), .optional(let innerType):
-            try addNestedStruct(
-                responseKey: responseKey,
-                for: innerType,
-                context: context,
-                immutable: immutable,
-                isPublic: isPublic,
-                conformances: conformances,
-                configuration: configuration
-            )
-        }
+    private mutating func addMembershipProperty(_ name: String, type: String, initialized: PropertyValue.Initialized?) {
+        addProperty(
+            description: nil,
+            deprecation: nil,
+            isPublic: false,
+            isStatic: false,
+            immutable: true,
+            name: name,
+            value: .unassigned(type: type, initialized: initialized),
+            separated: false
+        )
     }
 
     private mutating func addDecodableInitializer(
@@ -198,6 +125,7 @@ extension SwiftStructBuilder {
         preserveMarkers: Bool,
         hasCodingKeys: Bool,
         hasNonnilTypenameField: Bool,
+        concreteType: String?,
         configuration: Configuration
     ) throws {
         let types = configuration.output.typeNames
@@ -219,14 +147,15 @@ extension SwiftStructBuilder {
             name: SwiftTypeIdentifier.codingKeys.source,
             conformances: [types[.codingKey]]
         ) : nil
+        let decodingTypes = types.shadowing(selectionSet.keys)
+        let decodingError = decodingTypes[.decodingError]
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
             if preserveMarkers {
-                initializerBody.append("self.\(key) = try container.decodeIfPresent(\(types[.string]).self, forKey: .\(key))")
+                initializerBody
+                    .append("self.\(key) = try container.decodeIfPresent(\(decodingTypes[.string]).self, forKey: .\(key))")
             }
         }
-        var decodingTypes = types
-        decodingTypes.shadowed.formUnion(selectionSet.keys)
         let propertyNames = Set(selectionSet.keys.map(identifier))
         var decodingSelections = Array(selectionSet)
         if currentTypenameFragment != nil,
@@ -258,7 +187,8 @@ extension SwiftStructBuilder {
                 let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
                 if let nestedSelectionSet,
                    ancestorTypenameFragment(in: nestedSelectionSet) != nil {
-                    let parentTypename = currentTypenameFragment == nil ? "nil" : "__typename"
+                    let parentTypename = currentTypenameFragment == nil ? "nil" :
+                        (concreteType.map { "\"\($0)\"" } ?? "__typename")
                     assignment.append(
                         "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)) { \(decode) }"
                     )
@@ -278,7 +208,7 @@ extension SwiftStructBuilder {
             initializerBody.append(contentsOf: [
                 "guard let fragmentDecodingContext = " +
                     "decoder.userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext else {",
-                "\(indentation)throw \(types[.decodingError]).dataCorrupted(\(types[.decodingError]).Context(",
+                "\(indentation)throw \(decodingError).dataCorrupted(\(decodingError).Context(",
                 "\(indentation)\(indentation)codingPath: decoder.codingPath,",
                 "\(indentation)\(indentation)debugDescription: \"Conditional fragments require operation directive variables.\"",
                 "\(indentation)))",
@@ -301,7 +231,7 @@ extension SwiftStructBuilder {
             initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
             checks
                 .append(
-                    "if \(flag), \(key) == nil { throw \(types[.decodingError]).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
+                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
                 )
         }
         initializerBody += checks
@@ -336,7 +266,7 @@ extension SwiftStructBuilder {
         in selectionSet: ResolvedSelectionSet,
         levelsUp: Int? = nil
     ) -> String? {
-        for selection in selectionSet.values {
+        for selection in selectionSet.modelSelections {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition.dependsOnAncestorTypename(levelsUp: levelsUp) { return name }
@@ -353,7 +283,7 @@ extension SwiftStructBuilder {
 }
 
 extension ResolvedSelectionSet {
-    fileprivate func withSwiftPropertyNames() throws -> Self {
+    func withSwiftPropertyNames() throws -> Self {
         var names = Set(keys)
         var properties = Self()
         for (key, selection) in self {
@@ -366,13 +296,7 @@ extension ResolvedSelectionSet {
                 }
                 properties[key] = selection
             case .fragmentSpread(let fragment, _):
-                let name = SelectionSetTypePlan.fragmentPropertyName(for: fragment)
-                guard names.insert(name).inserted else {
-                    throw Codegen.Error(description: """
-                    Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
-                    Rename the fragment or change the field alias.
-                    """)
-                }
+                let name = try SelectionSetTypePlan.reserveFragmentProperty(for: fragment, in: &names)
                 guard selection.condition == .always || names.insert(membershipKey(fragment)).inserted else {
                     throw Codegen.Error(description: "Fragment membership conflicts with an alias for ...\(fragment).")
                 }

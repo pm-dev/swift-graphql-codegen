@@ -3,6 +3,7 @@ import OrderedCollections
 struct ResolvedField {
     /// Only a discriminator carries the concrete types distinguished by this selection.
     var refinements: OrderedSet<String> = []
+    var responseCases: [ResponseCase] = []
     var type: ResolvedFieldType
     let coordinatesByDeprecationReason: OrderedDictionary<String, OrderedSet<String>>
     let description: String?
@@ -63,7 +64,7 @@ struct ResolvedField {
 }
 
 extension ResolvedFieldType {
-    fileprivate func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
+    func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
         switch self {
         case .scalar(let name, let isEnum):
             let typeName = SwiftTypeIdentifier(swiftName: name).source

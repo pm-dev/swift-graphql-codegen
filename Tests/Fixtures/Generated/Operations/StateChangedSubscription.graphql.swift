@@ -19,7 +19,6 @@ struct StateChangedSubscription: GraphQLSubscription {
     }
 
     struct Data: Decodable, Sendable, Hashable {
-
         let stateChanged: GraphQLEnum<State>
     }
 }
