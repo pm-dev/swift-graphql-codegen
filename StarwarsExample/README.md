@@ -6,9 +6,9 @@ Each client contains its own `StarwarsExample.xcodeproj` and uses the shared Gra
 All three clients preserve source formatting by default. They opt into two different server features.
 
 - The plugin and CLI clients set `output.support.httpSupport.persistedOperations.strategy` to `"automatic"`
-  for `/graphql`. Remove the `persistedOperations` object and regenerate to send full documents to that endpoint.
-- The Swift API client uses `.registered(allowUnregisteredOperations: true)` and generates the manifest
-  for `/graphql-registered`.
+  for `/graphql` and use the default runtime hashing. Remove the `persistedOperations` object and regenerate to send full documents to that endpoint.
+- The Swift API client uses `.registered(allowUnregisteredOperations: true, operationIdentifierGeneration: .codegen)`.
+  It embeds the hashes, retains the documents for fallback, and generates the manifest for `/graphql-registered`.
   If you change the document formatting, [regenerate and deploy the manifest](server/README.md#development)
   so the server recognizes the new IDs.
 
