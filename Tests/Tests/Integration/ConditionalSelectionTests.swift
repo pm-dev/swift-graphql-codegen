@@ -44,28 +44,27 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func requiresTypenameForNamedFragmentSpreadInsideConditionalType() async {
-        await expectCodegenError(containing: "'__typename' needed in selection set under the 'hero' field") {
-            try await CodegenFixture.generate(
-                document: """
-                fragment CharacterFields on Character { name }
+    func insertsTypenameForNamedFragmentSpreadInsideConditionalType() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            fragment CharacterFields on Character { name }
 
-                query Hero {
-                  hero {
-                    ... on Human {
-                      ...CharacterFields
-                    }
-                  }
+            query Hero {
+              hero {
+                ... on Human {
+                  ...CharacterFields
                 }
-                """,
-                schema: """
-                type Query { hero: Character! }
-                interface Character { name: String! }
-                type Human implements Character { name: String! }
-                type Droid implements Character { name: String! }
-                """
-            )
-        }
+              }
+            }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { name: String! }
+            type Human implements Character { name: String! }
+            type Droid implements Character { name: String! }
+            """
+        )
+        #expect(output.contains("hero { __typename"))
     }
 
     @Test
@@ -442,32 +441,31 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func requiresParentTypenameForConditionalFragmentsInMergedObjectSelections() async {
-        await expectCodegenError(containing: "'__typename' needed in selection set under the 'hero' field") {
-            try await CodegenFixture.generate(
-                document: """
-                fragment ViewerFields on Viewer { name }
+    func insertsParentTypenameForConditionalFragmentsInMergedObjectSelections() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            fragment ViewerFields on Viewer { name }
 
-                query Hero($includeDetails: Boolean!) {
-                  hero {
-                    companion { id }
-                    ... on Human {
-                      companion {
-                        ...ViewerFields @include(if: $includeDetails)
-                      }
-                    }
+            query Hero($includeDetails: Boolean!) {
+              hero {
+                companion { id }
+                ... on Human {
+                  companion {
+                    ...ViewerFields @include(if: $includeDetails)
                   }
                 }
-                """,
-                schema: """
-                type Query { hero: Character! }
-                interface Character { companion: Viewer! }
-                type Human implements Character { companion: Viewer! }
-                type Droid implements Character { companion: Viewer! }
-                type Viewer { id: ID!, name: String! }
-                """
-            )
-        }
+              }
+            }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { companion: Viewer! }
+            type Human implements Character { companion: Viewer! }
+            type Droid implements Character { companion: Viewer! }
+            type Viewer { id: ID!, name: String! }
+            """
+        )
+        #expect(output.contains("hero { __typename"))
     }
 
     @Test

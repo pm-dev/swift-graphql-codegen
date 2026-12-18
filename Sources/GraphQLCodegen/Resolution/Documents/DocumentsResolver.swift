@@ -14,8 +14,11 @@ struct DocumentsResolver {
     let decodeFragments: Bool
 
     func resolve() throws -> ResolvedDocuments {
-        let resolvedFragments = try resolveFragments()
-        let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments)
+        // All fragments can share a response object. Operations are independent
+        // and can reuse aliases allocated by other operations.
+        var reserved = documents.responseAliases
+        let resolvedFragments = try resolveFragments(reserving: &reserved)
+        let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments, reserving: reserved)
         let usage = try usage(in: resolvedDocuments)
         return try ResolvedDocuments(
             documents: resolvedDocuments,
@@ -25,10 +28,10 @@ struct DocumentsResolver {
         )
     }
 
-    private func resolveFragments() throws -> [String: ResolvedFragment] {
+    private func resolveFragments(reserving reserved: inout Set<String>) throws -> [String: ResolvedFragment] {
         var resolvedFragments: [String: ResolvedFragment] = [:]
         for (name, fragment) in documents.referencedFragments.sorted(by: { $0.key < $1.key }) {
-            let markers = FragmentMarkers(fragmentName: name)
+            let markers = FragmentMarkers(fragmentName: name, reserving: reserved)
             let selectionSet = try SelectionSetResolver(
                 onType: schema.fragmentType(fragment.ast),
                 selectionSet: fragment.ast.selectionSet,
@@ -36,6 +39,7 @@ struct DocumentsResolver {
                 documents: documents,
                 markers: markers
             ).resolve()
+            reserved.formUnion(markers.allocated)
             resolvedFragments[name] = ResolvedFragment(
                 fragment: fragment,
                 sourceText: markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start),
@@ -46,7 +50,8 @@ struct DocumentsResolver {
     }
 
     private func resolveDocuments(
-        resolvedFragments: [String: ResolvedFragment]
+        resolvedFragments: [String: ResolvedFragment],
+        reserving reserved: Set<String>
     ) throws -> [ResolvedDocument] {
         var expansion = FragmentExpansion(fragments: resolvedFragments)
         var resolvedDocuments: [ResolvedDocument] = []
@@ -55,7 +60,7 @@ struct DocumentsResolver {
             for definition in document.definitions {
                 switch definition {
                 case .operation(let operation):
-                    let markers = FragmentMarkers()
+                    let markers = FragmentMarkers(reserving: reserved)
                     let selectionSet = try SelectionSetResolver(
                         onType: .OBJECT(schema.operationType(operation)),
                         selectionSet: operation.ast.selectionSet,

@@ -29,23 +29,9 @@ endpoint or a saved introspection response as the schema source. Codegen rejects
 
 ### Fragments that depend on a concrete type
 
-Select `__typename` on the object whose type determines whether the fragment applies.
-For example, if `hero` can be a human or a droid, select it alongside the spread.
-
-```graphql
-query Hero {
-  hero {
-    __typename
-    ...HumanDetails
-  }
-}
-
-fragment HumanDetails on Human { name }
-```
-
-Keep `__typename` unconditional and unaliased for concrete type checks. Codegen rejects aliases
-that reuse the key, such as `__typename: name`. For ambiguous interface and union conditions,
-codegen automatically adds an aliased `__typename` selection to indicate whether the fragment matches.
+Codegen adds an unconditional, unaliased `__typename` where the response distinguishes concrete types.
+It adds aliases such as `__matchesNamed: __typename` for server-determined interface or union membership.
+Regenerate persisted operation manifests when these additions change an operation document.
 
 ### Duplicate fragment names or properties
 

@@ -4,6 +4,28 @@ import GraphQLCodegen
 import Testing
 
 struct FragmentMarkerTests {
+    @Test
+    func distinguishesTypeSuffixFromFragmentScope() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Search { result { ...Special ...Details } }
+            fragment Special on Named_Details { label }
+            fragment Details on Result { ...Label }
+            fragment Label on Named { name }
+            """,
+            schema: """
+            interface Named { name: String! }
+            interface Named_Details { label: String! }
+            type User implements Named { name: String! }
+            type Post implements Named_Details { label: String! }
+            union Result = User | Post
+            type Query { result: Result! }
+            """
+        )
+        #expect(output.contains("container.contains(.__matchesNamed_Details)"))
+        #expect(output.contains("container.contains(.__matchesNamed_Details_2)"))
+    }
+
     @Test(arguments: [true, false])
     func manifestMatchesRewrittenOperation(minified: Bool) async throws {
         let fixture = try CodegenFixture(
@@ -17,7 +39,7 @@ struct FragmentMarkerTests {
             documents: [
                 "Search.graphql": """
                 query Search {
-                  result { __gql_0: __typename # 🌙
+                  result { __matchesNamed: __typename # 🌙
                     ...Label }
                 }
                 query Viewer { user { ...Label } }
@@ -40,12 +62,12 @@ struct FragmentMarkerTests {
         let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: url))
         let search = try #require(manifest.operations.first { $0.name == "Search" })
         let viewer = try #require(manifest.operations.first { $0.name == "Viewer" })
-        #expect(!viewer.body.contains("__gql_"))
-        #expect(search.body.contains(minified ? "___gql_0:__typename" : "___gql_0: __typename"))
+        #expect(!viewer.body.contains("__matches"))
+        #expect(search.body.contains(minified ? "__matchesNamed_2:__typename" : "__matchesNamed_2: __typename"))
         #expect(search.body.contains("🌙") == !minified)
         #expect(search.id == SHA256.hash(data: Data(search.body.utf8)).map { String(format: "%02x", $0) }.joined())
         let source = try String(contentsOf: fixture.operationsDirectory.appending(path: "Search.graphql.swift"), encoding: .utf8)
         #expect(source.contains(search.body.replacingOccurrences(of: "\n", with: "\n    ")))
-        #expect(source.contains("container.contains(.___gql_0)"))
+        #expect(source.contains("container.contains(.__matchesNamed_2)"))
     }
 }
