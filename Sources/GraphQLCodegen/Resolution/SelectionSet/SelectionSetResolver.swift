@@ -13,7 +13,7 @@ struct SelectionSetResolver {
 
         var condition: SelectionCondition {
             switch self {
-            case .abstract(let names): SelectionCondition.any(names.sorted().map(SelectionCondition.typename))
+            case .abstract(let names): .abstract(names)
             case .typename(let name): .typename(name)
             case .always: .always
             }
@@ -31,7 +31,7 @@ struct SelectionSetResolver {
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
     /// https://spec.graphql.org/September2026/#sec-Field-Collection
     func resolve() throws -> ResolvedSelectionSet {
-        var refinements = OrderedSet<String>()
+        var refinements = OrderedDictionary<String, SelectionCondition>()
         var result = try collect(
             refinements: &refinements,
             selectionSet: selectionSet,
@@ -55,7 +55,7 @@ struct SelectionSetResolver {
     }
 
     private func collect(
-        refinements: inout OrderedSet<String>,
+        refinements: inout OrderedDictionary<String, SelectionCondition>,
         selectionSet: GraphQLAST.SelectionSet,
         onType: Schema.SelectionSet,
         typeCondition: TypeCondition,
@@ -110,7 +110,7 @@ struct SelectionSetResolver {
                     fragmentType: fragmentType,
                     onType: onType
                 )
-                if case .typename(let concrete) = fragmentTypeCondition { refinements.append(concrete) }
+                if case .typename(let concrete) = fragmentTypeCondition { refinements[concrete] = .always }
                 let match: SelectionCondition
                 if hasAbstractAncestor || fragmentTypeCondition.isAbstract {
                     // Let the server decide membership, including for types added after generation.
@@ -119,7 +119,11 @@ struct SelectionSetResolver {
                         on: fragmentType.name
                     )
                     markerByType[fragmentType.name] = key
-                    match = .marker(key)
+                    if case .abstract(let types) = fragmentTypeCondition, !hasAbstractAncestor {
+                        match = .marker(key, matching: types)
+                    } else {
+                        match = .marker(key, matching: nil)
+                    }
                 } else {
                     match = fragmentTypeCondition.condition
                 }
@@ -130,7 +134,7 @@ struct SelectionSetResolver {
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
                 let nested = nestedTypeCondition(typeCondition, fragmentType: fragmentType, onType: onType)
-                if case .typename(let concrete) = nested { refinements.append(concrete) }
+                if case .typename(let concrete) = nested { refinements[concrete] = .always }
                 let fragmentGroupedSelections = try collect(
                     refinements: &refinements,
                     selectionSet: inlineFragment.selectionSet,

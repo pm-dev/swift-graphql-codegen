@@ -53,6 +53,38 @@ struct ConditionalSelectionTests {
     }
 
     @Test
+    func commonChildIncludesOnlySelectionsIndependentOfParentType() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Hero {
+              hero {
+                ... on Character { companion { id } }
+                ... on Human { companion { name } }
+                ... on Droid { companion { name } }
+              }
+            }
+            """,
+            schema: """
+            type Query { hero: Character! }
+            interface Character { companion: Viewer! }
+            type Human implements Character { companion: Viewer! }
+            type Droid implements Character { companion: Viewer! }
+            type Viewer { id: ID! name: String! }
+            """
+        )
+
+        #expect(output.contains("var companion: Companion {"))
+        let human = try #require(output.range(of: "struct Human:"))
+        let droid = try #require(output.range(of: "struct Droid:"))
+        let other = try #require(output.range(of: "struct Other:"))
+        #expect(output[human.upperBound..<droid.lowerBound].contains("let name: String"))
+        #expect(output[droid.upperBound..<other.lowerBound].contains("let name: String"))
+        let common = output[other.upperBound...]
+        #expect(common.contains("let id: ID"))
+        #expect(!common.contains("let name:"))
+    }
+
+    @Test
     func preservesConditionalityAcrossNestedTypeConditions() async throws {
         let output = try await CodegenFixture.generate(
             document: """

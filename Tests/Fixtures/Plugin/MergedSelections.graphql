@@ -186,3 +186,16 @@ query ConditionalRoster($show: Boolean!) {
   heroes { id }
   ...Roster @include(if: $show)
 }
+
+query Crew {
+  ...Roster
+  heroes {
+    ...CharacterDetails
+    ...PilotDetails
+    ... on Pilot { companion { pilotName: name } }
+    companion { id }
+    ... on Droid { serialNumber }
+  }
+}
+
+fragment PilotDetails on Pilot { name callSign companion { ...CompanionDetails } }

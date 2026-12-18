@@ -31,7 +31,7 @@ struct SelectionProjectionBuilder {
         condition: SelectionCondition,
         target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
-        typename: String?
+        sourceCase: ResponseCase?
     ) throws -> [String] {
         let optional = condition != .always
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
@@ -41,7 +41,13 @@ struct SelectionProjectionBuilder {
         if optional { lines.append(indent + "guard \(membershipKey(name)) else { return nil }") }
         var scoped = self
         scoped.fragmentScope = name
-        let value = try scoped.projectPayload(target, from: source, typename: typename, prefix: optional ? "self." : "", depth: 1)
+        let value = try scoped.projectPayload(
+            target,
+            from: source,
+            sourceCase: sourceCase,
+            prefix: optional ? "self." : "",
+            depth: 1
+        )
         if value.isThrowing {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
@@ -78,15 +84,15 @@ struct SelectionProjectionBuilder {
     private func projectPayload(
         _ target: ResolvedSelectionSet,
         from source: ResolvedSelectionSet,
-        typename: String?,
+        sourceCase: ResponseCase?,
         prefix: String,
         depth: Int
     ) throws -> Expression {
         let cases = target.responseCases
-        let payload = cases.first { $0.typename == typename } ?? cases.last
+        let payload = cases.first { $0.typename == sourceCase?.typename } ?? cases.last
         var fields = payload?.selection ?? target
         if payload?.typename != nil { fields.removeValue(forKey: "__typename") }
-        let value = try construct(fields, from: source, prefix: prefix, depth: depth, payload: payload)
+        let value = try construct(fields, from: source, prefix: prefix, depth: depth, payload: payload, sourceCase: sourceCase)
         guard let payload else { return value }
         return Expression(source: ".\(payload.caseName)(\(value.source))", isThrowing: value.isThrowing)
     }
@@ -96,7 +102,8 @@ struct SelectionProjectionBuilder {
         from source: ResolvedSelectionSet,
         prefix: String,
         depth: Int,
-        payload: ResponseCase?
+        payload: ResponseCase?,
+        sourceCase: ResponseCase?
     ) throws -> Expression {
         let space = String(repeating: indent, count: depth)
         var arguments: [String] = []
@@ -144,7 +151,8 @@ struct SelectionProjectionBuilder {
                 markerKeys: payload?.markerKeys ?? []
             )
             for marker in plan.markerKeys {
-                arguments.append("\(marker): \(prefix)\(marker)")
+                let value = sourceCase?.markerKeys.contains(marker) == false ? "nil" : prefix + marker
+                arguments.append("\(marker): \(value)")
             }
         }
         let compact = ".init(" + arguments.joined(separator: ", ") + ")"
@@ -170,7 +178,7 @@ struct SelectionProjectionBuilder {
             guard let stored = source.unwrappedMap() else { throw Codegen.Error(description: "Missing nested selection") }
             let cases = stored.responseCases
             if cases.isEmpty {
-                return try projectPayload(fields, from: stored, typename: nil, prefix: value + ".", depth: depth)
+                return try projectPayload(fields, from: stored, sourceCase: nil, prefix: value + ".", depth: depth)
             }
             let space = String(repeating: indent, count: depth)
             // Evaluate a potentially throwing field access under the projection's outer try.
@@ -180,7 +188,7 @@ struct SelectionProjectionBuilder {
                 let expression = try projectPayload(
                     fields,
                     from: payload.selection,
-                    typename: payload.typename,
+                    sourceCase: payload,
                     prefix: "item\(depth).",
                     depth: depth + 2
                 )

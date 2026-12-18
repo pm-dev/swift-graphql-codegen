@@ -31,6 +31,21 @@ extension ResolvedSelectionSet {
         return selections
     }
 
+    /// Even the fallback may have interface-specific fields. Exclude all type
+    /// refinements when computing the fields available on the enum itself.
+    var commonSelection: Self {
+        specializing(.common, depth: 0)
+    }
+
+    private var specializedKeys: Set<String> {
+        Set(compactMap { key, item -> String? in
+            guard case .field(let field, _) = item,
+                  let child = field.type.unwrappedMap(),
+                  TypeMatch.common.resolve(item.condition, depth: 0) == .never || child.dependsOnParent(at: 1) else { return nil }
+            return key
+        })
+    }
+
     /// Plan only after merging every spread. Validation, model generation and
     /// fragment projections then consume the same cases.
     func planningCases() -> Self {
@@ -41,7 +56,7 @@ extension ResolvedSelectionSet {
         }
         guard case .field(var discriminator, let availability) = self["__typename"],
               !discriminator.refinements.isEmpty else { return planned }
-        let names = discriminator.refinements
+        let names = discriminator.refinements.keys
         // Keep the case name independent of any nested types introduced by field aliases.
         var caseNames = Set<String>()
         var typeNames = Set(compactMap { key, item -> String? in
@@ -49,27 +64,10 @@ extension ResolvedSelectionSet {
             return key.capitalizedFirst
         })
         typeNames.insert(SwiftTypeIdentifier.codingKeys.unescaped)
-        let fallbackMatch = TypeMatch(typename: nil, names: names)
-        let specialized = Set(compactMap { key, item -> String? in
-            guard case .field(let field, _) = item,
-                  let child = field.type.unwrappedMap(),
-                  fallbackMatch.resolve(item.condition, depth: 0) == .never || child.dependsOnParent(at: 1) else { return nil }
-            return key
-        })
-        let markers = OrderedSet(values.flatMap { $0.condition.markerKeys })
+        let specialized = specializedKeys
         discriminator.responseCases = (names.map(Optional.some) + [nil]).map { typename in
-            let match = TypeMatch(typename: typename, names: names)
-            var fields = ResolvedSelectionSet()
-            for (key, item) in planned {
-                let condition = match.resolve(item.condition, depth: 0)
-                guard condition != .never else { continue }
-                if specialized.contains(key), case .field(var field, _) = self[key] {
-                    field.type = field.type.mappingSelectionSets { $0.specializing(match, depth: 1).planningCases() }
-                    fields[key] = .field(field, condition: condition)
-                } else {
-                    fields[key] = item.withCondition(condition)
-                }
-            }
+            let match = typename.map(TypeMatch.concrete) ?? .other
+            let fields = planned.specializing(match, depth: 0)
             let preferred = typename?.capitalizedFirst ?? "Other"
             let caseName = SwiftTypeNames.availableAlias(
                 preferred.prefix(1).lowercased() + preferred.dropFirst(),
@@ -83,8 +81,8 @@ extension ResolvedSelectionSet {
                 caseName: identifier(caseName),
                 typeName: typeName,
                 selection: fields,
-                specializedFields: typename == nil ? [] : specialized,
-                markerKeys: markers
+                specializedFields: typename == nil ? fields.specializedKeys : specialized,
+                markerKeys: OrderedSet(values.flatMap { $0.condition.markerKeys(for: typename) })
             )
         }
         planned["__typename"] = .field(discriminator, condition: availability)
@@ -93,8 +91,9 @@ extension ResolvedSelectionSet {
 
     private func dependsOnParent(at depth: Int) -> Bool {
         values.contains { item in
-            if item.condition.dependsOnAncestorTypename(levelsUp: depth) { return true }
+            if item.condition.dependsOnAncestor(levelsUp: depth) { return true }
             guard case .field(let field, _) = item else { return false }
+            if field.refinements.values.contains(where: { $0.dependsOnAncestor(levelsUp: depth) }) { return true }
             return field.type.unwrappedMap()?.dependsOnParent(at: depth + 1) == true
         }
     }
@@ -104,22 +103,45 @@ extension ResolvedSelectionSet {
             let condition = match.resolve(item.condition, depth: depth)
             guard condition != .never else { return nil }
             guard case .field(var field, _) = item else { return item.withCondition(condition) }
-            field.type = field.type.mappingSelectionSets { $0.specializing(match, depth: depth + 1) }
+            if depth > 0, !field.refinements.isEmpty {
+                field.responseCases = []
+                field.refinements = field.refinements.compactMapValues {
+                    let resolved = match.resolve($0, depth: depth)
+                    return resolved == .never ? nil : resolved
+                }
+            }
+            field.type = field.type.mappingSelectionSets { nested in
+                if depth == 0 {
+                    guard nested.dependsOnParent(at: 1) else { return nested }
+                    return nested.specializing(match, depth: 1).planningCases()
+                }
+                return nested.specializing(match, depth: depth + 1)
+            }
             return .field(field, condition: condition)
         }
     }
 }
 
-private struct TypeMatch {
-    let typename: String?
-    let names: OrderedSet<String>
+private enum TypeMatch {
+    case concrete(String)
+    case other
+    case common
 
     func resolve(_ condition: SelectionCondition, depth: Int) -> SelectionCondition {
         switch condition {
+        case .abstract(let types, levelsUp: depth), .marker(_, .some(let types), levelsUp: depth):
+            switch self {
+            case .concrete(let name): return types.contains(name) ? .always : .never
+            case .other: return condition
+            case .common: return .never
+            }
+        case .marker(_, nil, levelsUp: depth):
+            if case .common = self { return .never }
+            return condition
         case .typename(let name) where depth == 0,
              .ancestorTypename(let name, levelsUp: depth):
-            if let typename { return name == typename ? .always : .never }
-            return names.contains(name) ? .never : condition
+            guard case .concrete(let typename) = self else { return .never }
+            return name == typename ? .always : .never
         case .and(let parts): return .all(parts.map { resolve($0, depth: depth) })
         case .or(let parts): return .any(parts.map { resolve($0, depth: depth) })
         default: return condition

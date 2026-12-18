@@ -2,7 +2,7 @@ import OrderedCollections
 
 struct ResolvedField {
     /// Only a discriminator carries the concrete types distinguished by this selection.
-    var refinements: OrderedSet<String> = []
+    var refinements: OrderedDictionary<String, SelectionCondition> = [:]
     var responseCases: [ResponseCase] = []
     var type: ResolvedFieldType
     let coordinatesByDeprecationReason: OrderedDictionary<String, OrderedSet<String>>
@@ -38,7 +38,7 @@ struct ResolvedField {
             descriptions.append(otherDescription)
         }
         return try ResolvedField(
-            refinements: refinements.union(other.refinements),
+            refinements: refinements.merging(other.refinements) { .any([$0, $1]) },
             type: type.merging(with: other.type, conditions: conditions),
             coordinatesByDeprecationReason: mergedReasons,
             description: descriptions.joined(separator: "\n")

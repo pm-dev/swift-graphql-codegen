@@ -139,6 +139,54 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func specializesOverlappingFragmentsAndProjectsNestedCases() throws {
+        let json = Data("""
+        {"heroes":[
+          {"__typename":"Human","__matchesPilot":"Human","id":"1","name":"Luke","height":1.7,"callSign":"Red Five",
+           "companion":{"id":"4","name":"Leia","pilotName":"Leia"}},
+          {"__typename":"Droid","id":"2","name":"R2","serialNumber":"42","companion":{"id":"5"}},
+          {"__typename":"Alien","__matchesPilot":"Alien","id":"3","name":"Chewie","callSign":"Falcon",
+           "companion":{"id":"6","name":"Han","pilotName":"Han"}},
+          {"__typename":"Wookiee","id":"7","name":"Tarfful","companion":{"id":"8"}}
+        ]}
+        """.utf8)
+        var data = try JSONDecoder().decode(CrewQuery.Data.self, from: json)
+        guard case .human(var updated) = data.heroes[0] else {
+            Issue.record("Expected a human")
+            return
+        }
+        updated.name = "Skywalker"
+        data.heroes[0] = .human(updated)
+        guard case .human(let human) = data.heroes[0],
+              case .human(let member) = data.__asRoster.heroes[0],
+              case .other(let droid) = data.__asRoster.heroes[1] else {
+            Issue.record("Expected the fragment to distinguish only Human")
+            return
+        }
+        let pilot: PilotDetails = human.__asPilotDetails
+        let companion: String = human.companion.name
+        #expect(companion == "Leia")
+        #expect(data.heroes.map { $0.companion.id } == ["4", "5", "6", "8"])
+        #expect(human.companion.pilotName == "Leia")
+        #expect(human.companion.__asCompanionDetails.name == "Leia")
+        guard case .other(let alien) = data.heroes[2], case .other(let wookiee) = data.heroes[3] else {
+            Issue.record("Expected both unknown types to use the fallback case")
+            return
+        }
+        #expect(alien.__asPilotDetails?.companion.name == "Han")
+        #expect(wookiee.__asPilotDetails == nil)
+        #expect(alien.companion.__asCompanionDetails?.name == "Han")
+        #expect(wookiee.companion.__asCompanionDetails == nil)
+        #expect(pilot.name == "Skywalker")
+        #expect(pilot.name == member.name)
+        #expect(pilot.name == human.__asCharacterDetails.name)
+        #expect(droid.__typename == "Droid")
+        #expect(data.heroes.map { $0.__asPilotDetails?.callSign } == ["Red Five", nil, "Falcon", nil])
+        #expect(data.__asRoster.heroes.map { $0.name } == ["Skywalker", "R2", "Chewie", "Tarfful"])
+        #expect(try JSONDecoder().decode(CrewQuery.Data.self, from: JSONEncoder().encode(data)) == data)
+    }
+
+    @Test
     func concreteSelectionsShareMutableFieldsAndRoundTrip() throws {
         let json = Data("""
         {"heroes":[
