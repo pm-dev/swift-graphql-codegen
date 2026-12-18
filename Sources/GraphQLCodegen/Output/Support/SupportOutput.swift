@@ -29,3 +29,13 @@ extension SupportOutput {
             .joined(separator: "\n")
     }
 }
+
+extension String {
+    /// Support templates use four spaces per level until SupportOutput applies the configured indentation.
+    func indented(by levels: Int = 1) -> String {
+        let prefix = String(repeating: "    ", count: levels)
+        return split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.isEmpty ? "" : prefix + $0 }
+            .joined(separator: "\n")
+    }
+}
