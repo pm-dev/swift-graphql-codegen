@@ -3,12 +3,12 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
-    func qualifiesDiscriminatorAndMarkerTypesShadowedByAliases() async throws {
+    func qualifiesTypesShadowedByAliasesInDecodersAndProjections() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer {
+            query Viewer($show: Boolean!) {
               hero { __typename String: name ... on Human { height } }
-              result { String: __typename ...Details }
+              result { String: __typename DecodingError: __typename ...Details @include(if: $show) }
             }
             fragment Details on Named { name }
             """,
@@ -26,6 +26,9 @@ struct ScalarMappingTests {
         }
         #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
         #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
+        #expect(output.contains("throw Swift.DecodingError.dataCorrupted(Swift.DecodingError.Context("))
+        #expect(output.contains("guard let value else { throw Swift.DecodingError.dataCorrupted("))
+        #expect(output.contains("if __hasDetails, __asDetails == nil { throw Swift.DecodingError.dataCorrupted("))
     }
 
     @Test

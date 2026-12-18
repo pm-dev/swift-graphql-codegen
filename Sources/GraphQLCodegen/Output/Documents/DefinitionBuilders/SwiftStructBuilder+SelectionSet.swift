@@ -228,8 +228,8 @@ extension SwiftStructBuilder {
             name: SwiftTypeIdentifier.codingKeys.source,
             conformances: [types[.codingKey]]
         ) : nil
-        var decodingTypes = types
-        decodingTypes.shadowed.formUnion(selectionSet.keys)
+        let decodingTypes = types.shadowing(selectionSet.keys)
+        let decodingError = decodingTypes[.decodingError]
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
             if preserveMarkers {
@@ -289,7 +289,7 @@ extension SwiftStructBuilder {
             initializerBody.append(contentsOf: [
                 "guard let fragmentDecodingContext = " +
                     "decoder.userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext else {",
-                "\(indentation)throw \(types[.decodingError]).dataCorrupted(\(types[.decodingError]).Context(",
+                "\(indentation)throw \(decodingError).dataCorrupted(\(decodingError).Context(",
                 "\(indentation)\(indentation)codingPath: decoder.codingPath,",
                 "\(indentation)\(indentation)debugDescription: \"Conditional fragments require operation directive variables.\"",
                 "\(indentation)))",
@@ -312,7 +312,7 @@ extension SwiftStructBuilder {
             initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
             checks
                 .append(
-                    "if \(flag), \(key) == nil { throw \(types[.decodingError]).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
+                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
                 )
         }
         initializerBody += checks

@@ -39,7 +39,7 @@ struct FragmentProjectionBuilder {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
             }
-            let error = configuration.output.typeNames[.decodingError]
+            let error = configuration.output.typeNames.shadowing(source.keys)[.decodingError]
             lines += [
                 indent + "func required<T>(_ value: T?) throws -> T {",
                 indent + indent +

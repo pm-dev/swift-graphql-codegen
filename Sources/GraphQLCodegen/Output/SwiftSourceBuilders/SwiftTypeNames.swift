@@ -4,6 +4,12 @@ struct SwiftTypeNames: Sendable {
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
+    func shadowing(_ names: some Sequence<String>) -> Self {
+        var types = self
+        types.shadowed.formUnion(names)
+        return types
+    }
+
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
         return shadowed.contains(name) ? qualifiedName(name, in: type.module) : name
