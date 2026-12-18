@@ -120,6 +120,7 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
 
                     let strategy: Strategy
                     let allowUnregisteredOperations: Bool?
+                    let operationIdentifierGeneration: String?
                 }
 
                 let enabled: Bool?

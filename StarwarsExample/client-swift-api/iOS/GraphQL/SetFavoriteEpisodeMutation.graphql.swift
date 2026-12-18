@@ -11,7 +11,7 @@ struct SetFavoriteEpisodeMutation: GraphQLMutation {
     }
     """#
 
-    static let operationIdentifier = computeOperationIdentifier()
+    static let operationIdentifier = "877cc1821db5b5ac67aae53fca21c79b937ec92948a49a96a94f158c3611da3c"
 
     let variables: Variables
 

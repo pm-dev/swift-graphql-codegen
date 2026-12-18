@@ -46,7 +46,7 @@ struct ScalarMappingTests {
             schema: "enum SHA256 { STANDARD } type Query { algorithm: SHA256! }",
             outputRelativePath: "Support/Support.swift"
         ) {
-            $0.output.support.HTTPSupport?.persistedOperations = .automatic
+            $0.output.support.HTTPSupport?.persistedOperations = .automatic()
         }
         #expect(support.contains("CryptoKit.SHA256.hash("))
     }

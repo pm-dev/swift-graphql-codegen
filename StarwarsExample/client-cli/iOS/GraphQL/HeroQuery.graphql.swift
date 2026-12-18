@@ -28,7 +28,7 @@ struct HeroQuery: GraphQLQuery {
     }
     """#
 
-    static let operationIdentifier = computeOperationIdentifier()
+    static let operationIdentifier = computeOperationIdentifier(for: document)
 
     let variables: Variables
 
@@ -105,7 +105,7 @@ struct Droid: Decodable, Sendable, Hashable {
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.primaryFunction = try container.decode(String?.self, forKey: .primaryFunction)
-        self.`operator` = try container.decode(String?.self, forKey: .operator)
+        self.`operator` = try container.decode(String?.self, forKey: .`operator`)
         self.__character = try Character(from: decoder)
     }
 }

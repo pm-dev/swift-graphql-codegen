@@ -27,7 +27,7 @@ struct NodeQuery: GraphQLQuery {
     }
     """#
 
-    static let operationIdentifier = computeOperationIdentifier()
+    static let operationIdentifier = computeOperationIdentifier(for: document)
 
     let variables: Variables
 

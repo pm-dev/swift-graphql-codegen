@@ -10,7 +10,7 @@ extension Configuration.Output.Support.HTTPSupport {
         /// and reducing performance by forcing two round trips.
         /// To learn more about automatic persisted operations:
         /// https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries
-        case automatic
+        case automatic(operationIdentifierGeneration: OperationIdentifierGeneration = .runtime)
 
         /// When `registered` persisted operations is enabled, a hash of the GraphQL document
         /// is sent to the server instead of the full document, which the server is always expected to already have stored.
@@ -20,10 +20,24 @@ extension Configuration.Output.Support.HTTPSupport {
         /// can improve performance because servers no longer need to validate operations at request time.
         /// Set `allowUnregisteredOperations` to `true` to expose a runtime option for sending the full document
         /// instead of its registered hash, which is useful when developing against an unregistered server.
-        /// To learn more about automatic persisted operations:
+        /// Runtime hashing retains the document even for registered-only operations.
+        /// Only enabling fallback allows the generated request to send it.
         /// https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations
         case registered(
-            allowUnregisteredOperations: Bool = false
+            allowUnregisteredOperations: Bool = false,
+            operationIdentifierGeneration: OperationIdentifierGeneration = .runtime
         )
+
+        /// Controls when generated operations compute their SHA-256 identifiers.
+        public enum OperationIdentifierGeneration: String, Sendable {
+            /// Keep the document and hash its UTF-8 bytes once on first use with CryptoKit.
+            /// This avoids conflicting identifier edits when a team checks generated Swift into source control.
+            case runtime
+
+            /// Embed the hash in generated Swift. The client needs no CryptoKit or runtime hashing.
+            /// Registered-only operations also omit the document. Concurrent document edits can
+            /// conflict on the hash line, so regenerate after merging the source documents.
+            case codegen
+        }
     }
 }

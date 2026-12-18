@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Testing
 @testable import Fixtures
@@ -9,6 +8,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = nil
         static let document = "{viewer{id}}"
+        static let operationIdentifier = "unused"
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -20,16 +20,6 @@ struct DefaultURLQueryEncoderTests {
         static let operationName: String? = "CurrentUser"
         static let document = "query CurrentUser{viewer{id}}"
         static let operationIdentifier = "custom-identifier"
-
-        let variables: Never? = nil
-        let extensions: [String: Fixtures.AnyEncodable]? = nil
-    }
-
-    private struct DescribedQuery: GraphQLQuery {
-        struct Data: Decodable, Sendable {}
-
-        static let operationName: String? = "Described"
-        static let document = "query Described{viewer{id}}"
 
         let variables: Never? = nil
         let extensions: [String: Fixtures.AnyEncodable]? = nil
@@ -53,6 +43,7 @@ struct DefaultURLQueryEncoderTests {
 
         static let operationName: String? = "Parameterized"
         static let document = "query Parameterized($includeDetails:Boolean!){viewer{id}}"
+        static let operationIdentifier = "unused"
 
         let variables = Variables(includeDetails: true)
         let extensions: [String: Fixtures.AnyEncodable]? = [
@@ -73,18 +64,6 @@ struct DefaultURLQueryEncoderTests {
         let item = URLEncodedQueryItem(name: "request + id", value: "a+b@example.com ~*")
 
         #expect(item.percentEncoded == "request+%2B+id=a%2Bb%40example.com+%7E*")
-    }
-
-    @Test
-    func handwrittenQueryDefaultsToDocumentHash() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(DescribedQuery(), phase: .initial))
-        let extensionsValue = try #require(queryItems.first { $0.name == "extensions" }?.value)
-        let extensions = try JSONDecoder().decode(
-            PersistedExtensions.self,
-            from: Data(extensionsValue.utf8)
-        )
-
-        #expect(extensions.persistedQuery.sha256Hash == hash(DescribedQuery.document))
     }
 
     @Test
@@ -127,9 +106,5 @@ struct DefaultURLQueryEncoderTests {
         let extensionsData = try #require(extensionsValue.data(using: .utf8))
         let extensions = try JSONDecoder().decode(EncodedExtensions.self, from: extensionsData)
         #expect(extensions.requestID == "request-id")
-    }
-
-    private func hash(_ document: String) -> String {
-        SHA256.hash(data: Data(document.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }

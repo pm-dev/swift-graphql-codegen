@@ -401,7 +401,7 @@ struct SwiftOutputValidationTests {
                     type Query { value: \(typeName)! }
                     """
                 ) {
-                    $0.output.support.HTTPSupport?.persistedOperations = .automatic
+                    $0.output.support.HTTPSupport?.persistedOperations = .automatic()
                 }
             }
         }

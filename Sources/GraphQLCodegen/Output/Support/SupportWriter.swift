@@ -40,7 +40,7 @@ struct SupportWriter {
             preamble.append(header)
         }
         if let plan = httpPlan {
-            if plan.persistence != nil {
+            if plan.hashesAtRuntime {
                 preamble.append("import CryptoKit")
             }
             preamble.append("import Foundation")

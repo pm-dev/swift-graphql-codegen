@@ -52,7 +52,10 @@ enum StarwarsCodegen {
                         accessLevel: .public,
                         HTTPSupport: .httpSupport(
                             enableGETQueries: true,
-                            persistedOperations: .registered(allowUnregisteredOperations: true),
+                            persistedOperations: .registered(
+                                allowUnregisteredOperations: true,
+                                operationIdentifierGeneration: .codegen
+                            ),
                             subscriptionSupport: true
                         )
                     )

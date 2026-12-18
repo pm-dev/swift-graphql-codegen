@@ -248,19 +248,24 @@ extension ExecutableConfigurationFile {
                     configuredHTTPSupport.enableGETQueries = enableGETQueries
                 }
                 if let persistedOperations = httpSupport.persistedOperations {
+                    typealias Persistence = Configuration.Output.Support.HTTPSupport.PersistedOperations
+                    let generation: Persistence.OperationIdentifierGeneration = try persistedOperations
+                        .operationIdentifierGeneration.map {
+                            try Self.option($0, name: "operationIdentifierGeneration")
+                        } ?? .runtime
                     switch persistedOperations.strategy {
                     case .automatic:
-                        configuredHTTPSupport.persistedOperations = .automatic
+                        configuredHTTPSupport.persistedOperations = .automatic(operationIdentifierGeneration: generation)
                     case .disabled:
+                        if persistedOperations.operationIdentifierGeneration != nil {
+                            throw ConfigurationError(description: "operationIdentifierGeneration requires persisted operations.")
+                        }
                         configuredHTTPSupport.persistedOperations = nil
                     case .registered:
-                        if let allowUnregisteredOperations = persistedOperations.allowUnregisteredOperations {
-                            configuredHTTPSupport.persistedOperations = .registered(
-                                allowUnregisteredOperations: allowUnregisteredOperations
-                            )
-                        } else {
-                            configuredHTTPSupport.persistedOperations = .registered()
-                        }
+                        configuredHTTPSupport.persistedOperations = .registered(
+                            allowUnregisteredOperations: persistedOperations.allowUnregisteredOperations ?? false,
+                            operationIdentifierGeneration: generation
+                        )
                     }
                 }
                 if let subscriptionSupport = httpSupport.subscriptionSupport {
