@@ -71,7 +71,7 @@ struct SwiftOutputValidationTests {
         #expect(output.contains("let __typename: String"))
         #expect(output.contains("var __asTypename: Typename?"))
         #expect(output.contains("var __asTypename: Typename {"))
-        #expect(output.contains(#"__get(\.__asTypename, { _ in nil })"#))
+        #expect(output.contains("return value.__asTypename"))
     }
 
     @Test

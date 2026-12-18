@@ -10,6 +10,23 @@ import Testing
 @testable import PluginFixtures
 
 struct GraphQLCodegenPluginTests {
+    @Test
+    func fieldAliasesDoNotRenameResponseCases() throws {
+        let json = Data("""
+        [{"__typename":"Human","other":{"id":"1"},"human":{"name":"Leia"},"height":1.5},
+         {"__typename":"Droid","other":{"id":"2"},"human":{"name":"R2"}}]
+        """.utf8)
+        let heroes = try JSONDecoder().decode([ShadowedResponseEnumsQuery.Data.Collisions].self, from: json)
+        guard case .human(let human) = heroes[0], case .other(let other) = heroes[1] else {
+            Issue.record("Expected stable case names")
+            return
+        }
+        #expect(human.height == 1.5)
+        #expect(other.__typename == "Droid")
+        #expect(heroes.map { $0.other.id } == ["1", "2"])
+        #expect(heroes.map { $0.human.name } == ["Leia", "R2"])
+    }
+
     @Test(arguments: [true, false])
     func projectsConditionalNonNullUnion(show: Bool) throws {
         let json = show

@@ -25,7 +25,7 @@ struct ConditionalSelectionTests {
         #expect(output.contains("\(response) name: String\n"))
         #expect(output.contains("\(fragment) name: String\n"))
         #expect(output.contains("let __typename: String"))
-        #expect(output.contains("var name: String { __get("))
+        #expect(output.contains("var name: String {"))
         #expect(!output.contains("var height: Double?"))
         #expect(!output.contains("__set("))
         #expect(!output.contains("WritableKeyPath"))
@@ -126,7 +126,7 @@ struct ConditionalSelectionTests {
 
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
         #expect(output.contains("var __asCharacterFields: CharacterFields {"))
-        #expect(output.contains(#"__get(\.__asCharacterFields, { _ in nil })"#))
+        #expect(output.contains("return value.__asCharacterFields"))
         #expect(!output.contains("responseDecodingContext"))
     }
 
@@ -512,7 +512,7 @@ struct ConditionalSelectionTests {
             """
         )
 
-        #expect(!output.contains("var name: String? { __get"))
+        #expect(!output.contains("var name: String? {"))
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
         #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["includeHuman"] == true"#))
         #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["hideDroid"] != true"#))

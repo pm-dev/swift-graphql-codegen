@@ -33,7 +33,6 @@ struct SetFavoriteEpisodeMutation: GraphQLMutation {
     }
 
     struct Data: Decodable, Sendable, Hashable {
-
         let setFavoriteEpisode: GraphQLEnum<Episode>
     }
 }

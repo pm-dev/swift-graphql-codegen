@@ -13,6 +13,8 @@ struct FragmentProjectionBuilder {
         var attempted: String { (isThrowing ? "try " : "") + source }
     }
 
+    private static let lineLimit = 100
+
     let configuration: Configuration
     let fragment: String?
     let encodable: Bool
@@ -32,7 +34,7 @@ struct FragmentProjectionBuilder {
         let key = SelectionSetTypePlan.fragmentPropertyName(for: name)
         var lines = ["\(access)var \(key): \(type)\(optional ? "?" : "") {"]
         if optional { lines.append(indent + "guard \(membershipKey(name)) else { return nil }") }
-        let value = try projectPayload(target, from: source, typename: typename, prefix: "self.", depth: 1)
+        let value = try projectPayload(target, from: source, typename: typename, prefix: optional ? "self." : "", depth: 1)
         if value.isThrowing {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
@@ -46,8 +48,13 @@ struct FragmentProjectionBuilder {
                 indent + "}",
             ]
         }
-        lines += (indent + "return " + (value.isThrowing ? "try? " : "") + value.source).components(separatedBy: "\n")
-        lines.append("}")
+        if !optional, !value.source.contains("\n"), lines[0].count + value.source.count + 3 <= Self.lineLimit {
+            lines[0] += " " + value.source + " }"
+        } else {
+            let statement = optional ? (value.isThrowing ? "return try? " : "return ") : ""
+            lines += (indent + statement + value.source).components(separatedBy: "\n")
+            lines.append("}")
+        }
         if target.hasDeprecatedFields { lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0) }
         return lines
     }
@@ -99,9 +106,11 @@ struct FragmentProjectionBuilder {
                 }
                 arguments.append("\(membershipKey(name)): \(membership)")
             case .field(let field, let condition):
+                // Swift accepts keywords as argument labels except for these two spellings.
+                let label = key == "_" || key == "inout" ? identifier(key) : key
                 guard case .field(let stored, let availability) = source[key] else {
                     if condition != .always {
-                        arguments.append("\(identifier(key)): nil")
+                        arguments.append("\(label): nil")
                         continue
                     }
                     throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
@@ -118,7 +127,7 @@ struct FragmentProjectionBuilder {
                 let type = availability == .always || condition == .always ? field.type : field.asOptional().type
                 let value = try project(type, from: stored.type, value: output, depth: depth + 1)
                 isThrowing = isThrowing || value.isThrowing
-                arguments.append("\(property): \(value.source)")
+                arguments.append("\(label): \(value.source)")
             }
         }
         if encodable {
@@ -130,6 +139,10 @@ struct FragmentProjectionBuilder {
             for marker in plan.markerKeys {
                 arguments.append("\(marker): \(prefix)\(marker)")
             }
+        }
+        let compact = ".init(" + arguments.joined(separator: ", ") + ")"
+        if compact.count <= Self.lineLimit, !compact.contains("\n") {
+            return Expression(source: compact, isThrowing: isThrowing)
         }
         return Expression(
             source: ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")",

@@ -45,9 +45,10 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         isStatic: Bool,
         immutable: Bool,
         name: String,
-        value: PropertyValue
+        value: PropertyValue,
+        separated: Bool = true
     ) {
-        builder.addEmptyLine()
+        if separated { builder.addEmptyLine() }
         let creator =
             switch value {
             case .computed: "var"
@@ -106,6 +107,14 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
+    mutating func addComputedProperties(_ properties: [[String]]) {
+        guard !properties.isEmpty else { return }
+        builder.addEmptyLine()
+        for lines in properties {
+            for line in lines { builder.addLine(line) }
+        }
+    }
+
     mutating func addTypealias(_ name: String, for target: String) {
         let access = builder.isPublic ? "public " : ""
         builder.addLine("\(access)typealias \(name) = \(target)")
@@ -115,12 +124,12 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         builder.addNestedType(type)
     }
 
-    func extensions(in section: ExtensionSection, prefix: String, configuration: Configuration) -> [String] {
-        builder.extensions(in: section, prefix: prefix, configuration: configuration)
+    func extensions(prefix: String, configuration: Configuration) -> [String] {
+        builder.extensions(prefix: prefix, configuration: configuration)
     }
 
-    mutating func addExtensionMember(_ lines: [String], in section: ExtensionSection) {
-        builder.addExtensionMember(lines, in: section)
+    mutating func addExtensionMember(_ lines: [String]) {
+        builder.addExtensionMember(lines)
     }
 
     mutating func addDecoder(_ body: [String], decoderType: String, indentation: String) {
@@ -130,7 +139,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         lines.append("\(access)init(from decoder: \(decoderType)) throws {")
         lines += body.map { indentation + $0 }
         lines.append("}")
-        addExtensionMember(lines, in: .coding)
+        addExtensionMember(lines)
     }
 }
 

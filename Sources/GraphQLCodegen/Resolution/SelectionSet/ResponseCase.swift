@@ -3,12 +3,11 @@ import OrderedCollections
 struct ResponseCase: Sendable {
     /// A nil typename represents all other implementations.
     let typename: String?
+    let caseName: String
     let typeName: String
     let selection: ResolvedSelectionSet
     let specializedFields: Set<String>
     let markerKeys: OrderedSet<String>
-
-    var caseName: String { identifier(typeName.prefix(1).lowercased() + typeName.dropFirst()) }
 }
 
 extension ResolvedSelectionSet {
@@ -28,8 +27,13 @@ extension ResolvedSelectionSet {
         guard case .field(var discriminator, let availability) = self["__typename"],
               !discriminator.refinements.isEmpty else { return planned }
         let names = discriminator.refinements
-        var fallback = "Other"
-        while names.contains(fallback) { fallback += "_" }
+        // Keep the case name independent of any nested types introduced by field aliases.
+        var caseNames = Set<String>()
+        var typeNames = Set(compactMap { key, item -> String? in
+            guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { return nil }
+            return key.capitalizedFirst
+        })
+        typeNames.insert(SwiftTypeIdentifier.codingKeys.unescaped)
         let fallbackMatch = TypeMatch(typename: nil, names: names)
         let specialized = Set(compactMap { key, item -> String? in
             guard case .field(let field, _) = item,
@@ -51,9 +55,18 @@ extension ResolvedSelectionSet {
                     fields[key] = item.withCondition(condition)
                 }
             }
+            let preferred = typename?.capitalizedFirst ?? "Other"
+            let caseName = SwiftTypeNames.availableAlias(
+                preferred.prefix(1).lowercased() + preferred.dropFirst(),
+                avoiding: caseNames
+            )
+            let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames)
+            caseNames.insert(caseName)
+            typeNames.insert(typeName)
             return ResponseCase(
                 typename: typename,
-                typeName: typename?.capitalizedFirst ?? fallback,
+                caseName: identifier(caseName),
+                typeName: typeName,
                 selection: fields,
                 specializedFields: typename == nil ? [] : specialized,
                 markerKeys: markers

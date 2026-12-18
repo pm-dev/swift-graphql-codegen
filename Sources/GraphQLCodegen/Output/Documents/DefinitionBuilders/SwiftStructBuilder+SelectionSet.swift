@@ -92,24 +92,19 @@ extension SwiftStructBuilder {
         let types = configuration.output.typeNames
         let source = selectionSet
         var selectionSet = try selectionSet.withSwiftPropertyNames()
+        var projections: [[String]] = []
         if let typename = payload?.typename {
             selectionSet.removeValue(forKey: "__typename")
-            addProperty(
-                description: nil,
-                deprecation: nil,
-                isPublic: isPublic,
-                isStatic: false,
-                immutable: true,
-                name: "__typename",
-                value: .computed("\"\(typename)\"", type: types[.string])
-            )
+            let access = isPublic ? "public " : ""
+            projections.append(["\(access)var __typename: \(types[.string]) { \"\(typename)\" }"])
         }
 
-        var hasNonnilTypenameField = false
+        let initialized: PropertyValue.Initialized? = configuration.output.documents
+            .memberwiseInitializer ? .direct(defaultValue: nil) : nil
+        let hasNonnilTypenameField = selectionSet["__typename"]?.condition == .always
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, let condition):
-                hasNonnilTypenameField = hasNonnilTypenameField || (responseKey == "__typename" && condition == .always)
                 let conditionalField = condition == .always ? field : field.asOptional()
                 addProperty(
                     description: field.description,
@@ -120,24 +115,13 @@ extension SwiftStructBuilder {
                     name: responseKey,
                     value: .unassigned(
                         type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
-                        initialized: configuration.output.documents.memberwiseInitializer ?
-                            .direct(defaultValue: nil) : nil
-                    )
+                        initialized: initialized
+                    ),
+                    separated: field.description?.isEmpty == false || field.deprecation != nil
                 )
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition != .always {
-                    addProperty(
-                        description: nil,
-                        deprecation: nil,
-                        isPublic: false,
-                        isStatic: false,
-                        immutable: true,
-                        name: membershipKey(name),
-                        value: .unassigned(
-                            type: types[.bool],
-                            initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
-                        )
-                    )
+                    addMembershipProperty(membershipKey(name), type: types[.bool], initialized: initialized)
                 }
                 guard case .fragmentSpread = selection else { continue }
                 guard let target = context.fragments[name] else {
@@ -154,7 +138,7 @@ extension SwiftStructBuilder {
                     source: source,
                     typename: payload?.typename
                 )
-                addExtensionMember(lines, in: .projections)
+                projections.append(lines)
             }
         }
         for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
@@ -175,20 +159,10 @@ extension SwiftStructBuilder {
         let preserveMarkers = configuration.output.documents.preservesMarkers(for: conformances)
         if preserveMarkers {
             for marker in typePlan.markerKeys {
-                addProperty(
-                    description: nil,
-                    deprecation: nil,
-                    isPublic: false,
-                    isStatic: false,
-                    immutable: true,
-                    name: marker,
-                    value: .unassigned(
-                        type: types[.string] + "?",
-                        initialized: configuration.output.documents.memberwiseInitializer ? .direct(defaultValue: nil) : nil
-                    )
-                )
+                addMembershipProperty(marker, type: types[.string] + "?", initialized: initialized)
             }
         }
+        addComputedProperties(projections)
         if conformances.includesEncodable, typePlan.hasFragments {
             let indent = configuration.output.indentation.string
             let keys = selectionSet.compactMap { key, selection -> String? in
@@ -197,8 +171,7 @@ extension SwiftStructBuilder {
             } + Array(typePlan.markerKeys)
             addExtensionMember(
                 ["private enum CodingKeys: \(types[.codingKey]) {"] +
-                    keys.map { indent + "case " + identifier($0) } + ["}"],
-                in: .coding
+                    keys.map { indent + "case " + identifier($0) } + ["}"]
             )
         }
         if conformances.includesDecodable, typePlan.hasFragments || ancestorTypenameFragment(in: selectionSet) != nil {
@@ -212,6 +185,19 @@ extension SwiftStructBuilder {
                 configuration: configuration
             )
         }
+    }
+
+    private mutating func addMembershipProperty(_ name: String, type: String, initialized: PropertyValue.Initialized?) {
+        addProperty(
+            description: nil,
+            deprecation: nil,
+            isPublic: false,
+            isStatic: false,
+            immutable: true,
+            name: name,
+            value: .unassigned(type: type, initialized: initialized),
+            separated: false
+        )
     }
 
     private mutating func addDecodableInitializer(

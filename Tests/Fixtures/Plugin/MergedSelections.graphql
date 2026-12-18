@@ -122,7 +122,19 @@ fragment CharacterDetails on Character { id name }
 fragment Droid on Droid { name primaryFunction }
 
 
+fragment KeywordLabels on Viewer {
+  _: id
+  inout: name
+  operator: name
+}
+
 query ShadowedResponseEnums {
+  labels: viewer { ...KeywordLabels }
+  collisions: heroes {
+    other: companion { id }
+    human: companion { name }
+    ... on Human { height }
+  }
   other: heroes {
     companion { id }
     ... on Human { height }

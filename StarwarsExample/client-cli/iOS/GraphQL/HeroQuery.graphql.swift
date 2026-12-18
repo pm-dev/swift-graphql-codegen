@@ -50,7 +50,6 @@ struct HeroQuery: GraphQLQuery {
     }
 
     struct Data: Decodable, Sendable, Hashable {
-
         let hero: Hero
 
         enum Hero: Decodable, Sendable, Hashable {
@@ -58,34 +57,56 @@ struct HeroQuery: GraphQLQuery {
             case droid(Droid)
             case other(Other)
 
-            var __typename: String { __get(\.__typename, \.__typename, \.__typename) }
+            var __typename: String {
+                switch self {
+                case .jedi(let value): value.__typename
+                case .droid(let value): value.__typename
+                case .other(let value): value.__typename
+                }
+            }
+
+            var __asJedi: __JediFragment? {
+                guard case .jedi(let value) = self else { return nil }
+                return value.__asJedi
+            }
+
+            var __asCharacter: Character? {
+                switch self {
+                case .jedi(let value): value.__asCharacter
+                case .droid(let value): value.__asCharacter
+                case .other: nil
+                }
+            }
+
+            var __asDroid: __DroidFragment? {
+                guard case .droid(let value) = self else { return nil }
+                return value.__asDroid
+            }
 
             struct Jedi: Decodable, Sendable, Hashable {
+                let id: ID
+                let name: String
+                let lightSaberColor: String
 
                 var __typename: String { "Jedi" }
-
-                let id: ID
-
-                let name: String
-
-                let lightSaberColor: String
+                var __asJedi: __JediFragment { .init(id: id, name: name, lightSaberColor: lightSaberColor) }
+                var __asCharacter: Character { .init(id: id, name: name) }
             }
 
             struct Droid: Decodable, Sendable, Hashable {
+                let id: ID
+                let name: String
+                let primaryFunction: String?
+                let `operator`: String?
 
                 var __typename: String { "Droid" }
-
-                let id: ID
-
-                let name: String
-
-                let primaryFunction: String?
-
-                let `operator`: String?
+                var __asCharacter: Character { .init(id: id, name: name) }
+                var __asDroid: __DroidFragment {
+                    .init(id: id, name: name, primaryFunction: primaryFunction, operator: `operator`)
+                }
             }
 
             struct Other: Decodable, Sendable, Hashable {
-
                 let __typename: String
             }
         }
@@ -93,122 +114,41 @@ struct HeroQuery: GraphQLQuery {
 }
 
 struct Jedi: Decodable, Sendable, Hashable {
-
     var id: ID
-
     var name: String
-
     var lightSaberColor: String
+
+    var __asCharacter: Character { .init(id: id, name: name) }
 }
 
 typealias __JediFragment = Jedi
 
 struct Droid: Decodable, Sendable, Hashable {
-
     var id: ID
-
     var name: String
-
     var primaryFunction: String?
-
     var `operator`: String?
+
+    var __asCharacter: Character { .init(id: id, name: name) }
 }
 
 typealias __DroidFragment = Droid
 
 struct Character: Decodable, Sendable, Hashable {
-
     var id: ID
-
     var name: String
 }
-
-// MARK: - Fragment projections
-
-extension HeroQuery.Data.Hero {
-    var __asJedi: __JediFragment? { __get(\.__asJedi, { _ in nil }, { _ in nil }) }
-
-    var __asCharacter: Character? { __get(\.__asCharacter, \.__asCharacter, { _ in nil }) }
-
-    var __asDroid: __DroidFragment? { __get({ _ in nil }, \.__asDroid, { _ in nil }) }
-}
-
-extension HeroQuery.Data.Hero.Jedi {
-    var __asJedi: __JediFragment {
-        return .init(
-            id: self.id,
-            name: self.name,
-            lightSaberColor: self.lightSaberColor
-        )
-    }
-
-    var __asCharacter: Character {
-        return .init(
-            id: self.id,
-            name: self.name
-        )
-    }
-}
-
-extension HeroQuery.Data.Hero.Droid {
-    var __asCharacter: Character {
-        return .init(
-            id: self.id,
-            name: self.name
-        )
-    }
-
-    var __asDroid: __DroidFragment {
-        return .init(
-            id: self.id,
-            name: self.name,
-            primaryFunction: self.primaryFunction,
-            `operator`: self.`operator`
-        )
-    }
-}
-
-extension Jedi {
-    var __asCharacter: Character {
-        return .init(
-            id: self.id,
-            name: self.name
-        )
-    }
-}
-
-extension Droid {
-    var __asCharacter: Character {
-        return .init(
-            id: self.id,
-            name: self.name
-        )
-    }
-}
-
-// MARK: - Property access
-
-extension HeroQuery.Data.Hero {
-    private func __get<__Value>(_ getJedi: (Jedi) -> __Value, _ getDroid: (Droid) -> __Value, _ getOther: (Other) -> __Value) -> __Value {
-        switch self {
-        case .jedi(let value): getJedi(value)
-        case .droid(let value): getDroid(value)
-        case .other(let value): getOther(value)
-        }
-    }
-}
-
-// MARK: - Codable
 
 extension HeroQuery.Data.Hero {
     private enum CodingKeys: CodingKey { case __typename }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        switch try container.decode(String.self, forKey: .__typename) {
+        let typename = try container.decode(String.self, forKey: .__typename)
+        switch typename {
         case "Jedi": self = .jedi(try .init(from: decoder))
         case "Droid": self = .droid(try .init(from: decoder))
-        default: self = .other(try .init(from: decoder))
+        default: self = .other(.init(__typename: typename))
         }
     }
 }
