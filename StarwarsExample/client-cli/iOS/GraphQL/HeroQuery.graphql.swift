@@ -60,16 +60,6 @@ struct HeroQuery: GraphQLQuery {
             let __jedi: Jedi?
 
             let __droid: Droid?
-
-            init(from decoder: Decoder) throws {
-                enum CodingKeys: CodingKey {
-                    case __typename
-                }
-                let container = try decoder.container(keyedBy: CodingKeys.self)
-                self.__typename = try container.decode(String.self, forKey: .__typename)
-                self.__jedi = __typename == "Jedi" ? try Jedi(from: decoder) : nil
-                self.__droid = __typename == "Droid" ? try Droid(from: decoder) : nil
-            }
         }
     }
 }
@@ -79,7 +69,39 @@ struct Jedi: Decodable, Sendable, Hashable {
     var __character: Character
 
     var lightSaberColor: String
+}
 
+struct Droid: Decodable, Sendable, Hashable {
+
+    var __character: Character
+
+    var primaryFunction: String?
+
+    var `operator`: String?
+}
+
+struct Character: Decodable, Sendable, Hashable {
+
+    var id: ID
+
+    var name: String
+}
+
+// MARK: - Codable
+
+extension HeroQuery.Data.Hero {
+    init(from decoder: Decoder) throws {
+        enum CodingKeys: CodingKey {
+            case __typename
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.__typename = try container.decode(String.self, forKey: .__typename)
+        self.__jedi = __typename == "Jedi" ? try Jedi(from: decoder) : nil
+        self.__droid = __typename == "Droid" ? try Droid(from: decoder) : nil
+    }
+}
+
+extension Jedi {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case lightSaberColor
@@ -90,14 +112,7 @@ struct Jedi: Decodable, Sendable, Hashable {
     }
 }
 
-struct Droid: Decodable, Sendable, Hashable {
-
-    var __character: Character
-
-    var primaryFunction: String?
-
-    var `operator`: String?
-
+extension Droid {
     init(from decoder: Decoder) throws {
         enum CodingKeys: CodingKey {
             case primaryFunction
@@ -108,11 +123,4 @@ struct Droid: Decodable, Sendable, Hashable {
         self.`operator` = try container.decode(String?.self, forKey: .`operator`)
         self.__character = try Character(from: decoder)
     }
-}
-
-struct Character: Decodable, Sendable, Hashable {
-
-    var id: ID
-
-    var name: String
 }

@@ -5,7 +5,6 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
             let description: String
         }
 
-        var isThrowing = false
         var arguments: [String] = []
         var body: [String] = []
         var parameterDocumentation: [ParameterDocumentation] = []
@@ -16,7 +15,8 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     private let declaration: [String]
     private var hasDeprecatedMembers = false
     private var propertyInitializer = Initializer()
-    private var initializers: [Initializer] = []
+    private let name: String
+    private var members: [ExtensionSection: [[String]]] = [:]
     private var contents: [String] = []
     private var nestedTypes: [SwiftTypeBuildable] = []
 
@@ -41,6 +41,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         }
         line.append(" {")
         lines.append(line)
+        self.name = name
         self.declaration = lines
         self.isPublic = isPublic
     }
@@ -49,18 +50,26 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         nestedTypes.append(builder)
     }
 
-    mutating func addInitializer(
-        arguments: [String],
-        body: [String],
-        isThrowing: Bool
-    ) {
-        initializers.append(
-            Initializer(
-                isThrowing: isThrowing,
-                arguments: arguments,
-                body: body
-            )
-        )
+    mutating func addExtensionMember(_ lines: [String], in section: ExtensionSection) {
+        members[section, default: []].append(lines)
+    }
+
+    func extensions(in section: ExtensionSection, prefix: String, configuration: Configuration) -> [String] {
+        let path = prefix + name
+        let indent = configuration.output.indentation.string
+        var lines: [String] = []
+        if let group = members[section] {
+            lines.append("extension \(path) {")
+            for member in group {
+                if lines.count > 1 { lines.append("") }
+                lines += member.map { $0.isEmpty ? "" : indent + $0 }
+            }
+            lines += ["}", ""]
+        }
+        for nested in nestedTypes {
+            lines += nested.extensions(in: section, prefix: path + ".", configuration: configuration)
+        }
+        return lines
     }
 
     mutating func addPropertyInitializerArguments(
@@ -106,7 +115,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         let indentation = configuration.output.indentation.string
         var lines = declaration
         lines.append(contentsOf: contents.map { $0.isEmpty ? "" : indentation + $0 })
-        lines.append(contentsOf: buildInitializers(indentation: indentation))
+        lines.append(contentsOf: buildInitializer(propertyInitializer, indentation: indentation))
         for nested in nestedTypes {
             lines.append("")
             lines.append(
@@ -116,15 +125,6 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
             )
         }
         lines.append("}")
-        return lines
-    }
-
-    private func buildInitializers(indentation: String) -> [String] {
-        var lines: [String] = []
-        lines.append(contentsOf: buildInitializer(propertyInitializer, indentation: indentation))
-        for initializer in initializers {
-            lines.append(contentsOf: buildInitializer(initializer, indentation: indentation))
-        }
         return lines
     }
 
@@ -153,7 +153,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
                 let isLast = idx == initializer.arguments.count - 1
                 lines.append(indentation + indentation + line + (isLast ? "" : ","))
             }
-            lines.append(indentation + ") " + (initializer.isThrowing ? "throws " : "") + "{")
+            lines.append(indentation + ") {")
         } else {
             var line = indentation
             if isPublic {
@@ -164,9 +164,6 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
                 line.append(argumentLine)
             }
             line.append(") ")
-            if initializer.isThrowing {
-                line.append("throws ")
-            }
             line.append("{")
             lines.append(line)
         }
