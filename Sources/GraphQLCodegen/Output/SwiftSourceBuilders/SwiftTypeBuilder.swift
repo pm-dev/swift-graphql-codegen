@@ -20,7 +20,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     private let name: String
     private var extensionMembers: [String] = []
     private var contents: [String] = []
-    private var nestedTypes: [SwiftTypeBuildable] = []
+    private var nestedTypes: [SwiftTypeBuilder] = []
 
     var deprecationSuppression: String? {
         hasDeprecatedMembers ? Self.ignoreDeprecations : nil
@@ -48,7 +48,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         self.isPublic = isPublic
     }
 
-    mutating func addNestedType(_ builder: SwiftTypeBuildable) {
+    mutating func addNestedType(_ builder: SwiftTypeBuilder) {
         nestedTypes.append(builder)
     }
 
@@ -112,20 +112,27 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     }
 
     func build(configuration: Configuration) -> [String] {
-        let indentation = configuration.output.indentation.string
-        var lines = declaration
-        lines.append(contentsOf: contents.map { $0.isEmpty ? "" : indentation + $0 })
-        lines.append(contentsOf: buildInitializer(propertyInitializer, indentation: indentation))
+        var lines: [String] = []
+        append(to: &lines, prefix: "", indentation: configuration.output.indentation.string)
+        return lines
+    }
+
+    private func append(to lines: inout [String], prefix: String, indentation: String) {
+        func appendLines(_ contents: [String], prefix: String) {
+            for line in contents {
+                lines.append(line.isEmpty ? "" : prefix + line)
+            }
+        }
+
+        let memberPrefix = prefix + indentation
+        appendLines(declaration, prefix: prefix)
+        appendLines(contents, prefix: memberPrefix)
+        appendLines(buildInitializer(propertyInitializer, indentation: indentation), prefix: prefix)
         for nested in nestedTypes {
             lines.append("")
-            lines.append(
-                contentsOf: nested.build(configuration: configuration).map {
-                    $0.isEmpty ? "" : indentation + $0
-                }
-            )
+            nested.append(to: &lines, prefix: memberPrefix, indentation: indentation)
         }
-        lines.append("}")
-        return lines
+        lines.append(prefix + "}")
     }
 
     private func buildInitializer(_ initializer: Initializer, indentation: String) -> [String] {

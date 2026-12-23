@@ -245,7 +245,7 @@ struct OperationBuilder {
                 value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil)
             )
         }
-        operationStruct.addNestedType(variablesStruct)
+        operationStruct.addNestedType(variablesStruct.builder)
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {

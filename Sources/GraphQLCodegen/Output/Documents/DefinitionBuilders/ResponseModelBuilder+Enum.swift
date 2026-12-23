@@ -33,7 +33,7 @@ extension ResponseModelBuilder {
                 model.addTypealias(type.source, for: "\(parent).\(type.source)")
             }
             try model.addSelectionSet(payload.selection, payload: payload, using: self)
-            builder.addNestedType(model)
+            builder.addNestedType(model.builder)
         }
         var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
         let projection = SelectionProjectionBuilder(
