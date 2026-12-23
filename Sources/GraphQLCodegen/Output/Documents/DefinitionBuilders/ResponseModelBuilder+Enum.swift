@@ -20,7 +20,7 @@ extension ResponseModelBuilder {
         var parent = name
         if needsAlias {
             // A nested type can hide the enum's name inside every payload.
-            parent = SwiftTypeNames.availableAlias("__Selection", avoiding: types.shadowed)
+            parent = SwiftTypeNames.availableAlias("__Selection", avoiding: types.isShadowed)
             builder.addLine("\(access)typealias \(parent) = Self")
         }
         let common = selection.commonSelection

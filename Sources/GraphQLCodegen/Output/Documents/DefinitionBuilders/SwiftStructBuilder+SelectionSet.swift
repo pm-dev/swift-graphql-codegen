@@ -12,7 +12,7 @@ extension SwiftStructBuilder {
             markerKeys: payload?.markerKeys ?? []
         )
         var models = models
-        models.configuration.output.typeNames.shadowed.formUnion(typePlan.declarations.map(\.name.unescaped))
+        models.configuration.output.typeNames.nested.formUnion(typePlan.declarations.map(\.name.unescaped))
         let configuration = models.configuration
         let types = configuration.output.typeNames
         let source = selectionSet
@@ -172,14 +172,14 @@ extension SwiftStructBuilder {
                 let name = type.namedType
                 let isShadowed = propertyNames.contains(name)
                 // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
-                let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.shadowed.contains("Self")
+                let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.isShadowed("Self")
                     && name != identifier("Type") && name != identifier("Protocol")
                 let optional = condition != .always || field.type.isOptional
                 var typeName = type.required.formatted(qualifiedBySelf: qualify)
                 if isShadowed && !qualify {
                     // Resolve the type outside the expression where a property can hide it.
                     var alias = "__Decoded_\(responseKey)"
-                    while decodingTypes.shadowed.contains(alias) { alias = "_" + alias }
+                    while decodingTypes.isShadowed(alias) { alias = "_" + alias }
                     initializerBody.append("typealias \(alias) = \(typeName)")
                     typeName = alias
                 }

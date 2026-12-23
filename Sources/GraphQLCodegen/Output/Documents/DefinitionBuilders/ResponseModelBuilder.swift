@@ -37,7 +37,7 @@ struct ResponseModelBuilder {
             let plan = SelectionSetTypePlan(selectionSet: selection, conformances: conformances)
             let nestedNames = cases.map(\.typeName) + plan.declarations.map(\.name.unescaped)
             var scoped = self
-            scoped.configuration.output.typeNames.shadowed.formUnion(nestedNames)
+            scoped.configuration.output.typeNames.nested.formUnion(nestedNames)
             let shadowsEnum = nestedNames.contains { identifier($0) == name }
             let needsAlias = shadowsEnum && plan.fields.contains { $0.type.unwrappedMap() != nil }
             return try scoped.buildEnum(name: name, description: description, selection: selection, needsAlias: needsAlias)
