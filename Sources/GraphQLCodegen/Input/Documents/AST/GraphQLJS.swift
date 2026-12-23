@@ -81,27 +81,26 @@ struct GraphQLJS {
         return (Data(text.utf8), text)
     }
 
-    func findDeprecatedUsages(
+    func validateDocuments(
         _ sourceTexts: [String],
         schemaJSON: String,
         excludeDeprecated: Bool
     ) throws -> Data {
-        try Data(
-            stringResult(
-                function: "findDeprecatedUsages",
-                arguments: [sourceTexts, schemaJSON, excludeDeprecated]
-            ).utf8
+        let result = try stringResult(
+            function: "validateDocuments",
+            arguments: [sourceTexts, schemaJSON, excludeDeprecated]
         )
+        return Data(result.utf8)
     }
 
     func parse(_ sourceText: String) throws -> Data {
         try Data(stringResult(function: "parseGraphQL", arguments: [sourceText]).utf8)
     }
 
-    func validate(_ sourceTexts: [String], schemaJSON: String) throws -> Data {
+    func validateOperations(_ sourceTexts: [String], schemaJSON: String) throws -> Data {
         try Data(
             stringResult(
-                function: "validateDocuments",
+                function: "validateOperations",
                 arguments: [sourceTexts, schemaJSON]
             ).utf8
         )

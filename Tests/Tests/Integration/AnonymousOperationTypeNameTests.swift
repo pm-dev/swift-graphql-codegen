@@ -24,6 +24,21 @@ struct AnonymousOperationTypeNameTests {
     }
 
     @Test
+    func acceptsAnonymousOperationsInSeparateFiles() async throws {
+        let fixture = try makeFixture(documentFileName: "First.graphql")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try Data("{ currentUser }".utf8).write(to: fixture.operations.appending(path: "Second.graphql"))
+
+        try await Codegen(configuration(for: fixture)).run()
+
+        for name in ["First", "Second"] {
+            let file = fixture.output.appending(path: "Operations/\(name).graphql.swift")
+            let source = try String(contentsOf: file, encoding: .utf8)
+            #expect(source.contains("struct \(name)Query:"))
+        }
+    }
+
+    @Test
     func rejectsFileNameWithoutSwiftIdentifierCharacters() async throws {
         let fixture = try makeFixture(documentFileName: "---.graphql")
         defer { try? FileManager.default.removeItem(at: fixture.root) }

@@ -27,19 +27,9 @@ struct DeprecationUsageValidator {
     }
 
     let documents: Documents
-    let graphQLJS: GraphQLJS
     let policy: Configuration.Input.DeprecationPolicy
-    let schemaJSON: String
 
-    func validate() throws -> [Diagnostic] {
-        guard !documents.documents.isEmpty else { return [] }
-
-        let issuesJSON = try graphQLJS.findDeprecatedUsages(
-            documents.documents.map(\.sourceText),
-            schemaJSON: schemaJSON,
-            excludeDeprecated: policy == .exclude
-        )
-        let issuesByDocument = try JSONDecoder().decode([[GraphQLIssue]].self, from: issuesJSON)
+    func validate(_ issuesByDocument: [[GraphQLIssue]]) throws -> [Diagnostic] {
         let diagnostics = zip(documents.documents, issuesByDocument).compactMap { document, issues -> Diagnostic? in
             guard !issues.isEmpty else { return nil }
             return Diagnostic(documentURL: document.url, issues: issues)

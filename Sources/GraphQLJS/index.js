@@ -1,5 +1,10 @@
 import {
+  concatAST,
+  LoneAnonymousOperationRule,
+  NoUnusedFragmentsRule,
   parse,
+  specifiedRules,
+  UniqueOperationNamesRule,
   validate,
   validateSchema,
   buildClientSchema,
@@ -20,11 +25,19 @@ function execute(operation) {
   }
 }
 
+// Codegen creates a JSContext for each run. Keep the original ASTs until
+// validation so that sending them to Swift doesn't require a second parse.
+const parsedDocuments = new Map();
+
 export function parseGraphQL(query) {
-  return execute(() => JSON.stringify(parse(query)));
+  return execute(() => {
+    const document = parse(query);
+    parsedDocuments.set(query, document);
+    return JSON.stringify(document);
+  });
 }
 
-export function validateDocuments(documents, JSONSchemaString) {
+export function validateOperations(documents, JSONSchemaString) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
     return JSON.stringify(
@@ -49,22 +62,57 @@ function deprecatedDirectivesRule(context) {
   };
 }
 
-export function findDeprecatedUsages(
+// Each request contains one operation and only its reachable fragments.
+// These three rules already hold for every request by construction.
+const operationRules = specifiedRules.filter(
+  (rule) =>
+    rule !== LoneAnonymousOperationRule &&
+    rule !== UniqueOperationNamesRule &&
+    rule !== NoUnusedFragmentsRule,
+);
+
+export function validateDocuments(
   documents,
   JSONSchemaString,
   excludeDeprecated,
 ) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
-    const rules = [
+    const deprecationRules = [
       deprecatedDirectivesRule,
       excludeDeprecated
         ? NoDeprecatedCustomRule
         : (context) => ({ Argument: NoDeprecatedCustomRule(context).Argument }),
     ];
-    return JSON.stringify(
-      documents.map((document) => validate(schema, parse(document), rules)),
+    const parsed = documents.map(
+      (source) => parsedDocuments.get(source) ?? parse(source),
     );
+    parsedDocuments.clear();
+
+    // Check each shared fragment once. For valid input with no warnings, one
+    // traversal covers both validation and deprecations.
+    const document = concatAST(parsed);
+    function isValid(rules) {
+      try {
+        return validate(schema, document, rules, { maxErrors: 1 }).length === 0;
+      } catch (error) {
+        // A long chain of unused fragments can exhaust the combined traversal.
+        // The original per-operation check only visits reachable fragments.
+        if (error instanceof RangeError) return false;
+        throw error;
+      }
+    }
+    if (isValid([...operationRules, ...deprecationRules])) {
+      return JSON.stringify({ operationsAreValid: true, deprecations: [] });
+    }
+
+    // A warning alone does not require revalidating every expanded operation.
+    const deprecations = parsed.map((doc) =>
+      validate(schema, doc, deprecationRules),
+    );
+    const operationsAreValid =
+      deprecations.some((errors) => errors.length > 0) && isValid(operationRules);
+    return JSON.stringify({ operationsAreValid, deprecations });
   });
 }
 

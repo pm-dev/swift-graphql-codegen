@@ -27,11 +27,32 @@ struct DocumentsValidator {
         }
     }
 
+    private struct ValidationResult: Decodable {
+        let operationsAreValid: Bool
+        let deprecations: [[GraphQLIssue]]
+    }
+
     let schemaJSON: String
     let documents: Documents
     let graphQLJS: GraphQLJS
 
-    func validate() throws {
+    func validate(deprecationPolicy: Configuration.Input.DeprecationPolicy) throws -> [DeprecationUsageValidator.Diagnostic] {
+        guard !documents.documents.isEmpty else { return [] }
+        let data = try graphQLJS.validateDocuments(
+            documents.documents.map(\.sourceText),
+            schemaJSON: schemaJSON,
+            excludeDeprecated: deprecationPolicy == .exclude
+        )
+        let result = try JSONDecoder().decode(ValidationResult.self, from: data)
+        let diagnostics = try DeprecationUsageValidator(documents: documents, policy: deprecationPolicy)
+            .validate(result.deprecations)
+        if !result.operationsAreValid {
+            try validateOperations()
+        }
+        return diagnostics
+    }
+
+    private func validateOperations() throws {
         let operationsByDocument = documents.documents.map { document in
             document.definitions.compactMap { definition -> Document.Operation? in
                 guard case .operation(let operation) = definition else { return nil }
@@ -41,7 +62,7 @@ struct DocumentsValidator {
         let operations = operationsByDocument.flatMap { $0 }
         guard !operations.isEmpty else { return }
 
-        let errorsJSON = try graphQLJS.validate(
+        let errorsJSON = try graphQLJS.validateOperations(
             operations.map(\.expandedText),
             schemaJSON: schemaJSON
         )

@@ -64,18 +64,11 @@ public struct Codegen: Sendable {
             graphQLJS: graphQLJS
         ).load()
 
-        let deprecationDiagnostics = try DeprecationUsageValidator(
-            documents: documents,
-            graphQLJS: graphQLJS,
-            policy: configuration.input.deprecationPolicy,
-            schemaJSON: loadedSchema.schemaJSON
-        ).validate()
-
-        try DocumentsValidator(
+        let deprecationDiagnostics = try DocumentsValidator(
             schemaJSON: loadedSchema.schemaJSON,
             documents: documents,
             graphQLJS: graphQLJS
-        ).validate()
+        ).validate(deprecationPolicy: configuration.input.deprecationPolicy)
 
         let resolvedDocuments = try DocumentsResolver(
             schema: loadedSchema.schema,
