@@ -109,12 +109,15 @@ struct DocumentsWriter {
         case .definition: configuration.input.documentDirectories
         case .directory(let directory): [directory]
         }
+        // Enumeration can return an absolute URL for a relative output or /private/tmp for /tmp.
+        // Preserve filename case so case-only renames still replace the old file.
+        let planned = Set(documentPlans.lazy.map(\.outputURL.standardizedFileURL))
         return try Set(
             directories
                 .sorted { $0.path < $1.path }
                 .flatMap(generatedFileURLs(in:))
+                .filter { !planned.contains($0.standardizedFileURL) }
         )
-        .subtracting(documentPlans.lazy.map(\.outputURL))
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {

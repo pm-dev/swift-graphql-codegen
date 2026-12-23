@@ -61,6 +61,25 @@ struct OutputTransactionTests {
     }
 
     @Test
+    func preservesUnchangedDocumentWhenOutputDirectoryUsesARelativeURL() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let directory = URL(filePath: "Operations", directoryHint: .isDirectory, relativeTo: fixture.output)
+        let configuration = configuration(for: fixture, documentsDirectory: directory)
+        try await Codegen(configuration).run()
+
+        let file = directory.appending(path: "Value.graphql.swift")
+        let timestamp = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: timestamp], ofItemAtPath: file.path)
+
+        try await Codegen(configuration).run()
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        #expect(attributes[.modificationDate] as? Date == timestamp)
+    }
+
+    @Test
     func removesObsoleteGeneratedDocumentsAndPreservesOtherFiles() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
