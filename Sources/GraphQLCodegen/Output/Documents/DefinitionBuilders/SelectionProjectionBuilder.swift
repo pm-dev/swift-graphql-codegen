@@ -201,11 +201,15 @@ struct SelectionProjectionBuilder {
                 isThrowing: isThrowing
             )
         case .list(let inner), .optional(let inner):
-            let variable = "item\(depth)"
             let space = String(repeating: indent, count: depth)
-            let mapped = try project(inner, from: source, value: variable, depth: depth + 1)
+            let mapped = try project(inner, from: source, value: "$0", depth: depth + 1)
+            let parameters = mapped.source.contains("$0") ? "" : " _ in"
+            let compact = "\(value).map {\(parameters) \(mapped.attempted) }"
+            if compact.count <= Self.lineLimit, !compact.contains("\n") {
+                return Expression(source: compact, isThrowing: mapped.isThrowing)
+            }
             return Expression(
-                source: "\(value).map { \(variable) in\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
+                source: "\(value).map {\(parameters)\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
                 isThrowing: mapped.isThrowing
             )
         }
