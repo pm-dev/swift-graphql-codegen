@@ -2,9 +2,17 @@ import CryptoKit
 import Foundation
 
 struct ResolvedOperation {
+    final class Response: Identifiable, Sendable {
+        let selectionSet: ResolvedSelectionSet
+
+        init(_ selectionSet: ResolvedSelectionSet) {
+            self.selectionSet = selectionSet
+        }
+    }
+
     let operation: Document.Operation
     let documentText: String
-    let resolvedSelectionSet: ResolvedSelectionSet
+    let response: Response
     let fragmentDirectiveVariableNames: Set<String>
 
     var kind: GraphQLAST.OperationType { operation.ast.operation }

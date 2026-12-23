@@ -1,6 +1,6 @@
 import OrderedCollections
 
-struct ResponseCase: Sendable {
+struct ResponseCase: Hashable, Sendable {
     /// A nil typename represents all other implementations.
     let typename: String?
     let caseName: String

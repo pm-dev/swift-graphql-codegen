@@ -1,6 +1,20 @@
 import OrderedCollections
 
-struct ResolvedField {
+struct ResolvedField: Hashable {
+    // swiftformat:disable:next spaceAroundOperators
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        // Swift strings compare canonically equivalent Unicode as equal. Reusing a
+        // model must also preserve the exact spelling of its generated comments.
+        guard lhs.refinements == rhs.refinements,
+              lhs.responseCases == rhs.responseCases,
+              lhs.coordinatesByDeprecationReason == rhs.coordinatesByDeprecationReason,
+              lhs.type == rhs.type else { return false }
+        if let left = lhs.description, let right = rhs.description {
+            return left.utf8.elementsEqual(right.utf8)
+        }
+        return lhs.description == rhs.description
+    }
+
     /// Only a discriminator carries the concrete types distinguished by this selection.
     var refinements: OrderedDictionary<String, SelectionCondition> = [:]
     var responseCases: [ResponseCase] = []

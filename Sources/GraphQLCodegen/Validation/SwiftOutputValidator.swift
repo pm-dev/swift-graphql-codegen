@@ -185,7 +185,7 @@ struct SwiftOutputValidator {
             )
         }
         try validateSelectionSet(
-            operation.resolvedSelectionSet,
+            operation.response.selectionSet,
             conformances: output.documents.operations.responseData.conformances,
             visibleNestedTypes: operationTypes,
             in: document.url

@@ -54,6 +54,7 @@ struct DocumentsResolver {
         reserving reserved: Set<String>
     ) throws -> [ResolvedDocument] {
         var expansion = FragmentExpansion(fragments: resolvedFragments)
+        var responses: [ResolvedSelectionSet: ResolvedOperation.Response] = [:]
         var resolvedDocuments: [ResolvedDocument] = []
         for document in documents.documents {
             var resolvedDefinitions: [ResolvedDefinition] = []
@@ -68,7 +69,15 @@ struct DocumentsResolver {
                         documents: documents,
                         markers: markers
                     ).resolve()
-                    let merged = try expansion.resolve(selectionSet)
+                    // Hash before planning. Nested interface cases can repeat the same
+                    // child selection under every combination of ancestor cases.
+                    let response: ResolvedOperation.Response
+                    if let cached = responses[selectionSet] {
+                        response = cached
+                    } else {
+                        response = try ResolvedOperation.Response(expansion.resolve(selectionSet).planningCases())
+                        responses[selectionSet] = response
+                    }
                     // An unconditional sibling can satisfy the same response key without
                     // satisfying a directive inside a separately decoded fragment.
                     var variables = fragmentDirectiveVariableNames(in: selectionSet)
@@ -87,7 +96,7 @@ struct DocumentsResolver {
                             ResolvedOperation(
                                 operation: operation,
                                 documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
-                                resolvedSelectionSet: merged.planningCases(),
+                                response: response,
                                 fragmentDirectiveVariableNames: variables
                             )
                         )
@@ -126,12 +135,15 @@ struct DocumentsResolver {
 
     private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {
         var usage = Usage()
+        var visited = Set<ResolvedOperation.Response.ID>()
         var selectionSets: [(ResolvedSelectionSet, Bool)] = []
         for resolvedDocument in resolvedDocuments {
             for definition in resolvedDocument.resolvedDefinitions {
                 switch definition {
                 case .operation(let resolvedOperation):
-                    selectionSets.append((resolvedOperation.resolvedSelectionSet, decodeResponses))
+                    if visited.insert(resolvedOperation.response.id).inserted {
+                        selectionSets.append((resolvedOperation.response.selectionSet, decodeResponses))
+                    }
                     if resolvedOperation.requiresResponseDecodingContext {
                         usage.decodingRequirements.directiveVariables = true
                     }

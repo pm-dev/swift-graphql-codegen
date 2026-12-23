@@ -257,7 +257,7 @@ struct OperationBuilder {
             conformances: OrderedSet(options.conformances)
         )
         do {
-            let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
+            let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.response.selectionSet)
             operationStruct.addNestedType(data)
         } catch let error as SelectionSetError {
             throw error.diagnostic(in: document, definition: "operation '\(operation.ast.name?.value ?? "")'")

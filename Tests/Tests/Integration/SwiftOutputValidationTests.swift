@@ -147,6 +147,17 @@ struct SwiftOutputValidationTests {
                 type Query { value(variables: Variables!): String! }
                 """
             ),
+            (
+                // Both operations have the same response. Only Second declares a nested Variables type.
+                document: """
+                query First { value }
+                query Second($id: ID!) { value(id: $id) }
+                """,
+                schema: """
+                enum Variables { VALUE }
+                type Query { value(id: ID): Variables! }
+                """
+            ),
         ]
 
         for collision in collisions {

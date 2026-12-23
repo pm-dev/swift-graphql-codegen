@@ -1,4 +1,4 @@
-indirect enum ResolvedFieldType: Sendable {
+indirect enum ResolvedFieldType: Hashable, Sendable {
     case scalar(typeName: String, isEnum: Bool)
     case map(ResolvedSelectionSet)
     case list(innerType: ResolvedFieldType)

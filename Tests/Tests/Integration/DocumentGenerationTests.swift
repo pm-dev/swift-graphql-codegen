@@ -146,6 +146,46 @@ struct DocumentGenerationTests {
     }
 
     @Test
+    func rendersRepeatedSelectionsInEachOperationScope() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query First { result(id: "1") { __typename ... on User { name } } }
+            query Second($id: ID!) { result(id: $id) { __typename ... on User { name } } }
+            """,
+            schema: """
+            type Query { result(id: ID!): SearchResult! }
+            union SearchResult = User | Team
+            type User { name: String! }
+            type Team { id: ID! }
+            """
+        )
+
+        #expect(output.contains("extension FirstQuery.Data.Result {"))
+        #expect(output.contains("extension SecondQuery.Data.Result {"))
+        #expect(output.contains(#"query First { result(id: "1")"#))
+        #expect(output.contains("query Second($id: ID!) { result(id: $id)"))
+    }
+
+    @Test
+    func preservesExactFieldDescriptionsAcrossAliasedSelections() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query First { value: first }
+            query Second { value: second }
+            """,
+            schema: #"""
+            type Query {
+              "Caf\u00e9" first: String!
+              "Cafe\u0301" second: String!
+            }
+            """#
+        )
+
+        #expect(output.utf8.contains("/// Caf\u{e9}".utf8))
+        #expect(output.utf8.contains("/// Cafe\u{301}".utf8))
+    }
+
+    @Test
     func groupsFieldDeprecationsInSelectionOrder() async throws {
         let output = try await CodegenFixture.generate(
             document: """

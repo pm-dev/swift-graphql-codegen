@@ -1,4 +1,4 @@
-enum ResolvedSelection: Sendable {
+enum ResolvedSelection: Hashable, Sendable {
     case fragmentSpread(String, condition: SelectionCondition)
     /// A conditional spread inside a named projection can differ from the
     /// combined spread on the enclosing model.
