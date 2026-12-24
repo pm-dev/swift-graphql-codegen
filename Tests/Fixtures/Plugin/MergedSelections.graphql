@@ -1,3 +1,30 @@
+query SharedName($show: Boolean!, $hide: Boolean!) {
+  viewer {
+    friends {
+      id
+      displayName: name @skip(if: $hide)
+      ...FriendName @include(if: $show)
+    }
+  }
+}
+
+fragment FriendName on Viewer { displayName: name }
+
+query PilotNames {
+  heroes {
+    companion { id }
+    ... on Pilot { companion { name } }
+  }
+}
+
+query ViewerDetails($show: Boolean!) {
+  viewer {
+    id
+    name @include(if: $show)
+    parent @include(if: $show) { id }
+  }
+}
+
 query MergedViewer($details: Boolean!) {
   viewer { id }
   viewer @include(if: $details) { name }

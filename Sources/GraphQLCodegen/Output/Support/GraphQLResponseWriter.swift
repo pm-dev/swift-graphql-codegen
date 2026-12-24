@@ -82,7 +82,7 @@ struct GraphQLResponseWriter: SupportOutput {
     private func directiveContext() -> String {
         guard decodingRequirements.directiveVariables else { return "" }
         return """
-        /// Carries the effective Boolean operation variables needed to decode conditional fragment spreads.
+        /// Carries the effective Boolean operation variables needed to decode conditional selections.
         \(accessLevel)struct GraphQLResponseDecodingContext: \(types[.sendable]) {
             \(accessLevel)let directiveVariables: [\(types[.string]): \(types[.bool])]
 

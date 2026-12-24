@@ -93,7 +93,8 @@ extension SwiftStructBuilder {
             )
         }
         if conformances.includesDecodable,
-           typePlan.hasConditionalMembership || ancestorFragment(in: selectionSet) != nil {
+           selectionSet.values.contains(where: { $0.condition != .always }) ||
+           typePlan.fields.contains(where: { needsAncestorContext($0) }) {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
@@ -129,11 +130,6 @@ extension SwiftStructBuilder {
         configuration: Configuration
     ) throws {
         let types = configuration.output.typeNames
-        let currentTypenameFragment = ancestorFragment(in: selectionSet, levelsUp: 0)
-        if let currentTypenameFragment, !hasNonnilTypenameField {
-            throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: currentTypenameFragment)
-        }
-
         var initializerBody: [String] = []
         let needsContainer = !typePlan.fields.isEmpty || !typePlan.markerKeys.isEmpty
         if needsContainer {
@@ -148,7 +144,6 @@ extension SwiftStructBuilder {
             conformances: [types[.codingKey]]
         ) : nil
         let decodingTypes = types.shadowing(selectionSet.keys)
-        let decodingError = decodingTypes[.decodingError]
         for key in typePlan.markerKeys {
             codingKeysEnum?.addCase(description: nil, deprecation: nil, name: key)
             if preserveMarkers {
@@ -156,9 +151,15 @@ extension SwiftStructBuilder {
                     .append("self.\(key) = try container.decodeIfPresent(\(decodingTypes[.string]).self, forKey: .\(key))")
             }
         }
+        if selectionSet.values.contains(where: { $0.condition.dependsOnDirectiveVariables }) {
+            initializerBody += SelectionCondition.decodingContextGuard(
+                error: decodingTypes[.decodingError],
+                indentation: configuration.output.indentation.string
+            )
+        }
         let propertyNames = Set(selectionSet.keys.map(identifier))
         var decodingSelections = Array(selectionSet)
-        if currentTypenameFragment != nil,
+        if hasNonnilTypenameField,
            let typenameIndex = decodingSelections.firstIndex(where: { $0.key == "__typename" }) {
             let typenameSelection = decodingSelections.remove(at: typenameIndex)
             decodingSelections.insert(typenameSelection, at: 0)
@@ -166,7 +167,6 @@ extension SwiftStructBuilder {
         for (responseKey, selection) in decodingSelections {
             switch selection {
             case .field(let field, let condition):
-                var assignment = "self.\(identifier(responseKey)) = "
                 let nestedSelectionSet = field.type.unwrappedMap()
                 let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
                 let name = type.namedType
@@ -174,7 +174,6 @@ extension SwiftStructBuilder {
                 // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
                 let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.isShadowed("Self")
                     && name != identifier("Type") && name != identifier("Protocol")
-                let optional = condition != .always || field.type.isOptional
                 var typeName = type.required.formatted(qualifiedBySelf: qualify)
                 if isShadowed && !qualify {
                     // Resolve the type outside the expression where a property can hide it.
@@ -183,105 +182,37 @@ extension SwiftStructBuilder {
                     initializerBody.append("typealias \(alias) = \(typeName)")
                     typeName = alias
                 }
-                let method = optional ? "decodeIfPresent" : "decode"
-                let decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
-                if let nestedSelectionSet,
-                   ancestorFragment(in: nestedSelectionSet) != nil {
-                    let parentTypename = currentTypenameFragment == nil ? "nil" :
-                        (concreteType.map { "\"\($0)\"" } ?? "__typename")
+                let method = field.type.isOptional ? "decodeIfPresent" : "decode"
+                var decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
+                if needsAncestorContext(field) {
+                    let parentTypename = hasNonnilTypenameField ? (concreteType.map { "\"\($0)\"" } ?? "__typename") : "nil"
                     let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
-                    assignment.append(
-                        "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
-                    )
-                } else {
-                    assignment.append(decode)
+                    decode = "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
                 }
                 codingKeysEnum?.addCase(description: nil, deprecation: nil, name: responseKey)
-                initializerBody.append(assignment)
-            case .fragmentSpread, .membership: break
-            }
-        }
-        if selectionSet.contains(where: { _, selection in
-            if case .field = selection { return false }
-            return selection.condition.dependsOnDirectiveVariables
-        }) {
-            let indentation = configuration.output.indentation.string
-            initializerBody.append(contentsOf: [
-                "guard let fragmentDecodingContext = " +
-                    "decoder.userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext else {",
-                "\(indentation)throw \(decodingError).dataCorrupted(\(decodingError).Context(",
-                "\(indentation)\(indentation)codingPath: decoder.codingPath,",
-                "\(indentation)\(indentation)debugDescription: \"Conditional fragments require operation directive variables.\"",
-                "\(indentation)))",
-                "}",
-            ])
-        }
-        var checks: [String] = []
-        for (key, selection) in selectionSet {
-            if case .membership(let path, let condition) = selection {
-                if condition != .always {
-                    initializerBody.append("self.\(membershipKey(path)) = \(fragmentConditionSource(condition))")
+                initializerBody.append("self.\(identifier(responseKey)) = \(condition.selecting(decode))")
+            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
+                guard condition != .always else { continue }
+                if condition.requiresCurrentTypename, !hasNonnilTypenameField {
+                    throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: name)
                 }
-                continue
+                initializerBody.append("self.\(membershipKey(name)) = \(condition.decodingSource)")
             }
-            guard case .fragmentSpread(let name, let condition) = selection, condition != .always else { continue }
-            if condition.requiresCurrentTypename, !hasNonnilTypenameField {
-                throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: name)
-            }
-            let flag = membershipKey(name)
-            initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
-            checks
-                .append(
-                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
-                )
         }
-        initializerBody += checks
         if let codingKeysEnum {
             initializerBody = codingKeysEnum.build(configuration: configuration) + initializerBody
         }
         addDecoder(initializerBody, decoderType: types[.decoder], indentation: configuration.output.indentation.string)
     }
 
-    private func fragmentConditionSource(_ condition: SelectionCondition) -> String {
-        switch condition {
-        case .always: return "true"
-        case .never: return "false"
-        case .marker(let key, _, 0): return "container.contains(.\(key))"
-        case .marker(let key, _, let depth):
-            return "GraphQLResponseDecodingContext.ancestorContains(\"\(key)\", levelsUp: \(depth))"
-        case .typename(let typename):
-            return "__typename == \(SwiftSource(value: typename).singleLineStringLiteral)"
-        case .ancestorTypename(let typename, let levelsUp):
-            return "GraphQLResponseDecodingContext.ancestorTypename(levelsUp: \(levelsUp)) == " +
-                SwiftSource(value: typename).singleLineStringLiteral
-        case .include(let variable):
-            return "fragmentDecodingContext.directiveVariables[\(SwiftSource(value: variable).singleLineStringLiteral)] == true"
-        case .skip(let variable):
-            return "fragmentDecodingContext.directiveVariables[\(SwiftSource(value: variable).singleLineStringLiteral)] != true"
-        case .and(let conditions):
-            return "(" + conditions.map(fragmentConditionSource).joined(separator: " && ") + ")"
-        case .or(let conditions):
-            return "(" + conditions.map(fragmentConditionSource).joined(separator: " || ") + ")"
+    /// Pass context only if a descendant reads this object or one of its ancestors.
+    private func needsAncestorContext(_ field: ResolvedField, depth: Int = 1) -> Bool {
+        guard let nested = field.type.unwrappedMap() else { return false }
+        return nested.modelSelections.contains { selection in
+            if selection.condition.dependsOnAncestor(matching: { $0 >= depth }) { return true }
+            guard case .field(let child, _) = selection else { return false }
+            return needsAncestorContext(child, depth: depth + 1)
         }
-    }
-
-    private func ancestorFragment(
-        in selectionSet: ResolvedSelectionSet,
-        levelsUp: Int? = nil
-    ) -> String? {
-        for selection in selectionSet.modelSelections {
-            switch selection {
-            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                if condition.dependsOnAncestor(levelsUp: levelsUp, includeMarkers: levelsUp == nil) { return name }
-            case .field(let field, _):
-                guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
-                let nextLevelsUp = levelsUp.map { $0 + 1 }
-                if let name = ancestorFragment(in: nestedSelectionSet, levelsUp: nextLevelsUp) {
-                    return name
-                }
-            }
-        }
-        return nil
     }
 }
 

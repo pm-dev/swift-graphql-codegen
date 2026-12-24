@@ -73,7 +73,7 @@ struct ResponseSelectionTests {
     func decodesDiscriminatorSelectedOnlyInsideConditionalFragment(show: Bool) throws {
         let json = show
             ? Data(#"{"data":{"heroes":[{"id":"1","__typename":"Human","name":"Luke","height":1.7}]}}"#.utf8)
-            : Data(#"{"data":{"heroes":[{"id":"1"}]}}"#.utf8)
+            : Data(#"{"data":{"heroes":[{"id":"1","__typename":42,"name":false}]}}"#.utf8)
         guard case .executionResult(let result) = try GraphQLRequest<OptionalCrewQuery>.defaultDecoder(
             OptionalCrewQuery(show: show),
             json
@@ -294,8 +294,10 @@ struct ResponseSelectionTests {
         decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
         let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
         #expect(included.viewer.__asFriendNames?.friends?.isEmpty == true)
-        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
+        var full = try decoder.decode(FriendListQuery.Data.self, from: names)
         #expect(full.viewer.__asFriendNames?.friends?.first?.displayName == "Leia")
+        full.viewer.friends[0].displayName = nil
+        #expect(full.viewer.__asFriendNames == nil)
     }
 
     @Test
@@ -458,12 +460,92 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func ignoresUnselectedValuesAndDecodesSelectedNullableFields() throws {
+        let decoder = JSONDecoder()
+        let full = Data(#"{"viewer":{"id":"1","name":"Leia","parent":{"id":"2"}}}"#.utf8)
+        let malformed = Data(#"{"viewer":{"id":"1","name":42,"parent":false}}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(ViewerDetailsQuery.Data.self, from: full)
+        }
+        decoder.userInfo[.graphQLResponseDecodingContext] = ViewerDetailsQuery(show: false).responseDecodingContext
+        for json in [full, malformed] {
+            let viewer = try decoder.decode(ViewerDetailsQuery.Data.self, from: json).viewer
+            #expect(viewer.name == nil)
+            #expect(viewer.parent == nil)
+        }
+
+        decoder.userInfo[.graphQLResponseDecodingContext] = ViewerDetailsQuery(show: true).responseDecodingContext
+        let viewer = try decoder.decode(ViewerDetailsQuery.Data.self, from: full).viewer
+        #expect(viewer.name == "Leia")
+        #expect(viewer.parent?.id == "2")
+        for json in [#"{"viewer":{"id":"1","name":"Leia"}}"#, #"{"viewer":{"id":"1","name":"Leia","parent":null}}"#] {
+            let result = try decoder.decode(ViewerDetailsQuery.Data.self, from: Data(json.utf8))
+            #expect(result.viewer.parent == nil)
+        }
+        let invalidParent = Data(#"{"viewer":{"id":"1","name":"Leia","parent":false}}"#.utf8)
+        for (json, key) in [(malformed, "name"), (invalidParent, "parent")] {
+            do {
+                _ = try decoder.decode(ViewerDetailsQuery.Data.self, from: json)
+                Issue.record("Expected a type mismatch for \(key)")
+            } catch DecodingError.typeMismatch(_, let context) {
+                #expect(context.codingPath.last?.stringValue == key)
+            }
+        }
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func requiresNameWhenEitherSelectionIncludesIt(show: Bool, hide: Bool) throws {
+        let query = SharedNameQuery(show: show, hide: hide)
+        let decode = GraphQLRequest<SharedNameQuery>.defaultDecoder
+        for isNull in [false, true] {
+            let friend = isNull ? #"{"id":"2","displayName":null}"# : #"{"id":"2"}"#
+            let response = Data("""
+            {"data":{"viewer":{"friends":[{"id":"1","displayName":"Leia"},\(friend)]}}}
+            """.utf8)
+            do {
+                _ = try decode(query, response)
+                #expect(!show && hide)
+            } catch DecodingError.keyNotFound(let key, let context) {
+                #expect(!isNull && (show || !hide))
+                #expect(key.stringValue == "displayName")
+                #expect(context.codingPath.dropLast().map(\.stringValue) == ["data", "viewer", "friends"])
+                #expect(context.codingPath.last?.intValue == 1)
+            } catch DecodingError.valueNotFound(_, let context) {
+                #expect(isNull && (show || !hide))
+                #expect(context.codingPath.dropLast(2).map(\.stringValue) == ["data", "viewer", "friends"])
+                #expect(context.codingPath.dropLast().last?.intValue == 1)
+                #expect(context.codingPath.last?.stringValue == "displayName")
+            }
+        }
+    }
+
+    @Test
+    func requiresNestedFieldsOnlyForMatchingInlineFragments() throws {
+        let decoder = JSONDecoder()
+        let other = Data(#"{"heroes":[{"companion":{"id":"1"}}]}"#.utf8)
+        _ = try decoder.decode(PilotNamesQuery.Data.self, from: other)
+        let pilot = Data(#"{"heroes":[{"__matchesPilot":"Alien","companion":{"id":"1"}}]}"#.utf8)
+        do {
+            _ = try decoder.decode(PilotNamesQuery.Data.self, from: pilot)
+            Issue.record("Expected a missing companion name")
+        } catch DecodingError.keyNotFound(let key, let context) {
+            #expect(key.stringValue == "name")
+            #expect(context.codingPath.last?.stringValue == "companion")
+        }
+    }
+
+    @Test
     func decodesConditionalSubfieldsOfARequiredObject() throws {
         let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = MergedViewerQuery(details: false).responseDecodingContext
         let basic = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
         #expect(basic.viewer.id == "1")
         #expect(basic.viewer.name == nil)
 
+        decoder.userInfo[.graphQLResponseDecodingContext] = MergedViewerQuery(details: true).responseDecodingContext
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
+        }
         let full = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1","name":"Leia"}}"#.utf8))
         #expect(full.viewer.name == "Leia")
     }
@@ -472,13 +554,19 @@ struct ResponseSelectionTests {
     func keepsSharedListFieldsRequiredWhenTheFirstBranchIsSkipped() throws {
         let decoder = JSONDecoder()
         let response = Data(#"{"viewer":{"friends":[{"id":"1"}]}}"#.utf8)
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendsQuery(hide: true).responseDecodingContext
         let result = try decoder.decode(FriendsQuery.Data.self, from: response)
         #expect(result.viewer.friends[0].id == "1")
         #expect(result.viewer.friends[0].name == nil)
 
         let missingID = Data(#"{"viewer":{"friends":[{}]}}"#.utf8)
-        #expect(throws: DecodingError.self) {
-            try decoder.decode(FriendsQuery.Data.self, from: missingID)
+        do {
+            _ = try decoder.decode(FriendsQuery.Data.self, from: missingID)
+            Issue.record("Expected a missing id")
+        } catch DecodingError.keyNotFound(let key, let context) {
+            #expect(key.stringValue == "id")
+            #expect(context.codingPath.dropLast().map(\.stringValue) == ["viewer", "friends"])
+            #expect(context.codingPath.last?.intValue == 0)
         }
     }
 

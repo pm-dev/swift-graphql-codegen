@@ -249,7 +249,7 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func addsDecodingContextOnlyToOperationsWithConditionalNamedFragments() async throws {
+    func includesDirectiveVariablesForFieldsAndFragments() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }
@@ -261,23 +261,25 @@ struct ConditionalSelectionTests {
               }
             }
 
-            query PlainViewer($includeName: Boolean!) {
+            query PlainViewer($includeName: Boolean!, $includeNickname: Boolean!) {
               viewer {
                 name @include(if: $includeName)
+                nickname @include(if: $includeNickname)
               }
             }
             """,
             schema: """
             type Query { viewer: Viewer! }
-            type Viewer { id: ID!, name: String! }
+            type Viewer { id: ID!, name: String!, nickname: String }
             """
         )
 
         #expect(output.contains("struct ConditionalViewerQuery: GraphQLQuery"))
         #expect(output.contains("struct PlainViewerQuery: GraphQLQuery"))
-        #expect(output.components(separatedBy: "var responseDecodingContext:").count == 2)
+        #expect(output.contains("\"includeNickname\": variables.includeNickname"))
+        #expect(output.components(separatedBy: "var responseDecodingContext:").count == 3)
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
-        #expect(!output.contains("\"includeName\": variables.includeName"))
+        #expect(output.contains("\"includeName\": variables.includeName"))
     }
 
     @Test
@@ -306,7 +308,7 @@ struct ConditionalSelectionTests {
             )
         )
         #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true
+        __hasViewerFields = decodingContext.directiveVariables["includeDetails"] == true
         """))
     }
 
@@ -333,7 +335,7 @@ struct ConditionalSelectionTests {
 
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
         #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["hideDetails"] != true
+        __hasViewerFields = decodingContext.directiveVariables["hideDetails"] != true
         """))
     }
 
@@ -359,7 +361,7 @@ struct ConditionalSelectionTests {
         #expect(output.contains("let viewer: Viewer"))
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
         #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true
+        __hasViewerFields = decodingContext.directiveVariables["includeDetails"] == true
         """))
     }
 
@@ -394,7 +396,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
+        #expect(output.contains(#"__hasViewerFields = decodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -471,7 +473,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
+        #expect(output.contains(#"__hasViewerFields = decodingContext.directiveVariables["includeDetails"] == true"#))
     }
 
     @Test
@@ -502,8 +504,8 @@ struct ConditionalSelectionTests {
 
         #expect(!output.contains("var name: String? {"))
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["includeHuman"] == true"#))
-        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["hideDroid"] != true"#))
+        #expect(output.contains(#"__hasCharacterFields = decodingContext.directiveVariables["includeHuman"] == true"#))
+        #expect(output.contains(#"__hasCharacterFields = decodingContext.directiveVariables["hideDroid"] != true"#))
     }
 
     @Test
