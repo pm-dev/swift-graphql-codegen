@@ -34,6 +34,17 @@ query Friends($hide: Boolean!) {
   viewer { friends { id } }
 }
 
+query FriendList($show: Boolean!, $list: Boolean! = true) {
+  viewer {
+    friends { id }
+    ...FriendNames @include(if: $show)
+  }
+}
+
+fragment FriendNames on Viewer {
+  friends @include(if: $list) { displayName: name }
+}
+
 query Details($show: Boolean! = true) {
   viewer {
     id @skip(if: false)
@@ -199,14 +210,3 @@ query Crew {
 }
 
 fragment PilotDetails on Pilot { name callSign companion { ...CompanionDetails } }
-
-query FriendList($show: Boolean!, $list: Boolean! = true) {
-  viewer {
-    friends { id }
-    ...FriendNames @include(if: $show)
-  }
-}
-
-fragment FriendNames on Viewer {
-  friends @include(if: $list) { displayName: name }
-}

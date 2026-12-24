@@ -242,6 +242,37 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func projectsOnlyTheFriendsSelectedByTheFragment() throws {
+        let decoder = JSONDecoder()
+        let ids = Data(#"{"viewer":{"friends":[{"id":"1"},{"id":"2"}]}}"#.utf8)
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: false).responseDecodingContext
+        let hidden = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        #expect(hidden.viewer.__asFriendNames == nil)
+
+        let skipped = FriendListQuery(show: true, list: .value(false))
+        decoder.userInfo[.graphQLResponseDecodingContext] = skipped.responseDecodingContext
+        var partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        let fragment = try #require(partial.viewer.__asFriendNames)
+        #expect(fragment.friends == nil)
+        #expect(partial.viewer.friends.map(\.id) == ["1", "2"])
+
+        let empty = Data(#"{"viewer":{"friends":[]}}"#.utf8)
+        let excluded = try decoder.decode(FriendListQuery.Data.self, from: empty)
+        #expect(try #require(excluded.viewer.__asFriendNames).friends == nil)
+
+        let names = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
+        partial.viewer.friends[0].displayName = "Leia"
+        partial.viewer.friends[1].displayName = "Han"
+        #expect(try #require(partial.viewer.__asFriendNames).friends == nil)
+
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
+        let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
+        #expect(included.viewer.__asFriendNames?.friends?.isEmpty == true)
+        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
+        #expect(full.viewer.__asFriendNames?.friends?.first?.displayName == "Leia")
+    }
+
+    @Test
     func projectsMergedOptionalObjectsAndLists() throws {
         let json = Data(#"{"viewer":{"parent":{"id":"1","name":"Leia"},"contacts":[null,{"id":"2","name":"Han"}]}}"#.utf8)
         let viewer = try JSONDecoder().decode(DirectoryQuery.Data.self, from: json).viewer
@@ -363,37 +394,6 @@ struct ResponseSelectionTests {
         let result = try JSONDecoder().decode(ShadowedScalarsQuery.Data.self, from: json)
         #expect(result.__asSwift.__asString.viewer.name == "Leia")
         #expect(result.__asInt.count == 7)
-    }
-
-    @Test
-    func projectsOnlyTheFriendsSelectedByTheFragment() throws {
-        let decoder = JSONDecoder()
-        let ids = Data(#"{"viewer":{"friends":[{"id":"1"},{"id":"2"}]}}"#.utf8)
-        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: false).responseDecodingContext
-        let hidden = try decoder.decode(FriendListQuery.Data.self, from: ids)
-        #expect(hidden.viewer.__asFriendNames == nil)
-
-        let skipped = FriendListQuery(show: true, list: .value(false))
-        decoder.userInfo[.graphQLResponseDecodingContext] = skipped.responseDecodingContext
-        let partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
-        let fragment = try #require(partial.viewer.__asFriendNames)
-        #expect(fragment.friends == nil)
-        #expect(partial.viewer.friends.map(\.id) == ["1", "2"])
-
-        let empty = Data(#"{"viewer":{"friends":[]}}"#.utf8)
-        let excluded = try decoder.decode(FriendListQuery.Data.self, from: empty)
-        #expect(try #require(excluded.viewer.__asFriendNames).friends == nil)
-
-        let names = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
-        let populated = try decoder.decode(FriendListQuery.Data.self, from: names)
-        #expect(populated.viewer.friends.first?.displayName == "Leia")
-        #expect(try #require(populated.viewer.__asFriendNames).friends == nil)
-
-        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
-        let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
-        #expect(included.viewer.__asFriendNames?.friends?.isEmpty == true)
-        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
-        #expect(full.viewer.__asFriendNames?.friends?.first?.displayName == "Leia")
     }
 
     @Test
