@@ -46,9 +46,7 @@ struct DocumentsLoader {
         documents.reserveCapacity(documentFiles.count)
         for documentFile in documentFiles {
             let source = try GraphQLSource(contentsOf: documentFile.url)
-            let ast = try source.parse {
-                try DocumentASTParser(graphQLJS: graphQLJS, sourceText: $0).parse()
-            }
+            let ast = try source.parse(graphQLJS.parse)
             var definitions: [ParsedDefinition] = []
             definitions.reserveCapacity(ast.definitions.count)
             for definition in ast.definitions {
@@ -107,7 +105,12 @@ struct DocumentsLoader {
                         referencedFragments[fragment.ast.name.value] = fragment
                     }
                     updatedDefinitions.append(
-                        .operation(Document.Operation(ast: operationAST, sourceText: operationSourceText, fragments: fragments))
+                        .operation(Document.Operation(
+                            file: document.source.url,
+                            ast: operationAST,
+                            sourceText: operationSourceText,
+                            fragments: fragments
+                        ))
                     )
                 case .fragment(let name):
                     updatedDefinitions.append(.fragment(name))

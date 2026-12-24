@@ -1,4 +1,6 @@
 import {
+  Kind,
+  Source,
   parse,
   validate,
   validateSchema,
@@ -24,11 +26,36 @@ export function parseGraphQL(query) {
   return execute(() => JSON.stringify(parse(query)));
 }
 
-export function validateDocuments(documents, JSONSchemaString) {
+function validationIssue(error) {
+  // GraphQLError.toJSON omits the source of each location.
+  const locations = error.locations?.map((location, index) => ({
+    ...location,
+    file: error.nodes[index].loc.source.name,
+  }));
+  return { message: error.message, locations };
+}
+
+export function validateDocuments(groups, JSONSchemaString, sources) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
+    const byFile = new Map();
+    for (const { file, text } of sources) {
+      const document = parse(new Source(text, file));
+      const definitions = new Map();
+      for (const definition of document.definitions) {
+        definitions.set(definition.loc.start, definition);
+      }
+      byFile.set(file, definitions);
+    }
+    const parsedDefinition = ({ file, start }) => byFile.get(file).get(start);
     return JSON.stringify(
-      documents.map((document) => validate(schema, parse(document))),
+      groups.map((group) => {
+        const document = {
+          kind: Kind.DOCUMENT,
+          definitions: group.map(parsedDefinition),
+        };
+        return validate(schema, document).map(validationIssue);
+      }),
     );
   });
 }

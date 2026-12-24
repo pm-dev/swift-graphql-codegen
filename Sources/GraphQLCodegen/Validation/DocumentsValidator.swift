@@ -14,7 +14,7 @@ struct DocumentsValidator {
         let operationErrors: [OperationError]
 
         var description: String {
-            "File: \(url)\n\n\(operationErrors.map(\.description).joined(separator: "\n\n"))"
+            "Operation file: \(url)\n\n\(operationErrors.map(\.description).joined(separator: "\n\n"))"
         }
     }
 
@@ -41,11 +41,16 @@ struct DocumentsValidator {
         let operations = operationsByDocument.flatMap { $0 }
         guard !operations.isEmpty else { return }
 
-        let errorsJSON = try graphQLJS.validate(
-            operations.map(\.expandedText),
+        let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
+        let issues = try graphQLJS.validateDocuments([batch], documents: documents.documents, schemaJSON: schemaJSON)
+        if issues[0].isEmpty { return }
+
+        // Separate requests can be valid individually even when the batch fails.
+        let validationErrors = try graphQLJS.validateDocuments(
+            operations.map { [$0.location] + $0.fragments.map(\.location) },
+            documents: documents.documents,
             schemaJSON: schemaJSON
         )
-        let validationErrors = try JSONDecoder().decode([[GraphQLIssue]].self, from: errorsJSON)
 
         var documentErrors: [DocumentError] = []
         var validationIndex = 0

@@ -94,17 +94,22 @@ struct GraphQLJS {
         )
     }
 
-    func parse(_ sourceText: String) throws -> Data {
-        try Data(stringResult(function: "parseGraphQL", arguments: [sourceText]).utf8)
+    func parse(_ sourceText: String) throws -> GraphQLAST.Document {
+        let result = try stringResult(function: "parseGraphQL", arguments: [sourceText])
+        return try JSONDecoder().decode(GraphQLAST.Document.self, from: Data(result.utf8))
     }
 
-    func validate(_ sourceTexts: [String], schemaJSON: String) throws -> Data {
-        try Data(
-            stringResult(
-                function: "validateDocuments",
-                arguments: [sourceTexts, schemaJSON]
-            ).utf8
-        )
+    func validateDocuments(
+        _ groups: [[Document.DefinitionLocation]],
+        documents: [Document],
+        schemaJSON: String
+    ) throws -> [[GraphQLIssue]] {
+        let references = groups.map { group in
+            group.map { ["file": $0.file.path, "start": $0.start] as [String: Any] }
+        }
+        let sources = documents.map { ["file": $0.url.path, "text": $0.sourceText] }
+        let result = try stringResult(function: "validateDocuments", arguments: [references, schemaJSON, sources])
+        return try JSONDecoder().decode([[GraphQLIssue]].self, from: Data(result.utf8))
     }
 
     private func stringResult(function name: String, arguments: [Any]) throws -> String {

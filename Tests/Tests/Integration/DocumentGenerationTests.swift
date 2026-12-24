@@ -1,4 +1,5 @@
 import Foundation
+import GraphQLCodegen
 import Testing
 
 struct DocumentGenerationTests {
@@ -205,6 +206,47 @@ struct DocumentGenerationTests {
                 type Query { value: String! }
                 """
             )
+        }
+    }
+
+    @Test
+    func checksSharedFragmentVariablesForEachOperation() async throws {
+        let fixture = try CodegenFixture(
+            schema: "type Query { value: String! }",
+            documents: [
+                "Queries.graphql": """
+                query First($show: Boolean!) { ...Details }
+                query Second { ...Details }
+                """,
+                "Details.graphql": """
+                # Shared by both operations.
+                fragment Details on Query {
+                  value @include(if: $show)
+                }
+                """,
+            ]
+        )
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+
+        await expectCodegenError(
+            containing: [
+                "Operation: Second",
+                "Variable \"$show\" is not defined",
+                "Details.graphql:3:22",
+                "Queries.graphql:2:1",
+            ]
+        ) {
+            try await Codegen(.configuration(
+                input: .input(
+                    schemaSource: .SDLSchemaFile(fixture.schemaURL),
+                    documentDirectories: [fixture.operationsDirectory]
+                ),
+                output: .output(
+                    schema: .schema(directory: fixture.schemaTypesDirectory),
+                    documents: .documents(),
+                    support: .support(directory: fixture.directory)
+                )
+            )).run()
         }
     }
 

@@ -1,10 +1,12 @@
 struct GraphQLIssue: Decodable, CustomStringConvertible {
     struct Location: Decodable, CustomStringConvertible {
+        let file: String?
         let line: Int
         let column: Int
 
         var description: String {
-            "line: \(line), column: \(column)"
+            if let file { return "\(file):\(line):\(column)" }
+            return "line: \(line), column: \(column)"
         }
     }
 
