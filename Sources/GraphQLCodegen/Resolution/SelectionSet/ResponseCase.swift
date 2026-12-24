@@ -90,10 +90,11 @@ extension ResolvedSelectionSet {
     }
 
     private func dependsOnParent(at depth: Int) -> Bool {
-        values.contains { item in
-            if item.condition.dependsOnAncestor(levelsUp: depth) { return true }
+        let matches = { (levelsUp: Int) in levelsUp == depth }
+        return values.contains { item in
+            if item.condition.dependsOnAncestor(matching: matches) { return true }
             guard case .field(let field, _) = item else { return false }
-            if field.refinements.values.contains(where: { $0.dependsOnAncestor(levelsUp: depth) }) { return true }
+            if field.refinements.values.contains(where: { $0.dependsOnAncestor(matching: matches) }) { return true }
             return field.type.unwrappedMap()?.dependsOnParent(at: depth + 1) == true
         }
     }

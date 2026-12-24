@@ -116,10 +116,10 @@ struct OperationBuilder {
     private func addResponseDecodingContextProperty(to operationStruct: inout SwiftStructBuilder) {
         guard resolvedOperation.requiresResponseDecodingContext else { return }
         let directiveVariables = (operation.ast.variableDefinitions ?? []).filter { definition in
-            resolvedOperation.fragmentDirectiveVariableNames.contains(definition.variable.name.value)
+            resolvedOperation.directiveVariableNames.contains(definition.variable.name.value)
         }
         operationStruct.addProperty(
-            description: "Effective Boolean variables used to decode conditional fragment spreads.",
+            description: "Effective Boolean variables used to decode conditional selections.",
             deprecation: nil,
             isPublic: isPublic,
             isStatic: false,

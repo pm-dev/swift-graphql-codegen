@@ -281,8 +281,15 @@ When selections of the same object merge, fields contributed only by a condition
 can be absent. Fields selected on every path remain required when the schema requires them.
 See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for the fields codegen adds to the operation document.
 
-When a named fragment spread or a field inside a named fragment depends on a variable in
-`@include` or `@skip`, the generated operation
+When every selection of a field is skipped, the decoder assigns `nil` without reading the
+response value. Selected nullable fields use `decodeIfPresent`, so missing and null values
+both decode as `nil`.
+
+Selected non-null fields use Swift’s standard decoding errors. For a missing field,
+`DecodingError.keyNotFound` carries the response key separately from the parent’s coding path.
+For an explicit `null`, `DecodingError.valueNotFound` includes the field in the coding path.
+
+When a field or named fragment depends on a variable in `@include` or `@skip`, the generated operation
 provides a `responseDecodingContext` with the effective Boolean values, including defaults.
 The HTTP decoder uses this context automatically. If you use a custom decoder, pass the
 context in `decoder.userInfo[.graphQLResponseDecodingContext]`.

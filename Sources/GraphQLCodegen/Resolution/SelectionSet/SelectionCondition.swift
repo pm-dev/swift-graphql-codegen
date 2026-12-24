@@ -117,13 +117,13 @@ indirect enum SelectionCondition: Hashable, Sendable {
         return requiringServerMarker
     }
 
-    func dependsOnAncestor(levelsUp: Int? = nil, includeMarkers: Bool = true) -> Bool {
+    func dependsOnAncestor(includeMarkers: Bool = true, matching: (Int) -> Bool = { _ in true }) -> Bool {
         switch self {
-        case .marker(_, _, let depth): includeMarkers && depth > 0 && (levelsUp == nil || levelsUp == depth)
-        case .ancestorTypename(_, let conditionLevelsUp): levelsUp == nil || levelsUp == conditionLevelsUp
+        case .marker(_, _, let depth): includeMarkers && depth > 0 && matching(depth)
+        case .ancestorTypename(_, let depth): matching(depth)
         case .always, .never, .typename, .include, .skip: false
         case .and(let conditions), .or(let conditions):
-            conditions.contains { $0.dependsOnAncestor(levelsUp: levelsUp, includeMarkers: includeMarkers) }
+            conditions.contains { $0.dependsOnAncestor(includeMarkers: includeMarkers, matching: matching) }
         }
     }
 }

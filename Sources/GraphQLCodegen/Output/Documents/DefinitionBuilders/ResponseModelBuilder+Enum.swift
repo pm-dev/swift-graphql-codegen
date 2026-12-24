@@ -103,16 +103,25 @@ extension ResponseModelBuilder {
     private func addCoding(to builder: inout SwiftTypeBuilder, selection: ResolvedSelectionSet) {
         let cases = selection.responseCases
         guard conformances.includesDecodable || conformances.includesEncodable else { return }
-        builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case __typename }"])
+        // A conditional spread can be the only selection of the discriminator.
+        let condition = selection["__typename"]?.condition ?? .always
+        let keys = (["__typename"] + Set(condition.markerKeys()).sorted()).joined(separator: ", ")
+        builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case \(keys) }"])
         if conformances.includesDecodable {
-            // The discriminator itself may be inside a skipped spread on a shared object.
-            let method = selection["__typename"]?.condition == .always ? "decode" : "decodeIfPresent"
             let decodingTypes = types.shadowing(selection.keys)
             var lines = [
                 "\(access)init(from decoder: \(types[.decoder])) throws {",
                 indent + "let container = try decoder.container(keyedBy: CodingKeys.self)",
-                indent + "switch try container.\(method)(\(decodingTypes[.string]).self, forKey: .__typename) {",
             ]
+            if condition.dependsOnDirectiveVariables {
+                let guardLines = SelectionCondition.decodingContextGuard(
+                    error: decodingTypes[.decodingError],
+                    indentation: indent
+                )
+                lines += guardLines.map { indent + $0 }
+            }
+            let decode = "try container.decode(\(decodingTypes[.string]).self, forKey: .__typename)"
+            lines.append(indent + "switch \(condition.selecting(decode)) {")
             for payload in cases {
                 let pattern = payload.typename.map { "case \"\($0)\"" } ?? "default"
                 lines.append(indent + "\(pattern): self = .\(payload.caseName)(try .init(from: decoder))")
