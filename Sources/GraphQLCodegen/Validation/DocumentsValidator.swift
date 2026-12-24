@@ -41,13 +41,11 @@ struct DocumentsValidator {
         let operations = operationsByDocument.flatMap { $0 }
         guard !operations.isEmpty else { return }
 
-        if operations.count > 1, operations.allSatisfy({ $0.ast.name != nil }) {
-            let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
-            // Separate requests can share an operation name. Only trust a successful batch.
-            let issues = try graphQLJS.validateDocuments([batch], schemaJSON: schemaJSON)
-            if issues[0].isEmpty { return }
-        }
+        let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
+        let issues = try graphQLJS.validateDocuments([batch], schemaJSON: schemaJSON)
+        if issues[0].isEmpty { return }
 
+        // Separate requests can be valid individually even when the batch fails.
         let validationErrors = try graphQLJS.validateDocuments(
             operations.map { [$0.location] + $0.fragments.map(\.location) },
             schemaJSON: schemaJSON
