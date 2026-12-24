@@ -366,6 +366,37 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func projectsOnlyTheFriendsSelectedByTheFragment() throws {
+        let decoder = JSONDecoder()
+        let ids = Data(#"{"viewer":{"friends":[{"id":"1"},{"id":"2"}]}}"#.utf8)
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: false).responseDecodingContext
+        let hidden = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        #expect(hidden.viewer.__asFriendNames == nil)
+
+        let skipped = FriendListQuery(show: true, list: .value(false))
+        decoder.userInfo[.graphQLResponseDecodingContext] = skipped.responseDecodingContext
+        let partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        let fragment = try #require(partial.viewer.__asFriendNames)
+        #expect(fragment.friends == nil)
+        #expect(partial.viewer.friends.map(\.id) == ["1", "2"])
+
+        let empty = Data(#"{"viewer":{"friends":[]}}"#.utf8)
+        let excluded = try decoder.decode(FriendListQuery.Data.self, from: empty)
+        #expect(try #require(excluded.viewer.__asFriendNames).friends == nil)
+
+        let names = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
+        let populated = try decoder.decode(FriendListQuery.Data.self, from: names)
+        #expect(populated.viewer.friends.first?.displayName == "Leia")
+        #expect(try #require(populated.viewer.__asFriendNames).friends == nil)
+
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
+        let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
+        #expect(included.viewer.__asFriendNames?.friends?.isEmpty == true)
+        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
+        #expect(full.viewer.__asFriendNames?.friends?.first?.displayName == "Leia")
+    }
+
+    @Test
     func decodesFragmentsUsingEffectiveOperationVariables() throws {
         let decode = GraphQLRequest<DetailsQuery>.defaultDecoder
         let basic = Data(#"{"data":{"viewer":{"id":"1"}}}"#.utf8)
