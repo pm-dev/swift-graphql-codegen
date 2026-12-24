@@ -1,3 +1,5 @@
+--swift-version 6.4
+
 --exclude .build
 --exclude StarwarsExample/*/iOS/GraphQL
 --exclude StarwarsExample/*/Packages/GraphQL
