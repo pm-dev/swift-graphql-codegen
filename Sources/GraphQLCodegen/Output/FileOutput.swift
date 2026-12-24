@@ -21,10 +21,10 @@ final class FileOutput {
         var published: [StagedFile] = []
     }
 
-    static func transaction(removing urlsToRemove: Set<URL>, _ stage: (FileOutput) throws -> Void) throws {
+    static func transaction(removing urlsToRemove: Set<URL>, _ stage: (FileOutput) async throws -> Void) async throws {
         let output = FileOutput(urlsToRemove: urlsToRemove)
         do {
-            try stage(output)
+            try await stage(output)
         } catch {
             let failures = output.removeStagedFiles()
             guard failures.isEmpty else {
@@ -51,11 +51,6 @@ final class FileOutput {
 
     func createDirectory(at destination: URL) {
         directoriesToCreate.insert(destination)
-    }
-
-    func write(_ lines: [String], to url: URL) throws {
-        let contents = lines.joined(separator: "\n") + "\n"
-        try write(Data(contents.utf8), to: url)
     }
 
     func write(_ data: Data, to url: URL) throws {
