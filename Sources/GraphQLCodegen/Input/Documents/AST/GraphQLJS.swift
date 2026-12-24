@@ -82,34 +82,29 @@ struct GraphQLJS {
     }
 
     func findDeprecatedUsages(
-        _ sourceTexts: [String],
+        _ files: [URL],
         schemaJSON: String,
         excludeDeprecated: Bool
     ) throws -> Data {
         try Data(
             stringResult(
                 function: "findDeprecatedUsages",
-                arguments: [sourceTexts, schemaJSON, excludeDeprecated]
+                arguments: [files.map(\.path), schemaJSON, excludeDeprecated]
             ).utf8
         )
     }
 
-    func parse(_ sourceText: String) throws -> Data {
-        try Data(stringResult(function: "parseGraphQL", arguments: [sourceText]).utf8)
+    func parse(_ sourceText: String, file: URL) throws -> GraphQLAST.Document {
+        let result = try stringResult(function: "parseGraphQL", arguments: [sourceText, file.path])
+        return try JSONDecoder().decode(GraphQLAST.Document.self, from: Data(result.utf8))
     }
 
-    func validateBatch(_ sourceTexts: [String], schemaJSON: String) throws -> Bool {
-        let result = try stringResult(function: "validateBatch", arguments: [sourceTexts, schemaJSON])
-        return try JSONDecoder().decode(Bool.self, from: Data(result.utf8))
-    }
-
-    func validateOperations(_ sourceTexts: [String], schemaJSON: String) throws -> Data {
-        try Data(
-            stringResult(
-                function: "validateOperations",
-                arguments: [sourceTexts, schemaJSON]
-            ).utf8
-        )
+    func validateDocuments(_ groups: [[Document.DefinitionLocation]], schemaJSON: String) throws -> [[GraphQLIssue]] {
+        let references = groups.map { group in
+            group.map { ["file": $0.file.path, "start": $0.start] as [String: Any] }
+        }
+        let result = try stringResult(function: "validateDocuments", arguments: [references, schemaJSON])
+        return try JSONDecoder().decode([[GraphQLIssue]].self, from: Data(result.utf8))
     }
 
     private func stringResult(function name: String, arguments: [Any]) throws -> String {

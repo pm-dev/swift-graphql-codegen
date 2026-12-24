@@ -1,5 +1,6 @@
 import {
   concatAST,
+  Source,
   parse,
   validate,
   validateSchema,
@@ -24,32 +25,39 @@ function execute(operation) {
 // Each codegen run has its own JSContext. Reuse the original ASTs through validation.
 const parsedDocuments = new Map();
 
-export function parseGraphQL(query) {
+export function parseGraphQL(query, file) {
   return execute(() => {
-    const document = parse(query);
-    parsedDocuments.set(query, document);
+    const document = parse(new Source(query, file));
+    const definitions = new Map();
+    for (const definition of document.definitions) {
+      definitions.set(definition.loc.start, { kind: document.kind, definitions: [definition] });
+    }
+    parsedDocuments.set(file, { document, definitions });
     return JSON.stringify(document);
   });
 }
 
-function parsedDocument(source) {
-  return parsedDocuments.get(source) ?? parse(source);
+function parsedDefinition({ file, start }) {
+  return parsedDocuments.get(file).definitions.get(start);
 }
 
-export function validateBatch(documents, JSONSchemaString) {
-  return execute(() => {
-    const schema = buildClientSchema(JSON.parse(JSONSchemaString));
-    const batch = concatAST(documents.map(parsedDocument));
-    parsedDocuments.clear();
-    return JSON.stringify(validate(schema, batch).length === 0);
-  });
+function validationIssue(error) {
+  // GraphQLError.toJSON omits the source of each location.
+  const locations = error.locations?.map((location, index) => ({
+    ...location,
+    file: error.nodes[index].loc.source.name,
+  }));
+  return { message: error.message, locations };
 }
 
-export function validateOperations(operations, JSONSchemaString) {
+export function validateDocuments(groups, JSONSchemaString) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
     return JSON.stringify(
-      operations.map((operation) => validate(schema, parse(operation))),
+      groups.map((group) => {
+        const document = concatAST(group.map(parsedDefinition));
+        return validate(schema, document).map(validationIssue);
+      }),
     );
   });
 }
@@ -71,7 +79,7 @@ function deprecatedDirectivesRule(context) {
 }
 
 export function findDeprecatedUsages(
-  documents,
+  files,
   JSONSchemaString,
   excludeDeprecated,
 ) {
@@ -84,7 +92,7 @@ export function findDeprecatedUsages(
         : (context) => ({ Argument: NoDeprecatedCustomRule(context).Argument }),
     ];
     return JSON.stringify(
-      documents.map((document) => validate(schema, parsedDocument(document), rules)),
+      files.map((file) => validate(schema, parsedDocuments.get(file).document, rules)),
     );
   });
 }

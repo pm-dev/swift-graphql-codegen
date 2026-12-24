@@ -14,7 +14,7 @@ struct DocumentsValidator {
         let operationErrors: [OperationError]
 
         var description: String {
-            "File: \(url)\n\n\(operationErrors.map(\.description).joined(separator: "\n\n"))"
+            "Operation file: \(url)\n\n\(operationErrors.map(\.description).joined(separator: "\n\n"))"
         }
     }
 
@@ -42,19 +42,16 @@ struct DocumentsValidator {
         guard !operations.isEmpty else { return }
 
         if operations.count > 1, operations.allSatisfy({ $0.ast.name != nil }) {
-            let sources = documents.documents.map(\.sourceText)
-            // Unused fragments can invalidate the batch or exhaust the JS stack.
-            // Fall back to individual requests for accurate diagnostics.
-            if (try? graphQLJS.validateBatch(sources, schemaJSON: schemaJSON)) == true {
-                return
-            }
+            let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
+            // Separate requests can share an operation name. Only trust a successful batch.
+            let issues = try graphQLJS.validateDocuments([batch], schemaJSON: schemaJSON)
+            if issues[0].isEmpty { return }
         }
 
-        let errorsJSON = try graphQLJS.validateOperations(
-            operations.map(\.expandedText),
+        let validationErrors = try graphQLJS.validateDocuments(
+            operations.map { [$0.location] + $0.fragments.map(\.location) },
             schemaJSON: schemaJSON
         )
-        let validationErrors = try JSONDecoder().decode([[GraphQLIssue]].self, from: errorsJSON)
 
         var documentErrors: [DocumentError] = []
         var validationIndex = 0
