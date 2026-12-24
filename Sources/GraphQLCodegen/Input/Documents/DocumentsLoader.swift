@@ -46,9 +46,7 @@ struct DocumentsLoader {
         documents.reserveCapacity(documentFiles.count)
         for documentFile in documentFiles {
             let source = try GraphQLSource(contentsOf: documentFile.url)
-            let ast = try source.parse {
-                try graphQLJS.parse($0, file: source.url)
-            }
+            let ast = try source.parse(graphQLJS.parse)
             var definitions: [ParsedDefinition] = []
             definitions.reserveCapacity(ast.definitions.count)
             for definition in ast.definitions {

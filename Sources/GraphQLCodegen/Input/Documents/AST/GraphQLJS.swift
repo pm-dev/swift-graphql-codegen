@@ -94,8 +94,8 @@ struct GraphQLJS {
         )
     }
 
-    func parse(_ sourceText: String, file: URL) throws -> GraphQLAST.Document {
-        let result = try stringResult(function: "parseGraphQL", arguments: [sourceText, file.path])
+    func parse(_ sourceText: String) throws -> GraphQLAST.Document {
+        let result = try stringResult(function: "parseGraphQL", arguments: [sourceText])
         return try JSONDecoder().decode(GraphQLAST.Document.self, from: Data(result.utf8))
     }
 

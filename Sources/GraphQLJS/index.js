@@ -1,5 +1,5 @@
 import {
-  concatAST,
+  Kind,
   Source,
   parse,
   validate,
@@ -22,8 +22,8 @@ function execute(operation) {
   }
 }
 
-export function parseGraphQL(query, file) {
-  return execute(() => JSON.stringify(parse(new Source(query, file))));
+export function parseGraphQL(query) {
+  return execute(() => JSON.stringify(parse(query)));
 }
 
 function validationIssue(error) {
@@ -43,14 +43,17 @@ export function validateDocuments(groups, JSONSchemaString, sources) {
       const document = parse(new Source(text, file));
       const definitions = new Map();
       for (const definition of document.definitions) {
-        definitions.set(definition.loc.start, { kind: document.kind, definitions: [definition] });
+        definitions.set(definition.loc.start, definition);
       }
       byFile.set(file, definitions);
     }
     const parsedDefinition = ({ file, start }) => byFile.get(file).get(start);
     return JSON.stringify(
       groups.map((group) => {
-        const document = concatAST(group.map(parsedDefinition));
+        const document = {
+          kind: Kind.DOCUMENT,
+          definitions: group.map(parsedDefinition),
+        };
         return validate(schema, document).map(validationIssue);
       }),
     );
