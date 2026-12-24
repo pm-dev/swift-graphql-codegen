@@ -36,10 +36,7 @@ extension SwiftStructBuilder {
                     isStatic: false,
                     immutable: models.immutable || responseKey == "__typename",
                     name: responseKey,
-                    value: .unassigned(
-                        type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
-                        initialized: nil
-                    ),
+                    value: .unassigned(type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted()),
                     separated: field.description?.isEmpty == false || field.deprecation != nil
                 )
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
@@ -112,7 +109,7 @@ extension SwiftStructBuilder {
             isStatic: false,
             immutable: true,
             name: name,
-            value: .unassigned(type: type, initialized: nil),
+            value: .unassigned(type: type),
             separated: false
         )
     }
