@@ -28,6 +28,10 @@ struct DocumentsResolver {
         )
     }
 
+    private func documentSource(_ source: String) throws -> String {
+        minifyDocument ? try graphQLJS.canonicalize(source) : source
+    }
+
     private func resolveFragments(reserving reserved: inout Set<String>) throws -> [String: ResolvedFragment] {
         var resolvedFragments: [String: ResolvedFragment] = [:]
         for (name, fragment) in documents.referencedFragments.sorted(by: { $0.key < $1.key }) {
@@ -40,9 +44,10 @@ struct DocumentsResolver {
                 markers: markers
             ).resolve()
             reserved.formUnion(markers.allocated)
-            resolvedFragments[name] = ResolvedFragment(
+            let source = markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start)
+            resolvedFragments[name] = try ResolvedFragment(
                 fragment: fragment,
-                sourceText: markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start),
+                sourceText: documentSource(source),
                 resolvedSelectionSet: selectionSet
             )
         }
@@ -81,12 +86,14 @@ struct DocumentsResolver {
                         variables.formUnion(fragmentDirectiveVariableNames(in: resolved.resolvedSelectionSet))
                         return resolved.sourceText
                     }
-                    let text = ([source] + fragments).joined(separator: "\n")
+                    // Each definition ends in a closing brace, so minified
+                    // fragments need no separator and can be reused verbatim.
+                    let text = try ([documentSource(source)] + fragments).joined(separator: minifyDocument ? "" : "\n")
                     resolvedDefinitions.append(
                         .operation(
                             ResolvedOperation(
                                 operation: operation,
-                                documentText: minifyDocument ? try graphQLJS.canonicalize(text) : text,
+                                documentText: text,
                                 resolvedSelectionSet: merged.planningCases(),
                                 fragmentDirectiveVariableNames: variables
                             )
