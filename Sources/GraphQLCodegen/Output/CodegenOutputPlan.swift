@@ -49,10 +49,10 @@ struct CodegenOutputPlan {
         self.schemaWriter = schemaWriter
     }
 
-    func write() throws {
+    func write() async throws {
         let obsolete = try documentsWriter.obsoleteFileURLs(configuration: configuration)
-        try FileOutput.transaction(removing: obsolete) { fileOutput in
-            try documentsWriter.write(configuration: configuration, using: fileOutput)
+        try await FileOutput.transaction(removing: obsolete) { fileOutput in
+            try await documentsWriter.write(configuration: configuration, using: fileOutput)
             try schemaWriter.write(configuration: configuration, using: fileOutput)
             try supportWriter.write(using: fileOutput)
         }
