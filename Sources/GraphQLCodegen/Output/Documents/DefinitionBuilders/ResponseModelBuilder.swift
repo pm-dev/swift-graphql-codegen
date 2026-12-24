@@ -31,7 +31,7 @@ struct ResponseModelBuilder {
 
     var isPublic: Bool { configuration.output.documents.accessLevel == .public }
 
-    func build(name: String, description: String? = nil, selection: ResolvedSelectionSet) throws -> SwiftTypeBuildable {
+    func build(name: String, description: String? = nil, selection: ResolvedSelectionSet) throws -> SwiftTypeBuilder {
         let cases = selection.responseCases
         if !cases.isEmpty {
             let plan = SelectionSetTypePlan(selectionSet: selection, conformances: conformances)
@@ -44,7 +44,7 @@ struct ResponseModelBuilder {
         }
         var model = makeStruct(name: name, description: description)
         try model.addSelectionSet(selection, using: self)
-        return model
+        return model.builder
     }
 
     func makeStruct(name: String, description: String? = nil) -> SwiftStructBuilder {
@@ -56,7 +56,7 @@ struct ResponseModelBuilder {
         )
     }
 
-    func nestedType(_ responseKey: String, _ selection: ResolvedSelection) throws -> SwiftTypeBuildable? {
+    func nestedType(_ responseKey: String, _ selection: ResolvedSelection) throws -> SwiftTypeBuilder? {
         guard case .field(let field, _) = selection, let map = field.type.unwrappedMap() else { return nil }
         do {
             return try build(name: SwiftTypeIdentifier(capitalizing: responseKey).source, selection: map)

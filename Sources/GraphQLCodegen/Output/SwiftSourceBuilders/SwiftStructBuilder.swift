@@ -17,7 +17,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         }
     }
 
-    private var builder: SwiftTypeBuilder
+    private(set) var builder: SwiftTypeBuilder
 
     init(
         description: String?,
@@ -120,7 +120,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         builder.addLine("\(access)typealias \(name) = \(target)")
     }
 
-    mutating func addNestedType(_ type: SwiftTypeBuildable) {
+    mutating func addNestedType(_ type: SwiftTypeBuilder) {
         builder.addNestedType(type)
     }
 
