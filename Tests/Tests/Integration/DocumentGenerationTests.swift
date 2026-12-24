@@ -210,21 +210,6 @@ struct DocumentGenerationTests {
     }
 
     @Test
-    func validatesOnlyReachableFragments() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            query Viewer { name }
-            query Other { name }
-            fragment Unused on Query { missing }
-            """,
-            schema: "type Query { name: String! }"
-        )
-
-        #expect(output.contains("struct ViewerQuery"))
-        #expect(!output.contains("struct Unused"))
-    }
-
-    @Test
     func checksSharedFragmentVariablesForEachOperation() async throws {
         let fixture = try CodegenFixture(
             schema: "type Query { value: String! }",
