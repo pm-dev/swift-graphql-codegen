@@ -2,14 +2,14 @@ extension SwiftStructBuilder {
     mutating func addSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
         payload: ResponseCase? = nil,
-        using models: ResponseModelBuilder
+        using models: ResponseModelBuilder,
     ) throws {
         let conformances = models.conformances
         let isPublic = models.isPublic
         let typePlan = SelectionSetTypePlan(
             selectionSet: selectionSet,
             conformances: conformances,
-            markerKeys: payload?.markerKeys ?? []
+            markerKeys: payload?.markerKeys ?? [],
         )
         var models = models
         models.configuration.output.typeNames.nested.formUnion(typePlan.declarations.map(\.name.unescaped))
@@ -40,9 +40,9 @@ extension SwiftStructBuilder {
                     name: responseKey,
                     value: .unassigned(
                         type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
-                        initialized: initialized
+                        initialized: initialized,
                     ),
-                    separated: field.description?.isEmpty == false || field.deprecation != nil
+                    separated: field.description?.isEmpty == false || field.deprecation != nil,
                 )
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition != .always {
@@ -54,14 +54,14 @@ extension SwiftStructBuilder {
                 }
                 let projection = SelectionProjectionBuilder(
                     configuration: configuration,
-                    preserveMarkers: configuration.output.documents.fragments.conformances.includesEncodable
+                    preserveMarkers: configuration.output.documents.fragments.conformances.includesEncodable,
                 )
                 let lines = try projection.fragment(
                     named: name,
                     condition: condition,
                     target: target,
                     source: source,
-                    sourceCase: payload
+                    sourceCase: payload,
                 )
                 projections.append(lines)
             }
@@ -89,7 +89,7 @@ extension SwiftStructBuilder {
             } + Array(typePlan.markerKeys)
             addExtensionMember(
                 ["private enum CodingKeys: \(types[.codingKey]) {"] +
-                    keys.map { indent + "case " + identifier($0) } + ["}"]
+                    keys.map { indent + "case " + identifier($0) } + ["}"],
             )
         }
         if conformances.includesDecodable,
@@ -101,7 +101,7 @@ extension SwiftStructBuilder {
                 hasCodingKeys: hasCodingKeys,
                 hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
                 concreteType: payload?.typename,
-                configuration: configuration
+                configuration: configuration,
             )
         }
     }
@@ -115,7 +115,7 @@ extension SwiftStructBuilder {
             immutable: true,
             name: name,
             value: .unassigned(type: type, initialized: initialized),
-            separated: false
+            separated: false,
         )
     }
 
@@ -126,7 +126,7 @@ extension SwiftStructBuilder {
         hasCodingKeys: Bool,
         hasNonnilTypenameField: Bool,
         concreteType: String?,
-        configuration: Configuration
+        configuration: Configuration,
     ) throws {
         let types = configuration.output.typeNames
         let currentTypenameFragment = ancestorFragment(in: selectionSet, levelsUp: 0)
@@ -138,14 +138,14 @@ extension SwiftStructBuilder {
         let needsContainer = !typePlan.fields.isEmpty || !typePlan.markerKeys.isEmpty
         if needsContainer {
             initializerBody.append(
-                "let container = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"
+                "let container = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)",
             )
         }
         var codingKeysEnum = needsContainer && !hasCodingKeys ? SwiftEnumBuilder(
             description: nil,
             isPublic: false,
             name: SwiftTypeIdentifier.codingKeys.source,
-            conformances: [types[.codingKey]]
+            conformances: [types[.codingKey]],
         ) : nil
         let decodingTypes = types.shadowing(selectionSet.keys)
         let decodingError = decodingTypes[.decodingError]
@@ -191,7 +191,7 @@ extension SwiftStructBuilder {
                         (concreteType.map { "\"\($0)\"" } ?? "__typename")
                     let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
                     assignment.append(
-                        "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
+                        "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }",
                     )
                 } else {
                     assignment.append(decode)
@@ -232,7 +232,7 @@ extension SwiftStructBuilder {
             initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
             checks
                 .append(
-                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
+                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }",
                 )
         }
         initializerBody += checks
@@ -271,7 +271,7 @@ extension SwiftStructBuilder {
 
     private func ancestorFragment(
         in selectionSet: ResolvedSelectionSet,
-        levelsUp: Int? = nil
+        levelsUp: Int? = nil,
     ) -> String? {
         for selection in selectionSet.modelSelections {
             switch selection {

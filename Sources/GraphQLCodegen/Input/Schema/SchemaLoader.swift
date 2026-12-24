@@ -18,9 +18,9 @@ struct SchemaLoader {
                 queryTypeRef: projectedSchema.queryType,
                 mutationTypeRef: projectedSchema.mutationType,
                 subscriptionTypeRef: projectedSchema.subscriptionType,
-                typeCache: TypeCache(TypeASTCache(projectedSchema))
+                typeCache: TypeCache(TypeASTCache(projectedSchema)),
             ),
-            schemaJSON: introspection.schemaJSON
+            schemaJSON: introspection.schemaJSON,
         )
     }
 
@@ -28,11 +28,11 @@ struct SchemaLoader {
         switch configuration.input.schemaSource {
         case .introspectionEndpoint(
             let endpoint,
-            let headers
+            let headers,
         ):
             try await loadSchemaFromIntrospectionEndpoint(
                 endpoint: endpoint,
-                headers: headers
+                headers: headers,
             )
         case .JSONSchemaFile(let schemaFile):
             try loadSchemaFromJSONFile(schemaFile)
@@ -43,13 +43,13 @@ struct SchemaLoader {
 
     private func loadSchemaFromIntrospectionEndpoint(
         endpoint: URL,
-        headers: [String: String]
+        headers: [String: String],
     ) async throws -> LoadedIntrospection {
         let data = try await IntrospectionRunner(
             query: graphQLJS.introspectionQuery(),
             endpoint: endpoint,
             headers: headers,
-            urlSession: urlSession
+            urlSession: urlSession,
         ).run()
         return try decodeIntrospection(data, source: endpoint)
     }
@@ -71,7 +71,7 @@ struct SchemaLoader {
         }
         return try LoadedIntrospection(
             schema: JSONDecoder().decode(IntrospectionDocument.self, from: schemaData).__schema,
-            schemaJSON: decodeUTF8(schemaData, source: source)
+            schemaJSON: decodeUTF8(schemaData, source: source),
         )
     }
 
@@ -81,7 +81,7 @@ struct SchemaLoader {
         let __schema = try JSONDecoder().decode(IntrospectionDocument.self, from: jsonSchema.data).__schema
         return LoadedIntrospection(
             schema: __schema,
-            schemaJSON: jsonSchema.text
+            schemaJSON: jsonSchema.text,
         )
     }
 

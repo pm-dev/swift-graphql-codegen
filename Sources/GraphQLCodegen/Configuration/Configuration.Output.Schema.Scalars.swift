@@ -20,11 +20,11 @@ extension Configuration.Output.Schema {
         /// - Returns: A new `Scalars` instance to be passed to the `Schema.schema` factory function.
         public static func scalars(
             scalarMapping: [String: Scalar] = [:],
-            integerType: IntegerType = .int
+            integerType: IntegerType = .int,
         ) -> Scalars {
             Scalars(
                 scalarMapping: scalarMapping,
-                integerType: integerType
+                integerType: integerType,
             )
         }
 

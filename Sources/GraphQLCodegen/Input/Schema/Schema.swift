@@ -136,7 +136,7 @@ struct Schema {
 
     func isFragment(
         _ fragmentSpreadType: SelectionSet,
-        alwaysFulfilledBy baseType: SelectionSet
+        alwaysFulfilledBy baseType: SelectionSet,
     ) -> Bool {
         if baseType.name == fragmentSpreadType.name {
             return true

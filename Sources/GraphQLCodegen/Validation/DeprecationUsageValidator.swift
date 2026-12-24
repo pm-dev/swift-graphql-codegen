@@ -37,7 +37,7 @@ struct DeprecationUsageValidator {
         let issuesJSON = try graphQLJS.findDeprecatedUsages(
             documents.documents.map(\.sourceText),
             schemaJSON: schemaJSON,
-            excludeDeprecated: policy == .exclude
+            excludeDeprecated: policy == .exclude,
         )
         let issuesByDocument = try JSONDecoder().decode([[GraphQLIssue]].self, from: issuesJSON)
         let diagnostics = zip(documents.documents, issuesByDocument).compactMap { document, issues -> Diagnostic? in

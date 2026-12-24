@@ -38,7 +38,7 @@ final class StarWarsViewModel {
     private(set) var subscriptionStatus = OperationStatus.idle
 
     private let endpoint = URL(
-        string: "https://swift-graphql-codegen-starwars.petermeyers.workers.dev/graphql-registered"
+        string: "https://swift-graphql-codegen-starwars.petermeyers.workers.dev/graphql-registered",
     )!
 
     func fetchHero() async {
@@ -46,7 +46,7 @@ final class StarWarsViewModel {
         do {
             let request = try GraphQLRequest(
                 query: HeroQuery(episode: heroEpisode),
-                endpoint: endpoint
+                endpoint: endpoint,
             )
             let response = try await URLSession.shared.request(request)
             guard let hero = response.data?.hero else {
@@ -60,7 +60,7 @@ final class StarWarsViewModel {
                     "Name: \(jedi.name)\n"
                         + "ID: \(jedi.id)\n"
                         + "Type: \(hero.__typename)\n"
-                        + "Lightsaber: \(jedi.lightSaberColor)"
+                        + "Lightsaber: \(jedi.lightSaberColor)",
                 )
             case .droid(let droid):
                 heroStatus = .succeeded(
@@ -68,7 +68,7 @@ final class StarWarsViewModel {
                         + "ID: \(droid.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Primary function: \(droid.primaryFunction ?? "Unknown")\n"
-                        + "Operator: \(droid.operator ?? "Unknown")"
+                        + "Operator: \(droid.operator ?? "Unknown")",
                 )
             case .other:
                 heroStatus = .failed("The server returned an unsupported hero type: \(hero.__typename).")
@@ -85,7 +85,7 @@ final class StarWarsViewModel {
         do {
             let request = try GraphQLRequest(
                 operation: SetFavoriteEpisodeMutation(episode: favoriteEpisode),
-                endpoint: endpoint
+                endpoint: endpoint,
             )
             let response = try await URLSession.shared.request(request)
             guard let episode = response.data?.setFavoriteEpisode else {
@@ -105,7 +105,7 @@ final class StarWarsViewModel {
         do {
             let request = try GraphQLRequest(
                 subscription: FavoriteEpisodeChangedSubscription(),
-                endpoint: endpoint
+                endpoint: endpoint,
             )
             let stream = try await URLSession.shared.subscribe(request)
             var messages: [String] = []

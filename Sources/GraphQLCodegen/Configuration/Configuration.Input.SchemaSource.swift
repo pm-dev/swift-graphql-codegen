@@ -12,7 +12,7 @@ extension Configuration.Input {
         ///   - headers: Additional HTTP headers, such as authorization, to send to this endpoint.
         case introspectionEndpoint(
             url: URL,
-            headers: [String: String] = [:]
+            headers: [String: String] = [:],
         )
 
         /// Instructs codegen to load your GraphQL schema from a .json file on the local filesystem.

@@ -7,11 +7,11 @@ struct HTTPGenerationTests {
     func registeredRequestsNeverIncludeDocument(runtime: Bool) async throws {
         let fixture = try CodegenFixture(
             schema: "type Query { version: String! }",
-            documents: ["Version.graphql": "query Version { version }"]
+            documents: ["Version.graphql": "query Version { version }"],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let persistence = Configuration.Output.Support.HTTPSupport.PersistedOperations.registered(
-            operationIdentifierGeneration: runtime ? .runtime : .codegen
+            operationIdentifierGeneration: runtime ? .runtime : .codegen,
         )
         let configuration = Configuration.configuration(
             input: .input(schemaSource: .SDLSchemaFile(fixture.schemaURL), documentDirectories: [fixture.operationsDirectory]),
@@ -20,15 +20,15 @@ struct HTTPGenerationTests {
                 documents: .documents(),
                 support: .support(
                     directory: fixture.directory,
-                    HTTPSupport: .httpSupport(persistedOperations: persistence)
-                )
-            )
+                    HTTPSupport: .httpSupport(persistedOperations: persistence),
+                ),
+            ),
         )
         try await Codegen(configuration).run()
         let support = try String(contentsOf: fixture.directory.appending(path: "Support.swift"), encoding: .utf8)
         let operation = try String(
             contentsOf: fixture.operationsDirectory.appending(path: "Version.graphql.swift"),
-            encoding: .utf8
+            encoding: .utf8,
         )
         #expect(!support.contains("let query:"))
         #expect(!support.contains("static var document:"))
@@ -44,11 +44,11 @@ struct HTTPGenerationTests {
             .registered(),
             .registered(allowUnregisteredOperations: true),
             nil,
-        ]
+        ],
     )
     func subscriptionRequestOptions(
         enableGETQueries: Bool,
-        persistence: Configuration.Output.Support.HTTPSupport.PersistedOperations?
+        persistence: Configuration.Output.Support.HTTPSupport.PersistedOperations?,
     ) async throws {
         let support = try await CodegenFixture.generate(
             document: "mutation SetVersion { setVersion(version: \"2\") } subscription Ticks { ticks }",
@@ -57,13 +57,13 @@ struct HTTPGenerationTests {
             type Mutation { setVersion(version: String!): String! }
             type Subscription { ticks: Int! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         ) { configuration in
             configuration.output.documents.operations.minifyDocument = false
             configuration.output.support.HTTPSupport = .httpSupport(
                 enableGETQueries: enableGETQueries,
                 persistedOperations: persistence,
-                subscriptionSupport: true
+                subscriptionSupport: true,
             )
         }
 

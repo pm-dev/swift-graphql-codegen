@@ -31,7 +31,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         isPublic: Bool,
         type: String,
         name: String,
-        conformances: [String]
+        conformances: [String],
     ) {
         var lines: [String] = []
         if let description {
@@ -75,15 +75,15 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     mutating func addPropertyInitializerArguments(
         _ lines: [String],
         name: String? = nil,
-        description: String? = nil
+        description: String? = nil,
     ) {
         propertyInitializer.arguments.append(contentsOf: lines)
         if let name, let description, !description.isEmpty {
             propertyInitializer.parameterDocumentation.append(
                 Initializer.ParameterDocumentation(
                     name: name,
-                    description: description
-                )
+                    description: description,
+                ),
             )
         }
     }
@@ -99,7 +99,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     mutating func addDeprecation(_ deprecationReason: String) {
         hasDeprecatedMembers = true
         contents.append(
-            "@available(*, deprecated, message: \(SwiftSource(value: deprecationReason).singleLineStringLiteral))"
+            "@available(*, deprecated, message: \(SwiftSource(value: deprecationReason).singleLineStringLiteral))",
         )
     }
 

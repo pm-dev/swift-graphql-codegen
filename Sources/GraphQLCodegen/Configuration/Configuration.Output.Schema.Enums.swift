@@ -9,11 +9,11 @@ extension Configuration.Output.Schema {
         /// - Returns: A new `Enums` instance to be passed to the `Schema.schema` factory function.
         public static func enums(
             conformances: [String] = ["Encodable", "Sendable"],
-            caseConversion: CaseConversion? = nil
+            caseConversion: CaseConversion? = nil,
         ) -> Enums {
             Enums(
                 conformances: conformances,
-                caseConversion: caseConversion
+                caseConversion: caseConversion,
             )
         }
 

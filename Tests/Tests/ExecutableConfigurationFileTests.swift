@@ -11,19 +11,19 @@ struct ExecutableConfigurationFileTests {
         #expect(throws: DecodingError.self) {
             try decoder.decode(
                 ExecutableConfigurationFile.self,
-                from: Data(#"{"input":{"schemaSource":"schema.graphqls","documentDirectories":[]}}"#.utf8)
+                from: Data(#"{"input":{"schemaSource":"schema.graphqls","documentDirectories":[]}}"#.utf8),
             )
         }
         #expect(throws: DecodingError.self) {
             try decoder.decode(
                 ExecutableConfigurationFile.Output.self,
-                from: Data(#"{"support":{"directory":"Support"}}"#.utf8)
+                from: Data(#"{"support":{"directory":"Support"}}"#.utf8),
             )
         }
         #expect(throws: DecodingError.self) {
             try decoder.decode(
                 ExecutableConfigurationFile.Output.self,
-                from: Data(#"{"schema":{"directory":"Schema"}}"#.utf8)
+                from: Data(#"{"schema":{"directory":"Schema"}}"#.utf8),
             )
         }
         do {
@@ -39,7 +39,7 @@ struct ExecutableConfigurationFileTests {
                     "support": { "directory": "Support" }
                   }
                 }
-                """
+                """,
             )
             Issue.record("Expected executable configuration to require a schema output directory")
         } catch {
@@ -59,7 +59,7 @@ struct ExecutableConfigurationFileTests {
                     "support": {}
                   }
                 }
-                """
+                """,
             )
             Issue.record("Expected executable configuration to require a support output directory")
         } catch {
@@ -91,7 +91,7 @@ struct ExecutableConfigurationFileTests {
                 "support": { "directory": "Support" }
               }
             }
-            """
+            """,
         )
         #expect(configuration.output.schema.scalars.integerType == .int)
         let scalar = try #require(configuration.output.schema.scalars.scalarMapping["UUID"])
@@ -107,7 +107,7 @@ struct ExecutableConfigurationFileTests {
         #expect(httpSupport.persistedOperations == nil)
 
         let automatic = try configuration(
-            httpSupport: #"{"persistedOperations":{"strategy":"automatic"}}"#
+            httpSupport: #"{"persistedOperations":{"strategy":"automatic"}}"#,
         )
         guard case .automatic(.runtime)? = automatic.output.support.HTTPSupport?.persistedOperations else {
             Issue.record("Expected automatic persisted operations")
@@ -118,13 +118,13 @@ struct ExecutableConfigurationFileTests {
         #expect(disabledHTTP.output.support.HTTPSupport == nil)
 
         let disabledPersistence = try configuration(
-            httpSupport: #"{"persistedOperations":{"strategy":"disabled"}}"#
+            httpSupport: #"{"persistedOperations":{"strategy":"disabled"}}"#,
         )
         #expect(disabledPersistence.output.support.HTTPSupport != nil)
         #expect(disabledPersistence.output.support.HTTPSupport?.persistedOperations == nil)
 
         let registeredByDefault = try configuration(
-            httpSupport: #"{"persistedOperations":{"strategy":"registered"}}"#
+            httpSupport: #"{"persistedOperations":{"strategy":"registered"}}"#,
         )
         guard case .registered(let defaultAllowUnregisteredOperations, .runtime)? =
             registeredByDefault.output.support.HTTPSupport?.persistedOperations
@@ -135,7 +135,7 @@ struct ExecutableConfigurationFileTests {
         #expect(!defaultAllowUnregisteredOperations)
 
         let registered = try configuration(
-            httpSupport: #"{"persistedOperations":{"strategy":"registered","allowUnregisteredOperations":true,"operationIdentifierGeneration":"codegen"}}"#
+            httpSupport: #"{"persistedOperations":{"strategy":"registered","allowUnregisteredOperations":true,"operationIdentifierGeneration":"codegen"}}"#,
         )
         guard case .registered(let allowUnregisteredOperations, .codegen)? =
             registered.output.support.HTTPSupport?.persistedOperations
@@ -161,7 +161,7 @@ struct ExecutableConfigurationFileTests {
                 "support": { "directory": "Support" }
               }
             }
-            """
+            """,
         )
 
         guard case .introspectionEndpoint(let url, let headers) = configuration.input.schemaSource else {
@@ -212,7 +212,7 @@ struct ExecutableConfigurationFileTests {
                 }
               }
             }
-            """
+            """,
         )
 
         #expect(configuration.input.deprecationPolicy == .exclude)
@@ -255,7 +255,7 @@ struct ExecutableConfigurationFileTests {
               }
             }
             """,
-            outputDirectory: outputDirectory
+            outputDirectory: outputDirectory,
         )
 
         #expect(configuration.output.schema.directory == outputDirectory)
@@ -278,7 +278,7 @@ struct ExecutableConfigurationFileTests {
             ("output.schema.directory", "/tmp/Schema"),
             ("output.documents.directory", "/tmp/Documents"),
             ("output.support.directory", "/tmp/Support"),
-        ]
+        ],
     )
     func rejectsAbsoluteFileURLs(parameter: String, value: String) throws {
         let schemaSource = parameter == "schemaSource" ? value : "schema.graphqls"
@@ -300,7 +300,7 @@ struct ExecutableConfigurationFileTests {
                     "support": { "directory": "\(supportOutput)" }
                   }
                 }
-                """
+                """,
             )
             Issue.record("Expected \(parameter) to reject an absolute file URL")
         } catch {
@@ -324,21 +324,21 @@ struct ExecutableConfigurationFileTests {
                 }
               }
             }
-            """
+            """,
         )
     }
 
     private func configuration(
         from json: String,
-        outputDirectory: URL? = nil
+        outputDirectory: URL? = nil,
     ) throws -> Configuration {
         let configurationFile = try JSONDecoder().decode(
             ExecutableConfigurationFile.self,
-            from: Data(json.utf8)
+            from: Data(json.utf8),
         )
         return try configurationFile.configuration(
             relativeTo: URL(fileURLWithPath: "/tmp/GraphQLProject"),
-            outputDirectory: outputDirectory
+            outputDirectory: outputDirectory,
         )
     }
 }

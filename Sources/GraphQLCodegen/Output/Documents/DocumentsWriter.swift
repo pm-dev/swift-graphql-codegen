@@ -16,14 +16,14 @@ struct DocumentsWriter {
             case .operation(let operation):
                 let declaration = try GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(operation: operation.operation, in: document),
-                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url)
+                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url),
                 )
                 self = .operation(operation, declaration)
             case .fragment(let fragment):
                 let name = fragment.fragment.ast.name.value
                 let declaration = GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(capitalizing: name),
-                    origin: .fragment(name: name, file: fragment.fragment.file)
+                    origin: .fragment(name: name, file: fragment.fragment.file),
                 )
                 self = .fragment(fragment, declaration)
             }
@@ -33,7 +33,7 @@ struct DocumentsWriter {
             context: DocumentContext,
             configuration: Configuration,
             document: Document,
-            httpPlan: HTTPGenerationPlan?
+            httpPlan: HTTPGenerationPlan?,
         ) throws -> SwiftTypeBuildable {
             switch self {
             case .operation(let operation, let declaration):
@@ -43,7 +43,7 @@ struct DocumentsWriter {
                     configuration: configuration,
                     document: document,
                     resolvedOperation: operation,
-                    typeName: declaration.name
+                    typeName: declaration.name,
                 ).buildable()
             case .fragment(let fragment, let declaration):
                 try FragmentBuilder(
@@ -51,7 +51,7 @@ struct DocumentsWriter {
                     configuration: configuration,
                     document: document,
                     resolvedFragment: fragment,
-                    typeName: declaration.name
+                    typeName: declaration.name,
                 ).buildable()
             }
         }
@@ -64,7 +64,7 @@ struct DocumentsWriter {
 
         init(
             _ resolvedDocument: ResolvedDocument,
-            outputLocation: Configuration.Output.DocumentOutputLocation
+            outputLocation: Configuration.Output.DocumentOutputLocation,
         ) throws {
             let document = resolvedDocument.document
             self.document = document
@@ -94,7 +94,7 @@ struct DocumentsWriter {
     init(
         httpPlan: HTTPGenerationPlan?,
         outputLocation: Configuration.Output.DocumentOutputLocation,
-        resolvedDocuments: ResolvedDocuments
+        resolvedDocuments: ResolvedDocuments,
     ) throws {
         self.context = DocumentContext(resolvedDocuments)
         self.httpPlan = httpPlan
@@ -116,7 +116,7 @@ struct DocumentsWriter {
             directories
                 .sorted { $0.path < $1.path }
                 .flatMap(generatedFileURLs(in:))
-                .filter { !planned.contains($0.standardizedFileURL) }
+                .filter { !planned.contains($0.standardizedFileURL) },
         )
     }
 
@@ -134,7 +134,7 @@ struct DocumentsWriter {
                     context: context,
                     configuration: configuration,
                     document: plannedDocument.document,
-                    httpPlan: httpPlan
+                    httpPlan: httpPlan,
                 ))
                 if case .fragment(_, let declaration) = definition,
                    let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {

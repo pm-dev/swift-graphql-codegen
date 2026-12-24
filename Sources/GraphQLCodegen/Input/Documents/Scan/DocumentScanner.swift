@@ -10,7 +10,7 @@ struct DocumentScanner {
 
     func scan(
         excluding excludedURL: URL?,
-        requiringUniqueFilenames: Bool
+        requiringUniqueFilenames: Bool,
     ) throws -> [DocumentFile] {
         let excludedURL = excludedURL?.standardizedFileURL
         var documentByURL: [URL: (document: DocumentFile, sourceRootDepth: Int)] = [:]
@@ -25,7 +25,7 @@ struct DocumentScanner {
                     relativePath: standardizedURL.pathComponents
                         .dropFirst(sourceRoot.count)
                         .joined(separator: "/"),
-                    url: url
+                    url: url,
                 )
                 if documentByURL[standardizedURL]?.sourceRootDepth ?? -1 < sourceRoot.count {
                     documentByURL[standardizedURL] = (document, sourceRoot.count)

@@ -84,13 +84,13 @@ struct GraphQLJS {
     func findDeprecatedUsages(
         _ sourceTexts: [String],
         schemaJSON: String,
-        excludeDeprecated: Bool
+        excludeDeprecated: Bool,
     ) throws -> Data {
         try Data(
             stringResult(
                 function: "findDeprecatedUsages",
-                arguments: [sourceTexts, schemaJSON, excludeDeprecated]
-            ).utf8
+                arguments: [sourceTexts, schemaJSON, excludeDeprecated],
+            ).utf8,
         )
     }
 
@@ -102,7 +102,7 @@ struct GraphQLJS {
     func validateDocuments(
         _ groups: [[Document.DefinitionLocation]],
         documents: [Document],
-        schemaJSON: String
+        schemaJSON: String,
     ) throws -> [[GraphQLIssue]] {
         let references = groups.map { group in
             group.map { ["file": $0.file.path, "start": $0.start] as [String: Any] }
@@ -125,7 +125,7 @@ struct GraphQLJS {
         if let exception = context.exception {
             throw Error.invocationFailed(
                 function: name,
-                message: exception.toString() ?? "Unknown JavaScript exception"
+                message: exception.toString() ?? "Unknown JavaScript exception",
             )
         }
         guard let result, result.isObject else {

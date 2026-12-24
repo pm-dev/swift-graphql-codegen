@@ -7,7 +7,7 @@ struct SDLGraphQLSchemaTests {
     func loadsGraphQLSchemaWithoutScanningItAsOperation() async throws {
         let root = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -18,37 +18,37 @@ struct SDLGraphQLSchemaTests {
         let schema = definitions.appending(path: "schema.graphql", directoryHint: .notDirectory)
         try Data("type Query { hero: String! }".utf8).write(to: schema)
         try Data("query Hero { hero }".utf8).write(
-            to: definitions.appending(path: "Hero.graphql", directoryHint: .notDirectory)
+            to: definitions.appending(path: "Hero.graphql", directoryHint: .notDirectory),
         )
 
         try await Codegen(
             .configuration(
                 input: .input(
                     schemaSource: .SDLSchemaFile(schema),
-                    documentDirectories: [definitions]
+                    documentDirectories: [definitions],
                 ),
                 output: .output(
                     schema: .schema(
-                        directory: output.appending(path: "Schema", directoryHint: .isDirectory)
+                        directory: output.appending(path: "Schema", directoryHint: .isDirectory),
                     ),
                     documents: .documents(
                         directory: .directory(
-                            output.appending(path: "Operations", directoryHint: .isDirectory)
-                        )
+                            output.appending(path: "Operations", directoryHint: .isDirectory),
+                        ),
                     ),
                     support: .support(
-                        directory: output.appending(path: "Support", directoryHint: .isDirectory)
-                    )
-                )
-            )
+                        directory: output.appending(path: "Support", directoryHint: .isDirectory),
+                    ),
+                ),
+            ),
         ).run()
 
         #expect(
             FileManager.default.fileExists(
                 atPath: output
                     .appending(path: "Operations/Hero.graphql.swift", directoryHint: .notDirectory)
-                    .path(percentEncoded: false)
-            )
+                    .path(percentEncoded: false),
+            ),
         )
     }
 }

@@ -7,7 +7,7 @@ extension ResponseModelBuilder {
         name: String,
         description: String?,
         selection: ResolvedSelectionSet,
-        needsAlias: Bool
+        needsAlias: Bool,
     ) throws -> SwiftTypeBuilder {
         let cases = selection.responseCases
         var builder = SwiftTypeBuilder(
@@ -15,7 +15,7 @@ extension ResponseModelBuilder {
             isPublic: isPublic,
             type: "enum",
             name: name,
-            conformances: conformances.map(types.conformance)
+            conformances: conformances.map(types.conformance),
         )
         var parent = name
         if needsAlias {
@@ -38,7 +38,7 @@ extension ResponseModelBuilder {
         var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
         let projection = SelectionProjectionBuilder(
             configuration: configuration,
-            preserveMarkers: configuration.output.documents.preservesMarkers(for: conformances)
+            preserveMarkers: configuration.output.documents.preservesMarkers(for: conformances),
         )
         for (key, item) in selection {
             let matching = cases.filter { $0.selection[key] != nil }
@@ -84,7 +84,7 @@ extension ResponseModelBuilder {
                             key,
                             target: target,
                             source: field,
-                            optional: condition != .always
+                            optional: condition != .always,
                         )
                         builder.addLine(pattern + "(let value):")
                         for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }

@@ -34,7 +34,7 @@ struct SelectionSetTypePlan {
     init<S: Sequence>(
         selectionSet: ResolvedSelectionSet,
         conformances: S,
-        markerKeys: OrderedSet<String> = []
+        markerKeys: OrderedSet<String> = [],
     ) where S.Element == String {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
@@ -48,8 +48,8 @@ struct SelectionSetTypePlan {
                     declarations.append(
                         Declaration(
                             name: SwiftTypeIdentifier(capitalizing: responseKey),
-                            origin: .responseKey(responseKey)
-                        )
+                            origin: .responseKey(responseKey),
+                        ),
                     )
                 }
             case .fragmentSpread(_, let condition), .membership(_, let condition):

@@ -37,7 +37,7 @@ struct SelectionSetResolver {
             selectionSet: selectionSet,
             onType: onType,
             typeCondition: .always,
-            directiveCondition: .always
+            directiveCondition: .always,
         )
         if !refinements.isEmpty {
             if result["__typename"]?.condition != .always {
@@ -47,7 +47,7 @@ struct SelectionSetResolver {
                 refinements: refinements,
                 type: .scalar(typeName: "String", isEnum: false),
                 coordinatesByDeprecationReason: [:],
-                description: nil
+                description: nil,
             )
             try result.addSelection(.field(discriminator, condition: .always), responseKey: "__typename")
         }
@@ -59,13 +59,13 @@ struct SelectionSetResolver {
         selectionSet: GraphQLAST.SelectionSet,
         onType: Schema.SelectionSet,
         typeCondition: TypeCondition,
-        directiveCondition: SelectionCondition
+        directiveCondition: SelectionCondition,
     ) throws -> ResolvedSelectionSet {
         var resolvedSelectionSet = ResolvedSelectionSet()
         var markerByType: [String: String] = [:]
         for selection in selectionSet.selections {
             let directives = SelectionCondition.all(
-                [directiveCondition, self.directiveCondition(for: selection)]
+                [directiveCondition, self.directiveCondition(for: selection)],
             )
             // A separate named fragment can supply the same object even when this path is skipped.
             let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives])
@@ -83,7 +83,7 @@ struct SelectionSetResolver {
                 let resolvedField = field.name.value == "__typename" ? ResolvedField(
                     type: .scalar(typeName: "String", isEnum: false),
                     coordinatesByDeprecationReason: [:],
-                    description: nil
+                    description: nil,
                 ) : try FieldResolver(
                     fieldSelection: field,
                     fieldSchema: onType.field(field),
@@ -92,12 +92,12 @@ struct SelectionSetResolver {
                     documents: documents,
                     markers: markers,
                     hasAbstractAncestor: hasAbstractAncestor || typeCondition.isAbstract,
-                    fragmentDirectives: fragmentDirectives
+                    fragmentDirectives: fragmentDirectives,
                 ).resolve()
                 let condition = SelectionCondition.all([typeCondition.condition, directives])
                 try resolvedSelectionSet.addSelection(
                     .field(resolvedField, condition: condition),
-                    responseKey: field.responseKey
+                    responseKey: field.responseKey,
                 )
             case .fragmentSpread(let fragmentSpread):
                 let fragmentName = fragmentSpread.name.value
@@ -108,7 +108,7 @@ struct SelectionSetResolver {
                 let fragmentTypeCondition = nestedTypeCondition(
                     typeCondition,
                     fragmentType: fragmentType,
-                    onType: onType
+                    onType: onType,
                 )
                 if case .typename(let concrete) = fragmentTypeCondition { refinements[concrete] = .always }
                 let match: SelectionCondition
@@ -116,7 +116,7 @@ struct SelectionSetResolver {
                     // Let the server decide membership, including for types added after generation.
                     let key = markerByType[fragmentType.name] ?? markers.add(
                         before: fragmentSpread,
-                        on: fragmentType.name
+                        on: fragmentType.name,
                     )
                     markerByType[fragmentType.name] = key
                     if case .abstract(let types) = fragmentTypeCondition, !hasAbstractAncestor {
@@ -129,7 +129,7 @@ struct SelectionSetResolver {
                 }
                 try resolvedSelectionSet.addSelection(
                     .fragmentSpread(fragmentName, condition: .all([match, fragmentDirectives])),
-                    responseKey: fragmentResponseKey
+                    responseKey: fragmentResponseKey,
                 )
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
@@ -140,7 +140,7 @@ struct SelectionSetResolver {
                     selectionSet: inlineFragment.selectionSet,
                     onType: fragmentType,
                     typeCondition: nested,
-                    directiveCondition: directives
+                    directiveCondition: directives,
                 )
                 try resolvedSelectionSet.merge(fragmentGroupedSelections) { try $0.merging(with: $1) }
             }
@@ -171,7 +171,7 @@ struct SelectionSetResolver {
     private func nestedTypeCondition(
         _ inherited: TypeCondition,
         fragmentType: Schema.SelectionSet,
-        onType: Schema.SelectionSet
+        onType: Schema.SelectionSet,
     ) -> TypeCondition {
         guard !schema.isFragment(fragmentType, alwaysFulfilledBy: onType) else {
             return inherited

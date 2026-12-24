@@ -29,12 +29,12 @@ extension Configuration.Output.Support {
         public static func httpSupport(
             enableGETQueries: Bool = false,
             persistedOperations: PersistedOperations? = nil,
-            subscriptionSupport: Bool = false
+            subscriptionSupport: Bool = false,
         ) -> HTTPSupport {
             HTTPSupport(
                 enableGETQueries: enableGETQueries,
                 persistedOperations: persistedOperations,
-                subscriptionSupport: subscriptionSupport
+                subscriptionSupport: subscriptionSupport,
             )
         }
 

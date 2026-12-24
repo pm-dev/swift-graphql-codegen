@@ -58,7 +58,7 @@ struct GraphQLHasDefaultTests {
             input: .value(DefaultsInput()),
             required: .value(3),
             optional: .null,
-            list: .value([.value(5), nil])
+            list: .value([.value(5), nil]),
         ).variables
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

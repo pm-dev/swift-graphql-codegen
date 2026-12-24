@@ -18,7 +18,7 @@ public struct PersistedOperationManifest: Codable, Sendable {
                 id: operation.identifier,
                 body: operation.documentText,
                 name: operation.operation.ast.name?.value,
-                type: operation.operation.ast.operation.rawValue
+                type: operation.operation.ast.operation.rawValue,
             )
         }
     }

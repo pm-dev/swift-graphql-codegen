@@ -49,7 +49,7 @@ struct DocumentsValidator {
         let validationErrors = try graphQLJS.validateDocuments(
             operations.map { [$0.location] + $0.fragments.map(\.location) },
             documents: documents.documents,
-            schemaJSON: schemaJSON
+            schemaJSON: schemaJSON,
         )
 
         var documentErrors: [DocumentError] = []
@@ -63,14 +63,14 @@ struct DocumentsValidator {
                     operationErrors.append(
                         OperationError(
                             operationName: operation.ast.name?.value,
-                            errors: errors.map(\.description)
-                        )
+                            errors: errors.map(\.description),
+                        ),
                     )
                 }
             }
             if !operationErrors.isEmpty {
                 documentErrors.append(
-                    DocumentError(url: document.url, operationErrors: operationErrors)
+                    DocumentError(url: document.url, operationErrors: operationErrors),
                 )
             }
         }

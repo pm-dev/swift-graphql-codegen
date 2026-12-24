@@ -52,8 +52,8 @@ struct GraphQLResponseTests {
                   "data": null,
                   "errors": [{ "message": "The root result could not be resolved." }]
                 }
-                """#.utf8
-            )
+                """#.utf8,
+            ),
         )
 
         guard case .executionResult(let executionResult) = response,
@@ -73,8 +73,8 @@ struct GraphQLResponseTests {
             from: Data(
                 #"""
                 { "errors": [{ "message": "The request is invalid." }] }
-                """#.utf8
-            )
+                """#.utf8,
+            ),
         )
 
         guard case .requestError(let requestError) = response else {
@@ -106,8 +106,8 @@ struct GraphQLResponseTests {
                 from: Data(
                     #"""
                     { "message": "Invalid path", "path": ["items", -1] }
-                    """#.utf8
-                )
+                    """#.utf8,
+                ),
             )
         }
     }

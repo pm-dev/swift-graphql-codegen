@@ -8,26 +8,26 @@ struct CodegenFixture {
         document: String,
         schema: String,
         outputRelativePath: String = "Operations/Viewer.graphql.swift",
-        configure: (inout Configuration) -> Void = { _ in }
+        configure: (inout Configuration) -> Void = { _ in },
     ) async throws -> String {
         let fixture = try CodegenFixture(schema: schema, documents: ["Viewer.graphql": document])
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         var configuration = Configuration.configuration(
             input: .input(
                 schemaSource: .SDLSchemaFile(fixture.schemaURL),
-                documentDirectories: [fixture.operationsDirectory]
+                documentDirectories: [fixture.operationsDirectory],
             ),
             output: .output(
                 schema: .schema(directory: fixture.schemaTypesDirectory),
                 documents: .documents(directory: .directory(fixture.operationsDirectory)),
-                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory))
-            )
+                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory)),
+            ),
         )
         configure(&configuration)
         try await Codegen(configuration).run()
         return try String(
             contentsOf: fixture.directory.appending(path: outputRelativePath, directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
     }
 
@@ -39,7 +39,7 @@ struct CodegenFixture {
     init(schema: String, documents: [String: String]) throws {
         self.directory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         self.operationsDirectory = directory.appending(path: "Operations", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
@@ -49,7 +49,7 @@ struct CodegenFixture {
             try sourceText.write(
                 to: operationsDirectory.appending(path: fileName, directoryHint: .notDirectory),
                 atomically: true,
-                encoding: .utf8
+                encoding: .utf8,
             )
         }
         self.schemaTypesDirectory = directory.appending(path: "SchemaTypes", directoryHint: .isDirectory)
@@ -58,14 +58,14 @@ struct CodegenFixture {
 
 func expectCodegenError(
     containing expectedDescription: String,
-    operation: () async throws -> Void
+    operation: () async throws -> Void,
 ) async {
     await expectCodegenError(containing: [expectedDescription], operation: operation)
 }
 
 func expectCodegenError(
     containing expectedDescriptions: [String],
-    operation: () async throws -> Void
+    operation: () async throws -> Void,
 ) async {
     do {
         try await operation()

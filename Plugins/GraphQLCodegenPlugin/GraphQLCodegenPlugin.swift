@@ -22,7 +22,7 @@ struct GraphQLCodegenPlugin: BuildToolPlugin {
 
     func createBuildCommands(
         context: PluginContext,
-        target: any Target
+        target: any Target,
     ) async throws -> [Command] {
         let configurationURL = try target.configurationURL()
         let configuration = try ExecutableConfigurationFile.at(configurationURL)
@@ -31,7 +31,7 @@ struct GraphQLCodegenPlugin: BuildToolPlugin {
         let documentDirectories = try configuration.resolveDocumentDirectories(relativeTo: target.directoryURL)
         let documents = try DocumentScanner(directories: documentDirectories).scan(
             excluding: schemaURL,
-            requiringUniqueFilenames: true
+            requiringUniqueFilenames: true,
         )
         return try [
             .buildCommand(
@@ -48,7 +48,7 @@ struct GraphQLCodegenPlugin: BuildToolPlugin {
                     context.outputSchemaURL,
                     context.outputSupportURL,
                 ] + documents.map(context.outputDocumentURL(for:))
-                    .sorted { $0.path < $1.path }
+                    .sorted { $0.path < $1.path },
             ),
         ]
     }
@@ -58,7 +58,7 @@ extension Target {
     fileprivate func configurationURL() throws -> URL {
         let configurationURL = directoryURL.appending(
             path: "graphql-codegen.json",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
         guard FileManager.default.fileExists(atPath: configurationURL.path) else {
             throw GraphQLCodegenPlugin.PluginError.missingConfiguration(configurationURL)
@@ -96,7 +96,7 @@ extension PluginContext {
     fileprivate func outputDocumentURL(for document: DocumentScanner.DocumentFile) -> URL {
         pluginWorkDirectoryURL.appending(
             path: document.relativePath + ".swift",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
     }
 }

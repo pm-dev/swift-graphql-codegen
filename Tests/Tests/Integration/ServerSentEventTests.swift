@@ -57,7 +57,7 @@ struct ServerSentEventTests {
         do {
             let stream = try await session.subscribe(
                 makeRequest(path: "oversized"),
-                maximumEventByteCount: 8
+                maximumEventByteCount: 8,
             )
             for try await _ in stream {}
         } catch URLSession.SubscriptionError.eventTooLarge(let maximumByteCount) {
@@ -76,7 +76,7 @@ struct ServerSentEventTests {
         do {
             let stream = try await session.subscribe(
                 makeRequest(path: "oversized-line"),
-                maximumLineByteCount: 8
+                maximumLineByteCount: 8,
             )
             for try await _ in stream {}
         } catch URLSession.SubscriptionError.lineTooLarge(let maximumByteCount) {
@@ -93,7 +93,7 @@ struct ServerSentEventTests {
 
         let stream = try await session.subscribe(
             makeRequest(path: "maximum-line"),
-            maximumLineByteCount: 15
+            maximumLineByteCount: 15,
         )
         var yieldedResult = false
         for try await _ in stream {
@@ -112,7 +112,7 @@ struct ServerSentEventTests {
         do {
             _ = try await session.subscribe(
                 makeRequest(path: "unused"),
-                maximumLineByteCount: 0
+                maximumLineByteCount: 0,
             )
         } catch URLSession.SubscriptionError.invalidMaximumLineByteCount(let maximumByteCount) {
             rejectedMaximumByteCount = maximumByteCount
@@ -145,7 +145,7 @@ struct ServerSentEventTests {
         let secondResultDecoded = DispatchSemaphore(value: 0)
         let request = try GraphQLRequest(
             subscription: OverflowProbeSubscription(),
-            endpoint: #require(URL(string: "https://subscriptions.test/overflow"))
+            endpoint: #require(URL(string: "https://subscriptions.test/overflow")),
         )
         let stream = try await session.subscribe(
             request,
@@ -157,11 +157,11 @@ struct ServerSentEventTests {
                 return .executionResult(
                     GraphQLResponse<OverflowProbeData>.ExecutionResult(
                         outcome: .success(OverflowProbeData()),
-                        extensions: nil
-                    )
+                        extensions: nil,
+                    ),
                 )
             },
-            maximumBufferedResultCount: 1
+            maximumBufferedResultCount: 1,
         )
         let secondResultWasDecoded = await waitForSignal(secondResultDecoded)
         try #require(secondResultWasDecoded)
@@ -181,7 +181,7 @@ struct ServerSentEventTests {
     private func makeRequest(path: String) throws -> GraphQLRequest<StateChangedSubscription> {
         try GraphQLRequest(
             subscription: StateChangedSubscription(),
-            endpoint: URL(string: "https://subscriptions.test/\(path)")!
+            endpoint: URL(string: "https://subscriptions.test/\(path)")!,
         )
     }
 
@@ -228,7 +228,7 @@ private final class SubscriptionURLProtocol: URLProtocol {
                         "data: {\"stateChanged\":\"STOPPED\"}}\n\r\n" +
                         "event: complete\r" +
                         "data:\r\r"
-                ).utf8
+                ).utf8,
             )
         case "/complete-without-data":
             body = Data("event: complete\n\n".utf8)
@@ -248,7 +248,7 @@ private final class SubscriptionURLProtocol: URLProtocol {
                     "event: next\ndata: {\"data\":{\"stateChanged\":\"STOPPED\"}}\n\n" +
                         "event: next\ndata: {\"data\":{\"stateChanged\":\"RUNNING\"}}\n\n" +
                         "event: complete\ndata:\n\n"
-                ).utf8
+                ).utf8,
             )
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
@@ -259,7 +259,7 @@ private final class SubscriptionURLProtocol: URLProtocol {
             url: url,
             statusCode: 200,
             httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "text/event-stream"]
+            headerFields: ["Content-Type": "text/event-stream"],
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)

@@ -17,7 +17,7 @@ struct ConditionalSelectionTests {
             interface Character { name: String! }
             type Human implements Character { name: String! height: Float! }
             type Droid implements Character { name: String! }
-            """
+            """,
         )
         #expect(output.contains("/// Character information.\nenum Details:"))
         #expect(output.contains("/// Display name.\nstruct Identity:"))
@@ -35,7 +35,7 @@ struct ConditionalSelectionTests {
             interface Character { name: String! }
             type Human implements Character { name: String! height: Float! }
             type Droid implements Character { name: String! }
-            """
+            """,
         ) {
             $0.output.documents.operations.responseData.immutable = immutable
             $0.output.documents.fragments.immutable = !immutable
@@ -70,7 +70,7 @@ struct ConditionalSelectionTests {
             type Human implements Character { companion: Viewer! }
             type Droid implements Character { companion: Viewer! }
             type Viewer { id: ID! name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("var companion: Companion {"))
@@ -103,7 +103,7 @@ struct ConditionalSelectionTests {
             interface Character { name: String! }
             type Human implements Character { name: String! }
             type Droid implements Character { name: String! }
-            """
+            """,
         )
 
         #expect(!output.contains("var name:"))
@@ -133,7 +133,7 @@ struct ConditionalSelectionTests {
             interface Character { name: String! }
             type Human implements Character { name: String! }
             type Droid implements Character { name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("hero { __typename"))
@@ -160,7 +160,7 @@ struct ConditionalSelectionTests {
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         )
 
         #expect(!output.contains("ancestorTypename"))
@@ -184,7 +184,7 @@ struct ConditionalSelectionTests {
             type Subscription { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         )
 
         #expect(!output.contains("GraphQLSubscription"))
@@ -213,7 +213,7 @@ struct ConditionalSelectionTests {
             type Droid implements Character { companion: Viewer! }
             type Viewer { id: ID!, name: String! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         ) {
             $0.output.documents.operations.responseData.conformances = []
             $0.output.documents.fragments.conformances = []
@@ -242,7 +242,7 @@ struct ConditionalSelectionTests {
             type Droid implements Character { companion: Viewer! }
             type Viewer { id: ID!, name: String! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         )
 
         #expect(!output.contains("GraphQLResponseDecodingContext"))
@@ -270,7 +270,7 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("struct ConditionalViewerQuery: GraphQLQuery"))
@@ -296,14 +296,14 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
         #expect(
             output.contains(
-                "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])"
-            )
+                "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])",
+            ),
         )
         #expect(output.contains("""
         __hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true
@@ -328,7 +328,7 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
@@ -353,7 +353,7 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("let viewer: Viewer"))
@@ -386,7 +386,7 @@ struct ConditionalSelectionTests {
             type Human implements Character { companion: Viewer! }
             type Droid implements Character { companion: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("hero { __typename"))
@@ -429,7 +429,7 @@ struct ConditionalSelectionTests {
             type Human implements Character { companion: Viewer! }
             type Droid implements Character { companion: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(!output.contains("var __asViewerEnvelope: ViewerEnvelope?"))
@@ -464,7 +464,7 @@ struct ConditionalSelectionTests {
             type Droid implements Character { profile: Profile! }
             type Profile { companion: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         let human = try #require(output.range(of: "struct Human:"))
@@ -497,7 +497,7 @@ struct ConditionalSelectionTests {
             interface Character { name: String! }
             type Human implements Character { name: String! }
             type Droid implements Character { name: String! }
-            """
+            """,
         )
 
         #expect(!output.contains("var name: String? {"))
@@ -522,7 +522,7 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("case .useDefault: directiveVariables[\"includeDetails\"] = true"))
@@ -545,7 +545,7 @@ struct ConditionalSelectionTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("case .none: directiveVariables[\"includeDetails\"] = true"))

@@ -71,7 +71,7 @@ extension ResolvedSelectionSet {
             let preferred = typename?.capitalizedFirst ?? "Other"
             let caseName = SwiftTypeNames.availableAlias(
                 preferred.prefix(1).lowercased() + preferred.dropFirst(),
-                avoiding: caseNames.contains
+                avoiding: caseNames.contains,
             )
             let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames.contains)
             caseNames.insert(caseName)
@@ -82,7 +82,7 @@ extension ResolvedSelectionSet {
                 typeName: typeName,
                 selection: fields,
                 specializedFields: typename == nil ? fields.specializedKeys : specialized,
-                markerKeys: OrderedSet(values.flatMap { $0.condition.markerKeys(for: typename) })
+                markerKeys: OrderedSet(values.flatMap { $0.condition.markerKeys(for: typename) }),
             )
         }
         planned["__typename"] = .field(discriminator, condition: availability)

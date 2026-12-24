@@ -31,7 +31,7 @@ struct SelectionProjectionBuilder {
         condition: SelectionCondition,
         target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
-        sourceCase: ResponseCase?
+        sourceCase: ResponseCase?,
     ) throws -> [String] {
         let optional = condition != .always
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
@@ -46,7 +46,7 @@ struct SelectionProjectionBuilder {
             from: source,
             sourceCase: sourceCase,
             prefix: optional ? "self." : "",
-            depth: 1
+            depth: 1,
         )
         if value.isThrowing {
             guard optional else {
@@ -86,7 +86,7 @@ struct SelectionProjectionBuilder {
         from source: ResolvedSelectionSet,
         sourceCase: ResponseCase?,
         prefix: String,
-        depth: Int
+        depth: Int,
     ) throws -> Expression {
         let cases = target.responseCases
         let payload = cases.first { $0.typename == sourceCase?.typename } ?? cases.last
@@ -103,7 +103,7 @@ struct SelectionProjectionBuilder {
         prefix: String,
         depth: Int,
         payload: ResponseCase?,
-        sourceCase: ResponseCase?
+        sourceCase: ResponseCase?,
     ) throws -> Expression {
         let space = String(repeating: indent, count: depth)
         var arguments: [String] = []
@@ -148,7 +148,7 @@ struct SelectionProjectionBuilder {
             let plan = SelectionSetTypePlan(
                 selectionSet: target,
                 conformances: configuration.output.documents.fragments.conformances,
-                markerKeys: payload?.markerKeys ?? []
+                markerKeys: payload?.markerKeys ?? [],
             )
             for marker in plan.markerKeys {
                 let value = sourceCase?.markerKeys.contains(marker) == false ? "nil" : prefix + marker
@@ -161,7 +161,7 @@ struct SelectionProjectionBuilder {
         }
         return Expression(
             source: ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")",
-            isThrowing: isThrowing
+            isThrowing: isThrowing,
         )
     }
 
@@ -169,7 +169,7 @@ struct SelectionProjectionBuilder {
         _ target: ResolvedFieldType,
         from source: ResolvedFieldType,
         value: String,
-        depth: Int
+        depth: Int,
     ) throws -> Expression {
         guard target.unwrappedMap() != nil else { return Expression(source: value) }
         switch target {
@@ -190,7 +190,7 @@ struct SelectionProjectionBuilder {
                     from: payload.selection,
                     sourceCase: payload,
                     prefix: "item\(depth).",
-                    depth: depth + 2
+                    depth: depth + 2,
                 )
                 lines.append(space + indent + "case .\(payload.caseName)(let item\(depth)):")
                 lines.append(space + indent + indent + "return " + expression.attempted)
@@ -198,7 +198,7 @@ struct SelectionProjectionBuilder {
             }
             return Expression(
                 source: (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n"),
-                isThrowing: isThrowing
+                isThrowing: isThrowing,
             )
         case .list(let inner), .optional(let inner):
             let space = String(repeating: indent, count: depth)
@@ -210,7 +210,7 @@ struct SelectionProjectionBuilder {
             }
             return Expression(
                 source: "\(value).map {\(parameters)\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
-                isThrowing: mapped.isThrowing
+                isThrowing: mapped.isThrowing,
             )
         }
     }

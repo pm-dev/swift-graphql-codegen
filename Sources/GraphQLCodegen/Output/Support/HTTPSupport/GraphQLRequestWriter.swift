@@ -17,7 +17,7 @@ struct GraphQLRequestWriter: SupportOutput {
             members.append(
                 retry == .method
                     ? "private let retry: (endpoint: \(types[.url]), method: Method)?"
-                    : "private let retry: HTTPBodyEncoder?"
+                    : "private let retry: HTTPBodyEncoder?",
             )
         }
         if plan.usesGET {
@@ -182,7 +182,7 @@ struct GraphQLRequestWriter: SupportOutput {
                 parameters.append(
                     entry.usesMethod
                         ? "automaticPersistedOperations: AutomaticPersistedOperations = .enabled()"
-                        : "automaticPersistedOperations: \(types[.bool]) = true"
+                        : "automaticPersistedOperations: \(types[.bool]) = true",
                 )
             } else if plan.allowsUnregisteredOperations {
                 parameters.append("useRegisteredOperation: \(types[.bool]) = true")

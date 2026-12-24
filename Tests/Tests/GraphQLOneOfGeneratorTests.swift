@@ -17,7 +17,7 @@ struct GraphQLOneOfGeneratorTests {
     func generatesEnumsWithGraphQLObjectEncodingAndIndirectRecursion() async throws {
         let generatedDirectory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
         defer {
@@ -26,7 +26,7 @@ struct GraphQLOneOfGeneratorTests {
         let operationsDirectory = generatedDirectory.appending(path: "Operations", directoryHint: .isDirectory)
         try FileManager.default.copyItem(
             at: definitionsDirectory.appending(path: "Operations", directoryHint: .isDirectory),
-            to: operationsDirectory
+            to: operationsDirectory,
         )
         let schemaURL = definitionsDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory)
         let schemaTypesDirectory = generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory)
@@ -35,26 +35,26 @@ struct GraphQLOneOfGeneratorTests {
             .configuration(
                 input: .input(
                     schemaSource: .SDLSchemaFile(schemaURL),
-                    documentDirectories: [operationsDirectory]
+                    documentDirectories: [operationsDirectory],
                 ),
                 output: .output(
                     schema: .schema(
                         directory: schemaTypesDirectory,
-                        inputObjects: .inputObjects(conformances: ["Swift::Encodable", "Decodable", "Hashable", "Sendable"])
+                        inputObjects: .inputObjects(conformances: ["Swift::Encodable", "Decodable", "Hashable", "Sendable"]),
                     ),
                     documents: .documents(directory: .directory(operationsDirectory)),
-                    support: .support(directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory))
-                )
-            )
+                    support: .support(directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory)),
+                ),
+            ),
         ).run()
 
         let generated = try String(
             contentsOf: schemaTypesDirectory.appending(path: "Schema.swift"),
-            encoding: .utf8
+            encoding: .utf8,
         ).trimmingCharacters(in: .newlines)
         let expected = try String(
             contentsOf: expectedDirectory.appending(path: "OneOfSchema.swift"),
-            encoding: .utf8
+            encoding: .utf8,
         ).trimmingCharacters(in: .newlines)
         #expect(generated == expected)
     }

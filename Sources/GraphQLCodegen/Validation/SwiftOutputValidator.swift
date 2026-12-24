@@ -18,7 +18,7 @@ struct SwiftOutputValidator {
         output: Configuration.Output,
         documentsWriter: DocumentsWriter,
         schemaWriter: SchemaWriter,
-        supportWriter: SupportWriter
+        supportWriter: SupportWriter,
     ) {
         self.output = output
         self.documentPlans = documentsWriter.documentPlans
@@ -43,7 +43,7 @@ struct SwiftOutputValidator {
             if let conflictingDeclaration = declarationByTypeName[declaration.name] {
                 throw conflictingTopLevelDeclarationsError(
                     declaration,
-                    conflictingDeclaration: conflictingDeclaration
+                    conflictingDeclaration: conflictingDeclaration,
                 )
             }
             declarationByTypeName[declaration.name] = declaration
@@ -126,7 +126,7 @@ struct SwiftOutputValidator {
                     enumName: name,
                     graphQLValue: value.name,
                     conflictingGraphQLValue: conflictingValue,
-                    caseName: caseName
+                    caseName: caseName,
                 )
             }
         }
@@ -143,7 +143,7 @@ struct SwiftOutputValidator {
                         fragment.resolvedSelectionSet,
                         conformances: output.documents.fragments.conformances,
                         visibleNestedTypes: [:],
-                        in: documentPlan.document.url
+                        in: documentPlan.document.url,
                     )
                 }
             }
@@ -159,14 +159,14 @@ struct SwiftOutputValidator {
         var operationTypes = [
             SwiftTypeIdentifier.data: NestedTypeSource(
                 description: "Generated operation response type: Data",
-                responseKey: nil
+                responseKey: nil,
             ),
         ]
         let variableDefinitions = operation.operation.ast.variableDefinitions ?? []
         if !variableDefinitions.isEmpty {
             operationTypes[.variables] = NestedTypeSource(
                 description: "Generated operation variables type: Variables",
-                responseKey: nil
+                responseKey: nil,
             )
         }
         for variableDefinition in variableDefinitions {
@@ -181,14 +181,14 @@ struct SwiftOutputValidator {
                 generatedTypeReferences(in: variableDefinition.type.typeName),
                 shadowedBy: operationTypes,
                 source: "Operation variable: \(variableDefinition.variable.name.value)",
-                documentURL: document.url
+                documentURL: document.url,
             )
         }
         try validateSelectionSet(
             operation.resolvedSelectionSet,
             conformances: output.documents.operations.responseData.conformances,
             visibleNestedTypes: operationTypes,
-            in: document.url
+            in: document.url,
         )
     }
 
@@ -196,7 +196,7 @@ struct SwiftOutputValidator {
         _ selectionSet: ResolvedSelectionSet,
         conformances: [String],
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
-        in documentURL: URL
+        in documentURL: URL,
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
@@ -208,12 +208,12 @@ struct SwiftOutputValidator {
                     throw responseKeyGeneratedTypeConflictError(
                         responseKey: responseKey,
                         typeName: declaration.name,
-                        documentURL: documentURL
+                        documentURL: documentURL,
                     )
                 }
                 localTypes[declaration.name] = NestedTypeSource(
                     description: "Generated CodingKeys type",
-                    responseKey: nil
+                    responseKey: nil,
                 )
             case .responseKey(let responseKey):
                 if let conflictingSource = localTypes[declaration.name],
@@ -222,12 +222,12 @@ struct SwiftOutputValidator {
                         responseKey: responseKey,
                         conflictingResponseKey: conflictingResponseKey,
                         typeName: declaration.name,
-                        documentURL: documentURL
+                        documentURL: documentURL,
                     )
                 }
                 localTypes[declaration.name] = NestedTypeSource(
                     description: "Response key: \(responseKey)",
-                    responseKey: responseKey
+                    responseKey: responseKey,
                 )
             }
         }
@@ -245,7 +245,7 @@ struct SwiftOutputValidator {
                     generatedTypeReferences(in: field.type),
                     shadowedBy: typesVisibleInScope,
                     source: "Response key: \(responseKey)",
-                    documentURL: documentURL
+                    documentURL: documentURL,
                 )
             case .membership: break
             case .fragmentSpread(let fragmentName, _):
@@ -262,7 +262,7 @@ struct SwiftOutputValidator {
                 nestedSelectionSet,
                 conformances: conformances,
                 visibleNestedTypes: typesVisibleInScope,
-                in: documentURL
+                in: documentURL,
             )
         }
     }
@@ -271,7 +271,7 @@ struct SwiftOutputValidator {
         _ references: Set<SwiftTypeIdentifier>,
         shadowedBy declarations: [SwiftTypeIdentifier: NestedTypeSource],
         source: String,
-        documentURL: URL
+        documentURL: URL,
     ) throws {
         for reference in references {
             if output.documents.accessLevel == .public,
@@ -287,7 +287,7 @@ struct SwiftOutputValidator {
                 reference: reference,
                 source: source,
                 conflictingSource: conflictingSource,
-                documentURL: documentURL
+                documentURL: documentURL,
             )
         }
     }
@@ -318,7 +318,7 @@ struct SwiftOutputValidator {
 
     private func conflictingTopLevelDeclarationsError(
         _ declaration: GeneratedTypeDeclaration,
-        conflictingDeclaration: GeneratedTypeDeclaration
+        conflictingDeclaration: GeneratedTypeDeclaration,
     ) -> Codegen.Error {
         Codegen.Error(description: """
         Generated GraphQL definitions produce conflicting top-level Swift type names.
@@ -335,12 +335,12 @@ struct SwiftOutputValidator {
         enumName: String,
         graphQLValue: String,
         conflictingGraphQLValue: String,
-        caseName: String
+        caseName: String,
     ) -> Codegen.Error {
         let coordinate = SchemaCoordinate.member(type: enumName, member: graphQLValue)
         let conflictingCoordinate = SchemaCoordinate.member(
             type: enumName,
-            member: conflictingGraphQLValue
+            member: conflictingGraphQLValue,
         )
         return Codegen.Error(description: """
         GraphQL enum values produce conflicting Swift case names after case conversion.
@@ -357,7 +357,7 @@ struct SwiftOutputValidator {
         responseKey: String,
         conflictingResponseKey: String,
         typeName: SwiftTypeIdentifier,
-        documentURL: URL
+        documentURL: URL,
     ) -> Codegen.Error {
         Codegen.Error(description: """
         GraphQL response keys produce conflicting Swift nested type names.
@@ -375,7 +375,7 @@ struct SwiftOutputValidator {
         reference: SwiftTypeIdentifier,
         source: String,
         conflictingSource: NestedTypeSource,
-        documentURL: URL
+        documentURL: URL,
     ) -> Codegen.Error {
         Codegen.Error(description: """
         A generated nested Swift type shadows a type referenced by generated code.
@@ -391,7 +391,7 @@ struct SwiftOutputValidator {
     private func responseKeyGeneratedTypeConflictError(
         responseKey: String,
         typeName: SwiftTypeIdentifier,
-        documentURL: URL
+        documentURL: URL,
     ) -> Codegen.Error {
         Codegen.Error(description: """
         A GraphQL response key conflicts with a generated Swift type name.

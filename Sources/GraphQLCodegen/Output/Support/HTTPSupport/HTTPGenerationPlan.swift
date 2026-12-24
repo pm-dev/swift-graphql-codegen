@@ -146,7 +146,7 @@ struct HTTPGenerationPlan: Sendable {
         guard let first = operations.first else { return nil }
         try Self.validate(
             configuration.output.documents.operations,
-            hasVariables: operations.contains(where: \.hasVariables)
+            hasVariables: operations.contains(where: \.hasVariables),
         )
         let kinds = Set(operations.map(\.kind))
         let single = kinds.subtracting([.subscription])

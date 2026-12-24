@@ -38,11 +38,11 @@ struct DeprecationSupportTests {
     @Test(arguments: [
         DeprecatedUsage(
             document: #"query Search { search(old: "value") }"#,
-            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#
+            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#,
         ),
         DeprecatedUsage(
             document: #"query Search { search @format(old: "legacy") }"#,
-            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#
+            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#,
         ),
     ])
     func reportsDeprecatedArgumentsWhenIncluded(_ usage: DeprecatedUsage) async throws {
@@ -58,23 +58,23 @@ struct DeprecationSupportTests {
     @Test(arguments: [
         DeprecatedUsage(
             document: "query Search { oldField }",
-            expectedMessage: "The field Query.oldField is deprecated. Use search."
+            expectedMessage: "The field Query.oldField is deprecated. Use search.",
         ),
         DeprecatedUsage(
             document: #"query Search { search(old: "value") }"#,
-            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#
+            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#,
         ),
         DeprecatedUsage(
             document: #"query Search { search @format(old: "legacy") }"#,
-            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#
+            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#,
         ),
         DeprecatedUsage(
             document: #"query Search { search(input: { old: "value" }) }"#,
-            expectedMessage: "The input field SearchInput.old is deprecated. Use newValue."
+            expectedMessage: "The input field SearchInput.old is deprecated. Use newValue.",
         ),
         DeprecatedUsage(
             document: "query Search { search(order: OLD) }",
-            expectedMessage: #"The enum value "SearchOrder.OLD" is deprecated. Use NEW."#
+            expectedMessage: #"The enum value "SearchOrder.OLD" is deprecated. Use NEW."#,
         ),
     ])
     func rejectsEveryDeprecatedUsageWhenExcluded(_ usage: DeprecatedUsage) async throws {
@@ -86,7 +86,7 @@ struct DeprecationSupportTests {
             Issue.record("Expected deprecated usage to be rejected")
         } catch {
             let excludedUsageError = try #require(
-                error as? DeprecationUsageValidator.ExcludedUsageError
+                error as? DeprecationUsageValidator.ExcludedUsageError,
             )
             #expect(excludedUsageError.description.contains(usage.expectedMessage))
         }
@@ -101,7 +101,7 @@ struct DeprecationSupportTests {
         """
         let fixture = try makeFixture(
             document: "query Search { ...SearchFragment }",
-            additionalDocuments: ["SearchFragment.graphql": fragment]
+            additionalDocuments: ["SearchFragment.graphql": fragment],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
@@ -126,7 +126,7 @@ struct DeprecationSupportTests {
         let configuration = makeConfiguration(
             schemaSource: .JSONSchemaFile(schemaJSONURL),
             deprecationPolicy: .exclude,
-            fixture: fixture
+            fixture: fixture,
         )
 
         await #expect(throws: DeprecationUsageValidator.ExcludedUsageError.self) {
@@ -141,13 +141,13 @@ struct DeprecationSupportTests {
             query Search($input: SearchInput, $order: SearchOrder) {
               search(input: $input, order: $order)
             }
-            """
+            """,
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         var configuration = makeConfiguration(
             schemaSource: .SDLSchemaFile(fixture.schemaURL),
             deprecationPolicy: .exclude,
-            fixture: fixture
+            fixture: fixture,
         )
         configuration.output.schema.enums.conformances.append("CaseIterable")
 
@@ -155,7 +155,7 @@ struct DeprecationSupportTests {
 
         let generatedSchema = try String(
             contentsOf: fixture.schemaTypesDirectory.appending(path: "Schema.swift", directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
         #expect(!generatedSchema.contains("old"))
         #expect(generatedSchema.contains("newValue"))
@@ -166,53 +166,53 @@ struct DeprecationSupportTests {
 
     private func diagnostics(
         in fixture: CodegenFixture,
-        policy: Configuration.Input.DeprecationPolicy
+        policy: Configuration.Input.DeprecationPolicy,
     ) async throws -> [DeprecationUsageValidator.Diagnostic] {
         let configuration = makeConfiguration(
             schemaSource: .SDLSchemaFile(fixture.schemaURL),
             deprecationPolicy: policy,
-            fixture: fixture
+            fixture: fixture,
         )
         let graphQLJS = try GraphQLJS()
         let loadedSchema = try await SchemaLoader(
             configuration: configuration,
             graphQLJS: graphQLJS,
-            urlSession: .shared
+            urlSession: .shared,
         ).load()
         let documents = try DocumentsLoader(
             configuration: configuration,
-            graphQLJS: graphQLJS
+            graphQLJS: graphQLJS,
         ).load()
         return try DeprecationUsageValidator(
             documents: documents,
             graphQLJS: graphQLJS,
             policy: policy,
-            schemaJSON: loadedSchema.schemaJSON
+            schemaJSON: loadedSchema.schemaJSON,
         ).validate()
     }
 
     private func makeConfiguration(
         schemaSource: Configuration.Input.SchemaSource,
         deprecationPolicy: Configuration.Input.DeprecationPolicy,
-        fixture: CodegenFixture
+        fixture: CodegenFixture,
     ) -> Configuration {
         .configuration(
             input: .input(
                 schemaSource: schemaSource,
                 documentDirectories: [fixture.operationsDirectory],
-                deprecationPolicy: deprecationPolicy
+                deprecationPolicy: deprecationPolicy,
             ),
             output: .output(
                 schema: .schema(directory: fixture.schemaTypesDirectory),
                 documents: .documents(directory: .directory(fixture.operationsDirectory)),
-                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory))
-            )
+                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory)),
+            ),
         )
     }
 
     private func makeFixture(
         document: String,
-        additionalDocuments: [String: String] = [:]
+        additionalDocuments: [String: String] = [:],
     ) throws -> CodegenFixture {
         var documents = additionalDocuments
         documents["Search.graphql"] = document

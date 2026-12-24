@@ -17,13 +17,13 @@ struct FragmentBuilder {
             context: context,
             configuration: configuration,
             immutable: options.immutable,
-            conformances: OrderedSet(options.conformances)
+            conformances: OrderedSet(options.conformances),
         )
         do {
             return try models.build(
                 name: typeName.source,
                 description: fragment.ast.description?.value,
-                selection: resolvedFragment.resolvedSelectionSet
+                selection: resolvedFragment.resolvedSelectionSet,
             )
         } catch let error as SelectionSetError {
             throw error.diagnostic(in: document, definition: "fragment '\(fragment.ast.name.value)'")

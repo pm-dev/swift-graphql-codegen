@@ -24,7 +24,7 @@ struct DocumentsResolver {
             documents: resolvedDocuments,
             requiresIndirectNullable: requiresIndirectNullable(in: usage.usedTypes),
             decodingRequirements: usage.decodingRequirements,
-            usedTypes: usage.usedTypes
+            usedTypes: usage.usedTypes,
         )
     }
 
@@ -41,14 +41,14 @@ struct DocumentsResolver {
                 selectionSet: fragment.ast.selectionSet,
                 schema: schema,
                 documents: documents,
-                markers: markers
+                markers: markers,
             ).resolve()
             reserved.formUnion(markers.allocated)
             let source = markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start)
             resolvedFragments[name] = try ResolvedFragment(
                 fragment: fragment,
                 sourceText: documentSource(source),
-                resolvedSelectionSet: selectionSet
+                resolvedSelectionSet: selectionSet,
             )
         }
         return resolvedFragments
@@ -56,7 +56,7 @@ struct DocumentsResolver {
 
     private func resolveDocuments(
         resolvedFragments: [String: ResolvedFragment],
-        reserving reserved: Set<String>
+        reserving reserved: Set<String>,
     ) throws -> [ResolvedDocument] {
         var expansion = FragmentExpansion(fragments: resolvedFragments)
         var resolvedDocuments: [ResolvedDocument] = []
@@ -71,7 +71,7 @@ struct DocumentsResolver {
                         selectionSet: operation.ast.selectionSet,
                         schema: schema,
                         documents: documents,
-                        markers: markers
+                        markers: markers,
                     ).resolve()
                     let merged = try expansion.resolve(selectionSet)
                     // An unconditional sibling can satisfy the same response key without
@@ -95,21 +95,21 @@ struct DocumentsResolver {
                                 operation: operation,
                                 documentText: text,
                                 resolvedSelectionSet: merged.planningCases(),
-                                fragmentDirectiveVariableNames: variables
-                            )
-                        )
+                                fragmentDirectiveVariableNames: variables,
+                            ),
+                        ),
                     )
                 case .fragment(let name):
                     guard let fragment = resolvedFragments[name] else { continue }
                     resolvedDefinitions.append(.fragment(try ResolvedFragment(
                         fragment: fragment.fragment,
                         sourceText: fragment.sourceText,
-                        resolvedSelectionSet: expansion.resolve(name).planningCases()
+                        resolvedSelectionSet: expansion.resolve(name).planningCases(),
                     )))
                 }
             }
             resolvedDocuments.append(
-                ResolvedDocument(document: document, resolvedDefinitions: resolvedDefinitions)
+                ResolvedDocument(document: document, resolvedDefinitions: resolvedDefinitions),
             )
         }
         return resolvedDocuments
@@ -171,7 +171,7 @@ struct DocumentsResolver {
 
     private func addUsedInputTypes(
         _ variableDefinition: GraphQLAST.VariableDefinition,
-        to usedTypes: inout Set<String>
+        to usedTypes: inout Set<String>,
     ) throws {
         var inputTypes = try [schema.inputType(variableDefinition)]
         while let inputType = inputTypes.popLast() {

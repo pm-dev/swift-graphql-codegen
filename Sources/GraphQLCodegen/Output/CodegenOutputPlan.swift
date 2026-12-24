@@ -8,18 +8,18 @@ struct CodegenOutputPlan {
     init(
         configuration: Configuration,
         resolvedDocuments: ResolvedDocuments,
-        schema: Schema
+        schema: Schema,
     ) throws {
         let httpPlan = try HTTPGenerationPlan(configuration: configuration, documents: resolvedDocuments)
         let documentsWriter = try DocumentsWriter(
             httpPlan: httpPlan,
             outputLocation: configuration.output.documents.directory,
-            resolvedDocuments: resolvedDocuments
+            resolvedDocuments: resolvedDocuments,
         )
         let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
-            scalars: configuration.output.schema.scalars
+            scalars: configuration.output.schema.scalars,
         )
         var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
@@ -27,19 +27,19 @@ struct CodegenOutputPlan {
         configuration.output.typeNames = SwiftTypeNames(
             topLevel: shadowed,
             passThroughScalars: schemaWriter.passThroughScalars,
-            integerType: configuration.output.schema.scalars.integerType
+            integerType: configuration.output.schema.scalars.integerType,
         )
         let supportWriter = SupportWriter(
             configuration: configuration,
             httpPlan: httpPlan,
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
-            decodingRequirements: resolvedDocuments.decodingRequirements
+            decodingRequirements: resolvedDocuments.decodingRequirements,
         )
         var validator = SwiftOutputValidator(
             output: configuration.output,
             documentsWriter: documentsWriter,
             schemaWriter: schemaWriter,
-            supportWriter: supportWriter
+            supportWriter: supportWriter,
         )
         configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
 

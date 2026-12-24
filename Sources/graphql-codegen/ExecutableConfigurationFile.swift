@@ -160,7 +160,7 @@ extension ExecutableConfigurationFile {
             input.schemaSource,
             relativeTo: directory,
             parameter: "schemaSource",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
     }
 
@@ -170,7 +170,7 @@ extension ExecutableConfigurationFile {
                 $0,
                 relativeTo: directory,
                 parameter: "documentDirectories",
-                directoryHint: .isDirectory
+                directoryHint: .isDirectory,
             )
         }
     }
@@ -179,7 +179,7 @@ extension ExecutableConfigurationFile {
         _ url: URL,
         relativeTo directory: URL,
         parameter: String,
-        directoryHint: URL.DirectoryHint
+        directoryHint: URL.DirectoryHint,
     ) throws -> URL {
         guard url.scheme == nil, !url.path.hasPrefix("/") else {
             throw ConfigurationError(description: "\(parameter) must be relative to the configuration file: \(url)")

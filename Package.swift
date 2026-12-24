@@ -22,27 +22,27 @@ let package = Package(
             ],
             resources: [
                 .copy("Resources/graphql.bundle.js"),
-            ]
+            ],
         ),
         .executableTarget(
             name: "graphql-codegen",
             dependencies: [
                 .target(name: "GraphQLCodegen"),
-            ]
+            ],
         ),
         .plugin(
             name: "GraphQLCodegenPlugin",
             capability: .buildTool(),
             dependencies: [
                 .target(name: "graphql-codegen"),
-            ]
+            ],
         ),
         .target(
             name: "Fixtures",
             path: "Tests/Fixtures/Generated",
             swiftSettings: [
                 .treatAllWarnings(as: .error),
-            ]
+            ],
         ),
         .target(
             name: "PluginFixtures",
@@ -52,7 +52,7 @@ let package = Package(
             ],
             plugins: [
                 .plugin(name: "GraphQLCodegenPlugin"),
-            ]
+            ],
         ),
         .testTarget(
             name: "GraphQLCodegenTests",
@@ -65,7 +65,7 @@ let package = Package(
             path: "Tests/Tests",
             swiftSettings: [
                 .treatAllWarnings(as: .error),
-            ]
+            ],
         ),
-    ]
+    ],
 )
