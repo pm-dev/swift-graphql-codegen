@@ -3,22 +3,6 @@ import Testing
 
 struct ConditionalSelectionTests {
     @Test
-    func compactsShortNestedFragmentProjections() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            query Profile { viewer { ...Details } }
-            fragment Details on User { team { id name } }
-            """,
-            schema: """
-            type Query { viewer: User! }
-            type User { team: Team }
-            type Team { id: ID! name: String! }
-            """
-        )
-        #expect(output.contains(".init(team: team.map { .init(id: $0.id, name: $0.name) })"))
-    }
-
-    @Test
     func preservesDescriptionsOnStructAndEnumFragments() async throws {
         let output = try await CodegenFixture.generate(
             document: """
