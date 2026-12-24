@@ -18,6 +18,7 @@ struct SelectionProjectionBuilder {
     let preserveMarkers: Bool
 
     private var fragmentScope: String?
+    private var path: [String] = []
 
     private var indent: String { configuration.output.indentation.string }
 
@@ -32,7 +33,7 @@ struct SelectionProjectionBuilder {
         target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
         sourceCase: ResponseCase?
-    ) throws -> [String] {
+    ) throws -> (lines: [String], check: String?) {
         let optional = condition != .always
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
         let type = configuration.output.typeNames.fragmentType(name)
@@ -52,11 +53,25 @@ struct SelectionProjectionBuilder {
             guard optional else {
                 throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
             }
-            let error = configuration.output.typeNames.shadowing(source.keys)[.decodingError]
+            let types = configuration.output.typeNames.shadowing(source.keys)
+            let error = types[.decodingError]
+            let codingKey = types[.codingKey]
             lines += [
-                indent + "func required<T>(_ value: T?) throws -> T {",
+                indent + "return try? \(key)(codingPath: [])",
+                "}",
+                "private func \(key)(codingPath: [any \(codingKey)]) throws -> \(type) {",
+                indent + "struct PathKey: \(codingKey) {",
+                indent + indent + "let stringValue: \(types[.string])",
+                indent + indent + "let intValue: \(types[.int])?",
+                indent + indent + "init(stringValue: \(types[.string])) { self.stringValue = stringValue; intValue = nil }",
                 indent + indent +
-                    "guard let value else { throw \(error).dataCorrupted(.init(codingPath: [], debugDescription: \"Missing field\")) }",
+                    "init(intValue: \(types[.int])) { self.intValue = intValue; stringValue = \"Index \\(intValue)\" }",
+                indent + "}",
+                indent + "func required<T>(_ value: T?, _ path: @autoclosure () -> [PathKey]) throws -> T {",
+                indent + indent + "guard let value else {",
+                indent + indent + indent + "throw \(error).dataCorrupted(.init(codingPath: codingPath + path(), " +
+                    "debugDescription: \"Missing required field for ...\(name)\"))",
+                indent + indent + "}",
                 indent + indent + "return value",
                 indent + "}",
             ]
@@ -64,12 +79,13 @@ struct SelectionProjectionBuilder {
         if !optional, !value.source.contains("\n"), lines[0].count + value.source.count + 3 <= Self.lineLimit {
             lines[0] += " " + value.source + " }"
         } else {
-            let statement = optional ? (value.isThrowing ? "return try? " : "return ") : ""
+            let statement = optional ? (value.isThrowing ? "return try " : "return ") : ""
             lines += (indent + statement + value.source).components(separatedBy: "\n")
             lines.append("}")
         }
         if target.hasDeprecatedFields { lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0) }
-        return lines
+        let check = value.isThrowing ? "if \(membershipKey(name)) { _ = try \(key)(codingPath: decoder.codingPath) }" : nil
+        return (lines, check)
     }
 
     func commonField(_ key: String, target: ResolvedField, source: ResolvedField, optional: Bool) throws -> String {
@@ -129,17 +145,19 @@ struct SelectionProjectionBuilder {
                     }
                     throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
                 }
+                var child = self
+                child.path.append(".init(stringValue: \"\(key)\")")
                 let property = identifier(key)
                 let input = prefix + property
                 let output: String
                 if availability != .always, condition == .always, !field.type.isOptional {
                     isThrowing = true
-                    output = "required(\(input))"
+                    output = "required(\(input), [\(child.path.joined(separator: ", "))])"
                 } else {
                     output = input
                 }
                 let type = availability == .always || condition == .always ? field.type : field.asOptional().type
-                let value = try project(type, from: stored.type, value: output, depth: depth + 1)
+                let value = try child.project(type, from: stored.type, value: output, depth: depth + 1)
                 isThrowing = isThrowing || value.isThrowing
                 arguments.append("\(label): \(value.source)")
             }
@@ -203,9 +221,15 @@ struct SelectionProjectionBuilder {
         case .list(let inner), .optional(let inner):
             let variable = "item\(depth)"
             let space = String(repeating: indent, count: depth)
-            let mapped = try project(inner, from: source, value: variable, depth: depth + 1)
+            var child = self
+            let index = "index\(depth)"
+            if case .list = target { child.path.append(".init(intValue: \(index))") }
+            let mapped = try child.project(inner, from: source, value: variable, depth: depth + 1)
+            let indexed = mapped.isThrowing && !target.isOptional
+            let collection = indexed ? "\(value).enumerated()" : value
+            let parameters = indexed ? "\(index), \(variable)" : variable
             return Expression(
-                source: "\(value).map { \(variable) in\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
+                source: "\(collection).map { \(parameters) in\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
                 isThrowing: mapped.isThrowing
             )
         }

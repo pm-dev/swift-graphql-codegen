@@ -199,3 +199,12 @@ query Crew {
 }
 
 fragment PilotDetails on Pilot { name callSign companion { ...CompanionDetails } }
+
+query FriendNames($show: Boolean!) {
+  viewer {
+    friends { id }
+    ...NamesList @include(if: $show)
+  }
+}
+
+fragment NamesList on Viewer { friends { displayName: name } }

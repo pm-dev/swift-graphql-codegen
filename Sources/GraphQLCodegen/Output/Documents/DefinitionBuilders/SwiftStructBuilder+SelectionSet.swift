@@ -18,6 +18,7 @@ extension SwiftStructBuilder {
         let source = selectionSet
         var selectionSet = try selectionSet.withSwiftPropertyNames()
         var projections: [[String]] = []
+        var checks: [String] = []
         if let typename = payload?.typename {
             selectionSet.removeValue(forKey: "__typename")
             let access = isPublic ? "public " : ""
@@ -56,7 +57,7 @@ extension SwiftStructBuilder {
                     configuration: configuration,
                     preserveMarkers: configuration.output.documents.fragments.conformances.includesEncodable
                 )
-                let lines = try projection.fragment(
+                let (lines, check) = try projection.fragment(
                     named: name,
                     condition: condition,
                     target: target,
@@ -64,6 +65,7 @@ extension SwiftStructBuilder {
                     sourceCase: payload
                 )
                 projections.append(lines)
+                if let check { checks.append(check) }
             }
         }
         for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
@@ -97,6 +99,7 @@ extension SwiftStructBuilder {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
+                checks: checks,
                 preserveMarkers: preserveMarkers,
                 hasCodingKeys: hasCodingKeys,
                 hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
@@ -122,6 +125,7 @@ extension SwiftStructBuilder {
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
         typePlan: SelectionSetTypePlan,
+        checks: [String],
         preserveMarkers: Bool,
         hasCodingKeys: Bool,
         hasNonnilTypenameField: Bool,
@@ -216,8 +220,7 @@ extension SwiftStructBuilder {
                 "}",
             ])
         }
-        var checks: [String] = []
-        for (key, selection) in selectionSet {
+        for selection in selectionSet.values {
             if case .membership(let path, let condition) = selection {
                 if condition != .always {
                     initializerBody.append("self.\(membershipKey(path)) = \(fragmentConditionSource(condition))")
@@ -230,10 +233,6 @@ extension SwiftStructBuilder {
             }
             let flag = membershipKey(name)
             initializerBody.append("self.\(flag) = \(fragmentConditionSource(condition))")
-            checks
-                .append(
-                    "if \(flag), \(key) == nil { throw \(decodingError).dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: \"Missing required fields for ...\(name)\")) }"
-                )
         }
         initializerBody += checks
         if let codingKeysEnum {

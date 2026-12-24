@@ -366,6 +366,40 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func reportsMissingFieldInIncludedFragment() throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = DetailsQuery().responseDecodingContext
+        let json = Data(#"{"viewer":{"id":"1"}}"#.utf8)
+        do {
+            _ = try decoder.decode(DetailsQuery.Data.self, from: json)
+            Issue.record("Expected a missing name")
+        } catch DecodingError.dataCorrupted(let context) {
+            #expect(context.codingPath.map(\.stringValue) == ["viewer", "name"])
+            #expect(context.debugDescription.contains("...CompanionDetails"))
+        }
+    }
+
+    @Test
+    func reportsMissingAliasedFieldAtItsListIndex() throws {
+        let decoder = JSONDecoder()
+        let json = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"},{"id":"2"}]}}"#.utf8)
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendNamesQuery(show: false).responseDecodingContext
+        let hidden = try decoder.decode(FriendNamesQuery.Data.self, from: json)
+        #expect(hidden.viewer.__asNamesList == nil)
+
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendNamesQuery(show: true).responseDecodingContext
+        do {
+            _ = try decoder.decode(FriendNamesQuery.Data.self, from: json)
+            Issue.record("Expected a missing friend name")
+        } catch DecodingError.dataCorrupted(let context) {
+            #expect(context.codingPath.prefix(2).map(\.stringValue) == ["viewer", "friends"])
+            #expect(context.codingPath[2].intValue == 1)
+            #expect(context.codingPath.last?.stringValue == "displayName")
+            #expect(context.debugDescription.contains("...NamesList"))
+        }
+    }
+
+    @Test
     func decodesFragmentsUsingEffectiveOperationVariables() throws {
         let decode = GraphQLRequest<DetailsQuery>.defaultDecoder
         let basic = Data(#"{"data":{"viewer":{"id":"1"}}}"#.utf8)
