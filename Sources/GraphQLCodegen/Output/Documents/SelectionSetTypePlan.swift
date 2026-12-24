@@ -41,6 +41,7 @@ struct SelectionSetTypePlan {
         var hasConditionalMembership = false
         var markerKeys = markerKeys
         for (responseKey, selection) in selectionSet {
+            markerKeys.formUnion(selection.markerKeys())
             switch selection {
             case .field(let field, _):
                 fields.append(field)
@@ -55,7 +56,6 @@ struct SelectionSetTypePlan {
             case .fragmentSpread(_, let condition), .membership(_, let condition):
                 if condition != .always {
                     hasConditionalMembership = true
-                    markerKeys.formUnion(condition.markerKeys())
                 }
             }
         }

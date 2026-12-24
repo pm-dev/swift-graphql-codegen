@@ -198,6 +198,24 @@ query ConditionalRoster($show: Boolean!) {
   ...Roster @include(if: $show)
 }
 
+query SharedHeroFields($show: Boolean!) {
+  heroes {
+    name
+    ... on Human { height }
+    ... on Droid { serialNumber }
+    ...PilotName
+    ...HumanHeight
+  }
+}
+
+fragment PilotName on Character {
+  ... on Pilot { name @include(if: $show) }
+}
+
+fragment HumanHeight on Character {
+  ... on Human { height @include(if: $show) }
+}
+
 query Crew {
   ...Roster
   heroes {

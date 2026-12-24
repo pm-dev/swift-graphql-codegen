@@ -13,7 +13,7 @@ final class FragmentMarkers {
         self.scope = fragmentName.map { "_\($0)" } ?? ""
     }
 
-    func add(before spread: GraphQLAST.FragmentSpread, on type: String) -> String {
+    func add(before offset: Int, on type: String) -> String {
         let base = "__matches\(type.capitalizedFirst)\(scope)"
         var key = base
         var suffix = 2
@@ -21,7 +21,7 @@ final class FragmentMarkers {
             key = "\(base)_\(suffix)"
             suffix += 1
         }
-        insertions.append((spread.loc.start, "... on \(type) { \(key): __typename } "))
+        insertions.append((offset, "... on \(type) { \(key): __typename } "))
         return key
     }
 

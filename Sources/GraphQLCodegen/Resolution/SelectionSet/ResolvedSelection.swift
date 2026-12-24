@@ -15,6 +15,17 @@ enum ResolvedSelection: Sendable {
         }
     }
 
+    /// A shared field can become unconditional while its children still depend on this object's marker.
+    func markerKeys(for typename: String? = nil, levelsUp: Int = 0) -> [String] {
+        var keys = condition.markerKeys(for: typename, levelsUp: levelsUp)
+        if case .field(let field, _) = self, let child = field.type.unwrappedMap() {
+            for selection in child.values {
+                keys += selection.markerKeys(for: typename, levelsUp: levelsUp + 1)
+            }
+        }
+        return keys
+    }
+
     func conditioned(by parent: SelectionCondition) -> Self {
         guard parent != .always else { return self }
         let combined = condition.conditioned(by: parent)

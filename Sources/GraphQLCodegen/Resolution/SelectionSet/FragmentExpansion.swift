@@ -51,7 +51,7 @@ extension ResolvedSelectionSet {
             case .field(var field, let condition):
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
-                if condition.isFieldDirective {
+                if condition != .always, condition != .never {
                     let path = fieldMembershipPath(fragment: fragment, key: key)
                     result[path] = .membership(path, condition: condition)
                 }
@@ -68,15 +68,4 @@ extension ResolvedSelectionSet {
 /// An empty component distinguishes a response key from a nested spread with the same name.
 func fieldMembershipPath(fragment: String, key: String) -> String {
     fragment + ".." + key
-}
-
-extension SelectionCondition {
-    /// Type refinements are handled by the existing response cases and spread markers.
-    var isFieldDirective: Bool {
-        switch self {
-        case .include, .skip, .never: true
-        case .and(let parts), .or(let parts): parts.allSatisfy(\.isFieldDirective)
-        default: false
-        }
-    }
 }

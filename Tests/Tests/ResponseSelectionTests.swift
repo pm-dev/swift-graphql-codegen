@@ -138,6 +138,32 @@ struct ResponseSelectionTests {
         #expect(viewer.__asSummary.__asCompanionDetails?.name == (show ? "Leia" : nil))
     }
 
+    @Test(arguments: [true, false])
+    func projectsSharedFieldsOnlyWhenTypeAndDirectiveMatch(show: Bool) throws {
+        let query = SharedHeroFieldsQuery(show: show)
+        #expect(SharedHeroFieldsQuery.document.contains("__matchesPilot_PilotName"))
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = query.responseDecodingContext
+        let json = Data("""
+        {"heroes":[
+          {"__typename":"Human","__matchesPilot_PilotName":"Human","name":"Luke","height":1.7},
+          {"__typename":"Droid","name":"R2","serialNumber":"42"},
+          {"__typename":"Alien","__matchesPilot_PilotName":"Alien","name":"Chewie"},
+          {"__typename":"Wookiee","name":"Han"}
+        ]}
+        """.utf8)
+        let data = try decoder.decode(SharedHeroFieldsQuery.Data.self, from: json)
+        let names = data.heroes.map { $0.__asPilotName.name }
+        #expect(names == (show ? ["Luke", nil, "Chewie", nil] : [nil, nil, nil, nil]))
+        guard case .human(let human) = data.heroes[0].__asHumanHeight else {
+            Issue.record("Expected a human")
+            return
+        }
+        #expect(human.height == (show ? 1.7 : nil))
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try decoder.decode(SharedHeroFieldsQuery.Data.self, from: encoded) == data)
+    }
+
     @Test
     func specializesOverlappingFragmentsAndProjectsNestedCases() throws {
         let json = Data("""
@@ -312,12 +338,14 @@ struct ResponseSelectionTests {
     func mergedChildUsesTheMarkerForItsAbstractAncestor() throws {
         let json = Data("""
         {"heroes":[
-          {"companion":{"id":"1","__matchesNamed":"Viewer","name":"Ada"}},
+          {"__matchesWithCompanion":"Human","companion":{"id":"1","name":"Ada"}},
           {"companion":{"id":"2"}}
         ]}
         """.utf8)
-        let heroes = try JSONDecoder().decode(NestedSearchQuery.Data.self, from: json).heroes
-        #expect(heroes.map { $0.companion.__asLabel?.name } == ["Ada", nil])
+        let data = try JSONDecoder().decode(NestedSearchQuery.Data.self, from: json)
+        #expect(data.heroes.map { $0.companion.__asLabel?.name } == ["Ada", nil])
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try JSONDecoder().decode(NestedSearchQuery.Data.self, from: encoded) == data)
     }
 
     @Test

@@ -82,7 +82,7 @@ extension ResolvedSelectionSet {
                 typeName: typeName,
                 selection: fields,
                 specializedFields: typename == nil ? fields.specializedKeys : specialized,
-                markerKeys: OrderedSet(values.flatMap { $0.condition.markerKeys(for: typename) })
+                markerKeys: OrderedSet(values.flatMap { $0.markerKeys(for: typename) })
             )
         }
         planned["__typename"] = .field(discriminator, condition: availability)
@@ -129,7 +129,7 @@ private enum TypeMatch {
 
     func resolve(_ condition: SelectionCondition, depth: Int) -> SelectionCondition {
         switch condition {
-        case .abstract(let types, levelsUp: depth), .marker(_, .some(let types), levelsUp: depth):
+        case .marker(_, .some(let types), levelsUp: depth):
             switch self {
             case .concrete(let name): return types.contains(name) ? .always : .never
             case .other: return condition

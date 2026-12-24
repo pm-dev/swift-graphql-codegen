@@ -246,10 +246,6 @@ extension SwiftStructBuilder {
         switch condition {
         case .always: return "true"
         case .never: return "false"
-        case .abstract(let types, let depth):
-            return fragmentConditionSource(.any(types.sorted().map {
-                depth == 0 ? .typename($0) : .ancestorTypename($0, levelsUp: depth)
-            }))
         case .marker(let key, _, 0): return "container.contains(.\(key))"
         case .marker(let key, _, let depth):
             return "GraphQLResponseDecodingContext.ancestorContains(\"\(key)\", levelsUp: \(depth))"
