@@ -183,11 +183,12 @@ struct DeprecationSupportTests {
             configuration: configuration,
             graphQLJS: graphQLJS
         ).load()
-        return try DocumentsValidator(
-            schemaJSON: loadedSchema.schemaJSON,
+        return try DeprecationUsageValidator(
             documents: documents,
-            graphQLJS: graphQLJS
-        ).validate(deprecationPolicy: policy)
+            graphQLJS: graphQLJS,
+            policy: policy,
+            schemaJSON: loadedSchema.schemaJSON
+        ).validate()
     }
 
     private func makeConfiguration(

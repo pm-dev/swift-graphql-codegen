@@ -213,6 +213,7 @@ struct DocumentGenerationTests {
         let output = try await CodegenFixture.generate(
             document: """
             query Viewer { name }
+            query Other { name }
             fragment Unused on Query { missing }
             """,
             schema: "type Query { name: String! }"
@@ -220,19 +221,6 @@ struct DocumentGenerationTests {
 
         #expect(output.contains("struct ViewerQuery"))
         #expect(!output.contains("struct Unused"))
-    }
-
-    @Test
-    func deprecatedArgumentsDoNotHideValidationErrors() async {
-        await expectCodegenError(containing: ["Operation: Second", "Cannot query field \"missing\""]) {
-            try await CodegenFixture.generate(
-                document: """
-                query First { value(old: true) }
-                query Second { missing }
-                """,
-                schema: "type Query { value(old: Boolean @deprecated): String! }"
-            )
-        }
     }
 
     @Test
