@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # SwiftLint 0.65.1 requires libxml2.so.2, which Ubuntu 26.04 lacks.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       MISE_ENABLE_TOOLS: swiftformat,swiftlint
