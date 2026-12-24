@@ -28,7 +28,7 @@ extension Configuration.Output.Schema.Scalars {
                 return typeName == scalarName ? types.qualifiedName(typeName) : typeName
             }
             let isStandardType = module.name == "Swift" || module.name == "Foundation"
-            guard module.prefix || (isStandardType && types.shadowed.contains(typeName)) else { return typeName }
+            guard module.prefix || (isStandardType && types.isShadowed(typeName)) else { return typeName }
             return types.qualifiedName(typeName, in: module.name)
         }
     }

@@ -1,18 +1,24 @@
 struct SwiftTypeNames: Sendable {
     var fragmentAliases: [SwiftTypeIdentifier: String] = [:]
-    var shadowed: Set<String> = []
+    // Descending into a nested type should only copy local names.
+    var topLevel: Set<String> = []
+    var nested: Set<String> = []
     var passThroughScalars: [String: String] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
+    func isShadowed(_ name: String) -> Bool {
+        nested.contains(name) || topLevel.contains(name)
+    }
+
     func shadowing(_ names: some Sequence<String>) -> Self {
         var types = self
-        types.shadowed.formUnion(names)
+        types.nested.formUnion(names)
         return types
     }
 
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
-        return shadowed.contains(name) ? qualifiedName(name, in: type.module) : name
+        return isShadowed(name) ? qualifiedName(name, in: type.module) : name
     }
 
     func fragmentType(_ name: String) -> String {
@@ -26,7 +32,7 @@ struct SwiftTypeNames: Sendable {
     }
 
     func qualifiedName(_ name: String, in module: String) -> String {
-        shadowed.contains(module) ? "\(module)::\(name)" : "\(module).\(name)"
+        isShadowed(module) ? "\(module)::\(name)" : "\(module).\(name)"
     }
 
     func conformance(_ name: String) -> String {
@@ -42,7 +48,7 @@ struct SwiftTypeNames: Sendable {
         case "ID": return name
         default:
             guard let spelling = passThroughScalars[name] else { return nil }
-            if spelling == name, !shadowed.contains(name) { return name }
+            if spelling == name, !isShadowed(name) { return name }
             if spelling.hasPrefix("Swift::") { return spelling }
             return qualifiedName(name, in: "Swift")
         }
@@ -50,9 +56,9 @@ struct SwiftTypeNames: Sendable {
 }
 
 extension SwiftTypeNames {
-    static func availableAlias(_ preferred: String, avoiding reservedNames: Set<String>) -> String {
+    static func availableAlias(_ preferred: String, avoiding isReserved: (String) -> Bool) -> String {
         var alias = preferred
-        while reservedNames.contains(alias) { alias.append("_") }
+        while isReserved(alias) { alias.append("_") }
         return alias
     }
 
@@ -62,7 +68,7 @@ extension SwiftTypeNames {
     ) -> [SwiftTypeIdentifier: String] {
         var aliases: [SwiftTypeIdentifier: String] = [:]
         for fragment in shadowedFragments {
-            aliases[fragment] = availableAlias("__\(fragment.unescaped)Fragment", avoiding: reservedNames)
+            aliases[fragment] = availableAlias("__\(fragment.unescaped)Fragment", avoiding: reservedNames.contains)
         }
         return aliases
     }

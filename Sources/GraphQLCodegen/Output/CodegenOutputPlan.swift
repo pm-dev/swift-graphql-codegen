@@ -25,7 +25,7 @@ struct CodegenOutputPlan {
         shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
-            shadowed: shadowed,
+            topLevel: shadowed,
             passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType
         )

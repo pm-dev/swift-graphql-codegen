@@ -71,9 +71,9 @@ extension ResolvedSelectionSet {
             let preferred = typename?.capitalizedFirst ?? "Other"
             let caseName = SwiftTypeNames.availableAlias(
                 preferred.prefix(1).lowercased() + preferred.dropFirst(),
-                avoiding: caseNames
+                avoiding: caseNames.contains
             )
-            let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames)
+            let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames.contains)
             caseNames.insert(caseName)
             typeNames.insert(typeName)
             return ResponseCase(
