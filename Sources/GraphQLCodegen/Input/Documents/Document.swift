@@ -28,4 +28,5 @@ struct Document: Sendable {
     let url: URL
     let definitions: [Definition]
     let relativePath: String
+    let sourceText: String
 }

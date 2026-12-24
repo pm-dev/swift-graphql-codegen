@@ -35,7 +35,7 @@ struct DeprecationUsageValidator {
         guard !documents.documents.isEmpty else { return [] }
 
         let issuesJSON = try graphQLJS.findDeprecatedUsages(
-            documents.documents.map(\.url),
+            documents.documents.map(\.sourceText),
             schemaJSON: schemaJSON,
             excludeDeprecated: policy == .exclude
         )

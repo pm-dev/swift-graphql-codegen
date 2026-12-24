@@ -22,23 +22,8 @@ function execute(operation) {
   }
 }
 
-// Each codegen run has its own JSContext. Reuse the original ASTs through validation.
-const parsedDocuments = new Map();
-
 export function parseGraphQL(query, file) {
-  return execute(() => {
-    const document = parse(new Source(query, file));
-    const definitions = new Map();
-    for (const definition of document.definitions) {
-      definitions.set(definition.loc.start, { kind: document.kind, definitions: [definition] });
-    }
-    parsedDocuments.set(file, { document, definitions });
-    return JSON.stringify(document);
-  });
-}
-
-function parsedDefinition({ file, start }) {
-  return parsedDocuments.get(file).definitions.get(start);
+  return execute(() => JSON.stringify(parse(new Source(query, file))));
 }
 
 function validationIssue(error) {
@@ -50,9 +35,19 @@ function validationIssue(error) {
   return { message: error.message, locations };
 }
 
-export function validateDocuments(groups, JSONSchemaString) {
+export function validateDocuments(groups, JSONSchemaString, sources) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
+    const byFile = new Map();
+    for (const { file, text } of sources) {
+      const document = parse(new Source(text, file));
+      const definitions = new Map();
+      for (const definition of document.definitions) {
+        definitions.set(definition.loc.start, { kind: document.kind, definitions: [definition] });
+      }
+      byFile.set(file, definitions);
+    }
+    const parsedDefinition = ({ file, start }) => byFile.get(file).get(start);
     return JSON.stringify(
       groups.map((group) => {
         const document = concatAST(group.map(parsedDefinition));
@@ -79,7 +74,7 @@ function deprecatedDirectivesRule(context) {
 }
 
 export function findDeprecatedUsages(
-  files,
+  documents,
   JSONSchemaString,
   excludeDeprecated,
 ) {
@@ -92,7 +87,7 @@ export function findDeprecatedUsages(
         : (context) => ({ Argument: NoDeprecatedCustomRule(context).Argument }),
     ];
     return JSON.stringify(
-      files.map((file) => validate(schema, parsedDocuments.get(file).document, rules)),
+      documents.map((document) => validate(schema, parse(document), rules)),
     );
   });
 }

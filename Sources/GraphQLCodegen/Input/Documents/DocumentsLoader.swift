@@ -122,7 +122,8 @@ struct DocumentsLoader {
                 Document(
                     url: document.source.url,
                     definitions: updatedDefinitions,
-                    relativePath: document.relativePath
+                    relativePath: document.relativePath,
+                    sourceText: document.source.text
                 )
             )
         }
