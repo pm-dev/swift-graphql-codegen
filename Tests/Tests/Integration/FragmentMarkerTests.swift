@@ -17,7 +17,7 @@ struct FragmentMarkerTests {
             interface Pilot { name: String! }
             type Human implements Character & Pilot { id: ID! name: String! height: Float! }
             type Droid implements Character { id: ID! serial: String! }
-            """
+            """,
         ) {
             $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
         }
@@ -45,7 +45,7 @@ struct FragmentMarkerTests {
             type Post implements Named_Details { label: String! }
             union Result = User | Post
             type Query { result: Result! }
-            """
+            """,
         )
         #expect(output.contains("container.contains(.__matchesNamed_Details)"))
         #expect(output.contains("container.contains(.__matchesNamed_Details_2)"))
@@ -70,7 +70,7 @@ struct FragmentMarkerTests {
                 query Viewer { user { ...Label } }
                 """,
                 "Label.graphql": "fragment Label on Named { name }",
-            ]
+            ],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let codegen = Codegen(.configuration(
@@ -78,8 +78,8 @@ struct FragmentMarkerTests {
             output: .output(
                 schema: .schema(directory: fixture.schemaTypesDirectory),
                 documents: .documents(operations: .operations(minifyDocument: minified)),
-                support: .support(directory: fixture.directory)
-            )
+                support: .support(directory: fixture.directory),
+            ),
         ))
         try await codegen.run()
         let url = fixture.directory.appending(path: "manifest.json")

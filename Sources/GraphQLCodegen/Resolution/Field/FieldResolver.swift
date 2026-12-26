@@ -16,12 +16,12 @@ struct FieldResolver {
             coordinatesByDeprecationReason: fieldSchema.deprecation.map {
                 [$0.reason: [schemaCoordinate.description]]
             } ?? [:],
-            description: fieldSchema.description
+            description: fieldSchema.description,
         )
     }
 
     private func resolveFieldType(
-        _ fieldType: Schema.Field
+        _ fieldType: Schema.Field,
     ) throws -> ResolvedFieldType {
         switch fieldType {
         case .nullable(let value): try .optional(innerType: resolveFieldValue(value))
@@ -30,7 +30,7 @@ struct FieldResolver {
     }
 
     private func resolveFieldValue(
-        _ value: Schema.Field.Value
+        _ value: Schema.Field.Value,
     ) throws -> ResolvedFieldType {
         switch value {
         case .SCALAR(let scalarType):
@@ -60,8 +60,8 @@ struct FieldResolver {
                 documents: documents,
                 markers: markers,
                 hasAbstractAncestor: hasAbstractAncestor,
-                inheritedDirectives: fragmentDirectives
-            ).resolve()
+                inheritedDirectives: fragmentDirectives,
+            ).resolve(),
         )
     }
 

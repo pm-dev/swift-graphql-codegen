@@ -24,7 +24,7 @@ struct ResolvedField {
 
     func merging(
         with other: ResolvedField,
-        conditions: SelectionMergeConditions
+        conditions: SelectionMergeConditions,
     ) throws -> ResolvedField {
         // A merged property is deprecated only if every selection is deprecated.
         let mergedReasons = coordinatesByDeprecationReason.isEmpty || other.coordinatesByDeprecationReason.isEmpty
@@ -41,7 +41,7 @@ struct ResolvedField {
             refinements: refinements.merging(other.refinements) { .any([$0, $1]) },
             type: type.merging(with: other.type, conditions: conditions),
             coordinatesByDeprecationReason: mergedReasons,
-            description: descriptions.joined(separator: "\n")
+            description: descriptions.joined(separator: "\n"),
         )
     }
 
@@ -53,7 +53,7 @@ struct ResolvedField {
             ResolvedField(
                 type: .optional(innerType: type),
                 coordinatesByDeprecationReason: coordinatesByDeprecationReason,
-                description: description
+                description: description,
             )
         }
     }

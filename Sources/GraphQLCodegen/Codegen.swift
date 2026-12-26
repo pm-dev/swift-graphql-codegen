@@ -29,7 +29,7 @@ public struct Codegen: Sendable {
         let data = try encoder.encode(manifest)
         try FileManager.default.createDirectory(
             at: manifestURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+            withIntermediateDirectories: true,
         )
         try data.write(to: manifestURL, options: .atomic)
     }
@@ -40,13 +40,13 @@ public struct Codegen: Sendable {
         let outputPlan = try CodegenOutputPlan(
             configuration: configuration,
             resolvedDocuments: preparedInput.documents,
-            schema: preparedInput.schema
+            schema: preparedInput.schema,
         )
         for diagnostic in preparedInput.deprecationDiagnostics {
             print("Warning: \(diagnostic)")
         }
 
-        try outputPlan.write()
+        try await outputPlan.write()
         print("Codegen completed in \(start.duration(to: .now))")
     }
 
@@ -57,24 +57,24 @@ public struct Codegen: Sendable {
         let loadedSchema = try await SchemaLoader(
             configuration: configuration,
             graphQLJS: graphQLJS,
-            urlSession: urlSession
+            urlSession: urlSession,
         ).load()
         let documents = try DocumentsLoader(
             configuration: configuration,
-            graphQLJS: graphQLJS
+            graphQLJS: graphQLJS,
         ).load()
 
         let deprecationDiagnostics = try DeprecationUsageValidator(
             documents: documents,
             graphQLJS: graphQLJS,
             policy: configuration.input.deprecationPolicy,
-            schemaJSON: loadedSchema.schemaJSON
+            schemaJSON: loadedSchema.schemaJSON,
         ).validate()
 
         try DocumentsValidator(
             schemaJSON: loadedSchema.schemaJSON,
             documents: documents,
-            graphQLJS: graphQLJS
+            graphQLJS: graphQLJS,
         ).validate()
 
         let resolvedDocuments = try DocumentsResolver(
@@ -83,12 +83,12 @@ public struct Codegen: Sendable {
             graphQLJS: graphQLJS,
             minifyDocument: configuration.output.documents.operations.minifyDocument,
             decodeResponses: configuration.output.documents.operations.responseData.conformances.includesDecodable,
-            decodeFragments: configuration.output.documents.fragments.conformances.includesDecodable
+            decodeFragments: configuration.output.documents.fragments.conformances.includesDecodable,
         ).resolve()
         return PreparedInput(
             documents: resolvedDocuments,
             schema: loadedSchema.schema,
-            deprecationDiagnostics: deprecationDiagnostics
+            deprecationDiagnostics: deprecationDiagnostics,
         )
     }
 }

@@ -38,7 +38,7 @@ struct OperationBuilder {
                 isStatic: true,
                 immutable: true,
                 name: "operationIdentifier",
-                value: .assigned(identifier, type: nil)
+                value: .assigned(identifier, type: nil),
             )
         }
         addVariablesProperty(to: &operationStruct)
@@ -58,7 +58,7 @@ struct OperationBuilder {
             description: operation.ast.description?.value,
             isPublic: isPublic,
             name: typeName.source,
-            conformances: conformances
+            conformances: conformances,
         )
     }
 
@@ -78,8 +78,8 @@ struct OperationBuilder {
             name: "operationName",
             value: .assigned(
                 value,
-                type: "\(types[.string])?"
-            )
+                type: "\(types[.string])?",
+            ),
         )
     }
 
@@ -93,8 +93,8 @@ struct OperationBuilder {
             name: "document",
             value: .assigned(
                 SwiftSource(value: resolvedOperation.documentText).multilineStringLiteral,
-                type: nil
-            )
+                type: nil,
+            ),
         )
     }
 
@@ -108,8 +108,8 @@ struct OperationBuilder {
             name: "extensions",
             value: .unassigned(
                 type: "[\(types[.string]): AnyEncodable]?",
-                initialized: .direct(defaultValue: "nil")
-            )
+                initialized: .direct(defaultValue: "nil"),
+            ),
         )
     }
 
@@ -127,8 +127,8 @@ struct OperationBuilder {
             name: "responseDecodingContext",
             value: .computed(
                 responseDecodingContextSource(for: directiveVariables),
-                type: "GraphQLResponseDecodingContext"
-            )
+                type: "GraphQLResponseDecodingContext",
+            ),
         )
     }
 
@@ -193,8 +193,8 @@ struct OperationBuilder {
                 name: "variables",
                 value: .assigned(
                     "nil",
-                    type: "\(types[.never])?"
-                )
+                    type: "\(types[.never])?",
+                ),
             )
             return
         }
@@ -214,13 +214,13 @@ struct OperationBuilder {
                             type: variableDefinition.typeName(using: types),
                             description: variableDefinition.description?.value,
                             defaultValue: variableDefinition.type.typeName.inputDefaultValue(
-                                variableDefinition.defaultValue?.description
-                            )
+                                variableDefinition.defaultValue?.description,
+                            ),
                         )
                     },
-                    indentation: configuration.output.indentation
-                )
-            )
+                    indentation: configuration.output.indentation,
+                ),
+            ),
         )
     }
 
@@ -232,7 +232,7 @@ struct OperationBuilder {
             isPublic: isPublic,
             name: SwiftTypeIdentifier.variables.source,
             conformances: configuration.output.documents.operations.variables.conformances
-                .map(types.conformance)
+                .map(types.conformance),
         )
         for variableDefinition in variableDefinitions {
             variablesStruct.addProperty(
@@ -242,7 +242,7 @@ struct OperationBuilder {
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
                 name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil)
+                value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil),
             )
         }
         operationStruct.addNestedType(variablesStruct.builder)
@@ -254,7 +254,7 @@ struct OperationBuilder {
             context: context,
             configuration: configuration,
             immutable: options.immutable,
-            conformances: OrderedSet(options.conformances)
+            conformances: OrderedSet(options.conformances),
         )
         do {
             let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)

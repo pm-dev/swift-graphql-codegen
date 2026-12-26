@@ -12,20 +12,20 @@ struct TypeCache {
             objects[name] = Schema.Object(
                 ast: ast,
                 fields: ast.fields.reduce(into: [:]) { fields, field in fields[field.name] = field },
-                implements: cache.inheritedInterfaces(ast.interfaces)
+                implements: cache.inheritedInterfaces(ast.interfaces),
             )
         }
         for (name, ast) in cache.interfaces {
             interfaces[name] = Schema.Interface(
                 ast: ast,
                 fields: ast.fields.reduce(into: [:]) { fields, field in fields[field.name] = field },
-                implements: cache.inheritedInterfaces(ast.interfaces)
+                implements: cache.inheritedInterfaces(ast.interfaces),
             )
         }
         for (name, ast) in cache.unions {
             unions[name] = Schema.Union(
                 ast: ast,
-                possibleTypes: Set(ast.possibleTypes.map(\.name))
+                possibleTypes: Set(ast.possibleTypes.map(\.name)),
             )
         }
         self.enums = cache.enums.mapValues { Schema.Enum(ast: $0) }

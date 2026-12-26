@@ -23,14 +23,14 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         description: String?,
         isPublic: Bool,
         name: String,
-        conformances: [String]
+        conformances: [String],
     ) {
         self.builder = SwiftTypeBuilder(
             description: description,
             isPublic: isPublic,
             type: "struct",
             name: identifier(name),
-            conformances: conformances
+            conformances: conformances,
         )
     }
 
@@ -46,7 +46,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         immutable: Bool,
         name: String,
         value: PropertyValue,
-        separated: Bool = true
+        separated: Bool = true,
     ) {
         if separated { builder.addEmptyLine() }
         let creator =
@@ -86,7 +86,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
                     builder.addPropertyInitializerArguments(
                         "\(identifier(argument.name)): \(argument.type)".addingDefaultValue(argument.defaultValue),
                         name: argument.name,
-                        description: argument.description
+                        description: argument.description,
                     )
                 }
                 let constructor = initializerArguments.contains { $0.name == type } ? ".init" : type

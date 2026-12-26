@@ -7,7 +7,7 @@ extension Configuration.Output.Schema.Enums {
         public static func conversion(from: Case, to: Case) -> CaseConversion {
             CaseConversion(
                 from: from,
-                to: to
+                to: to,
             )
         }
 

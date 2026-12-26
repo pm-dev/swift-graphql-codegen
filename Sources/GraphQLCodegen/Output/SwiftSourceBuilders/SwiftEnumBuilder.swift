@@ -7,14 +7,14 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
         isPublic: Bool,
         name: String,
         conformances: [String],
-        generateAllCases: Bool = false
+        generateAllCases: Bool = false,
     ) {
         self.builder = SwiftTypeBuilder(
             description: description,
             isPublic: isPublic,
             type: "enum",
             name: identifier(name),
-            conformances: conformances
+            conformances: conformances,
         )
         if generateAllCases {
             self.iterableCases = []
@@ -38,7 +38,7 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
         description: String?,
         deprecation: Deprecation?,
         name: String,
-        rawValue: String? = nil
+        rawValue: String? = nil,
     ) {
         if let description {
             builder.addComment(description)

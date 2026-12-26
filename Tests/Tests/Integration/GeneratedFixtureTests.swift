@@ -17,7 +17,7 @@ struct GeneratedFixtureTests {
     func generatesCodeForValidSchemaAndDocument() async throws {
         let generatedDirectory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
         defer {
@@ -34,9 +34,9 @@ struct GeneratedFixtureTests {
             try FileManager.default.copyItem(
                 at: definitionsDirectory.appending(
                     path: "Operations/\(operationFile)",
-                    directoryHint: .notDirectory
+                    directoryHint: .notDirectory,
                 ),
-                to: operationsDirectory.appending(path: operationFile, directoryHint: .notDirectory)
+                to: operationsDirectory.appending(path: operationFile, directoryHint: .notDirectory),
             )
         }
         try await Codegen(
@@ -45,34 +45,34 @@ struct GeneratedFixtureTests {
                     schemaSource: .SDLSchemaFile(
                         definitionsDirectory.appending(
                             path: "schema.sdl",
-                            directoryHint: .notDirectory
-                        )
+                            directoryHint: .notDirectory,
+                        ),
                     ),
-                    documentDirectories: [operationsDirectory]
+                    documentDirectories: [operationsDirectory],
                 ),
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(path: "SchemaTypes", directoryHint: .isDirectory),
                         enums: .enums(
                             conformances: ["Encodable", "Sendable", "CaseIterable"],
-                            caseConversion: .conversion(from: .macro, to: .lowerCamel)
-                        )
+                            caseConversion: .conversion(from: .macro, to: .lowerCamel),
+                        ),
                     ),
                     documents: .documents(
                         directory: .directory(
-                            operationsDirectory
-                        )
+                            operationsDirectory,
+                        ),
                     ),
                     support: .support(
                         directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory),
                         HTTPSupport: .httpSupport(
                             enableGETQueries: true,
                             persistedOperations: .automatic(),
-                            subscriptionSupport: true
-                        )
-                    )
-                )
-            )
+                            subscriptionSupport: true,
+                        ),
+                    ),
+                ),
+            ),
         ).run()
         for path in [
             "Operations/StateChangedSubscription.graphql.swift",

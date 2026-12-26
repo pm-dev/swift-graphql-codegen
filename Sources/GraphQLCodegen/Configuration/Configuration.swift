@@ -13,11 +13,11 @@ public struct Configuration: Sendable {
     /// - Returns: A `Configuration` to be passed to `Codegen.run`
     public static func configuration(
         input: Input,
-        output: Output
+        output: Output,
     ) -> Configuration {
         Configuration(
             input: input,
-            output: output
+            output: output,
         )
     }
 
@@ -34,14 +34,14 @@ public struct Configuration: Sendable {
                 url,
                 expectedExtension: ["json"],
                 parameter: "JSONSchemaFile",
-                configuration: "schema source"
+                configuration: "schema source",
             )
         case .SDLSchemaFile(let url):
             try verifyLocalURL(
                 url,
                 expectedExtension: ["graphql", "graphqls", "sdl"],
                 parameter: "SDLSchemaFile",
-                configuration: "schema source"
+                configuration: "schema source",
             )
         case .introspectionEndpoint: break
         }
@@ -51,7 +51,7 @@ public struct Configuration: Sendable {
         _ url: URL,
         expectedExtension possibleExtensions: [String],
         parameter: String,
-        configuration: String
+        configuration: String,
     ) throws {
         guard url.isFileURL else {
             throw Codegen.Error(description: """

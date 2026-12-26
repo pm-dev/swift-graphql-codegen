@@ -23,7 +23,7 @@ extension Configuration.Output {
             scalars: Scalars = .scalars(),
             enums: Enums = .enums(),
             inputObjects: InputObjects = .inputObjects(),
-            accessLevel: AccessLevel = .internal
+            accessLevel: AccessLevel = .internal,
         ) -> Schema {
             Schema(
                 directory: directory,
@@ -32,7 +32,7 @@ extension Configuration.Output {
                 scalars: scalars,
                 enums: enums,
                 inputObjects: inputObjects,
-                accessLevel: accessLevel
+                accessLevel: accessLevel,
             )
         }
 

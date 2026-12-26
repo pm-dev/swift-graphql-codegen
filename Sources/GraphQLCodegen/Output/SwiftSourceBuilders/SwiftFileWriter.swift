@@ -1,11 +1,14 @@
-import Foundation
-
 struct SwiftFileWriter {
-    private var header: String?
-    private var imports: [String] = []
+    private let header: String?
+    private let imports: [String]
     private var types: [SwiftTypeBuildable] = []
 
-    func write(to file: URL, configuration: Configuration, using fileOutput: FileOutput) throws {
+    init(header: String?, importedModules: [String]) {
+        self.header = header
+        self.imports = Set(importedModules.map { "import " + $0 }).sorted()
+    }
+
+    func source(configuration: Configuration) -> String {
         var lines: [String] = []
         if let header {
             lines.append(header)
@@ -22,15 +25,7 @@ struct SwiftFileWriter {
         if let lastLine = lines.last, lastLine.isEmpty {
             lines.removeLast()
         }
-        try fileOutput.write(lines, to: file)
-    }
-
-    mutating func setHeader(_ header: String?) {
-        self.header = header
-    }
-
-    mutating func setImports(_ importedModules: any Sequence<String>) {
-        imports = Set(importedModules.map { "import " + $0 }).sorted()
+        return lines.joined(separator: "\n") + "\n"
     }
 
     mutating func addType(_ type: SwiftTypeBuildable) {

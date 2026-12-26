@@ -11,11 +11,11 @@ extension Configuration.Output.Documents.Operations {
         /// - Returns: A new `Variables` instance to be passed to the `Operations.operations` factory function.
         public static func variables(
             immutable: Bool = true,
-            conformances: [String] = ["Encodable", "Sendable"]
+            conformances: [String] = ["Encodable", "Sendable"],
         ) -> Variables {
             Variables(
                 immutable: immutable,
-                conformances: conformances
+                conformances: conformances,
             )
         }
 

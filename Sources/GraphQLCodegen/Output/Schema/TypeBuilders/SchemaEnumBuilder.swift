@@ -15,7 +15,7 @@ struct SchemaEnumBuilder: SwiftTypeBuildable {
             name: SwiftTypeIdentifier(swiftName: `enum`.ast.name).source,
             conformances: [configuration.output.typeNames[.string]] + configuration.output.schema.enums.conformances
                 .map(configuration.output.typeNames.conformance),
-            generateAllCases: requiresExplicitAllCases(in: configuration.output)
+            generateAllCases: requiresExplicitAllCases(in: configuration.output),
         )
         for enumValue in `enum`.ast.enumValues {
             let caseName = caseConversion?.convert(enumValue.name) ?? enumValue.name
@@ -23,7 +23,7 @@ struct SchemaEnumBuilder: SwiftTypeBuildable {
                 description: enumValue.description,
                 deprecation: enumValue.deprecation,
                 name: caseName,
-                rawValue: caseConversion == nil ? nil : enumValue.name
+                rawValue: caseConversion == nil ? nil : enumValue.name,
             )
         }
         return builder.build(configuration: configuration)

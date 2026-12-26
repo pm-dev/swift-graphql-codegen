@@ -28,19 +28,19 @@ struct DocumentsLoader {
             case .directory: true
             }
         let documentFiles = try DocumentScanner(
-            directories: configuration.input.documentDirectories
+            directories: configuration.input.documentDirectories,
         ).scan(excluding: excludedSchemaURL, requiringUniqueFilenames: requiringUniqueFilenames)
         var fragmentLookup: [String: Document.Fragment] = [:]
         let parsedDocuments = try parse(
             documentFiles,
-            fragmentLookup: &fragmentLookup
+            fragmentLookup: &fragmentLookup,
         )
         return try prepare(parsedDocuments, fragmentLookup: fragmentLookup)
     }
 
     private func parse(
         _ documentFiles: [DocumentScanner.DocumentFile],
-        fragmentLookup: inout [String: Document.Fragment]
+        fragmentLookup: inout [String: Document.Fragment],
     ) throws -> [ParsedDocument] {
         var documents: [ParsedDocument] = []
         documents.reserveCapacity(documentFiles.count)
@@ -54,7 +54,7 @@ struct DocumentsLoader {
                 case .operation(let operation):
                     definitions.append(.operation(
                         ast: operation,
-                        sourceText: source.text[utf16Range: operation.loc.utf16Range]
+                        sourceText: source.text[utf16Range: operation.loc.utf16Range],
                     ))
                 case .fragment(let fragment):
                     if let existing = fragmentLookup[fragment.name.value] {
@@ -68,7 +68,7 @@ struct DocumentsLoader {
                     fragmentLookup[fragment.name.value] = Document.Fragment(
                         file: source.url,
                         ast: fragment,
-                        sourceText: source.text[utf16Range: fragment.loc.utf16Range]
+                        sourceText: source.text[utf16Range: fragment.loc.utf16Range],
                     )
                 }
             }
@@ -76,8 +76,8 @@ struct DocumentsLoader {
                 ParsedDocument(
                     definitions: definitions,
                     relativePath: documentFile.relativePath,
-                    source: source
-                )
+                    source: source,
+                ),
             )
         }
         return documents
@@ -85,7 +85,7 @@ struct DocumentsLoader {
 
     private func prepare(
         _ documents: [ParsedDocument],
-        fragmentLookup: [String: Document.Fragment]
+        fragmentLookup: [String: Document.Fragment],
     ) throws -> Documents {
         var responseAliases: Set<String> = []
         var referencedFragments: [String: Document.Fragment] = [:]
@@ -99,7 +99,7 @@ struct DocumentsLoader {
                 case .operation(let operationAST, let operationSourceText):
                     let fragments = try OperationTextResolver(
                         fragmentLookup: fragmentLookup,
-                        operationAST: operationAST
+                        operationAST: operationAST,
                     ).fragmentSpreadsDeep(responseAliases: &responseAliases)
                     for fragment in fragments {
                         referencedFragments[fragment.ast.name.value] = fragment
@@ -109,8 +109,8 @@ struct DocumentsLoader {
                             file: document.source.url,
                             ast: operationAST,
                             sourceText: operationSourceText,
-                            fragments: fragments
-                        ))
+                            fragments: fragments,
+                        )),
                     )
                 case .fragment(let name):
                     updatedDefinitions.append(.fragment(name))
@@ -121,14 +121,14 @@ struct DocumentsLoader {
                     url: document.source.url,
                     definitions: updatedDefinitions,
                     relativePath: document.relativePath,
-                    sourceText: document.source.text
-                )
+                    sourceText: document.source.text,
+                ),
             )
         }
         return Documents(
             documents: updatedDocuments,
             responseAliases: responseAliases,
-            referencedFragments: referencedFragments
+            referencedFragments: referencedFragments,
         )
     }
 }

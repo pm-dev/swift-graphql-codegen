@@ -25,7 +25,7 @@ extension Configuration.Output.Support.HTTPSupport {
         /// https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations
         case registered(
             allowUnregisteredOperations: Bool = false,
-            operationIdentifierGeneration: OperationIdentifierGeneration = .runtime
+            operationIdentifierGeneration: OperationIdentifierGeneration = .runtime,
         )
 
         /// Controls when generated operations compute their SHA-256 identifiers.

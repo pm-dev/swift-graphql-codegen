@@ -10,7 +10,7 @@ indirect enum ResolvedFieldType: Sendable {
 
     func merging(
         with other: ResolvedFieldType,
-        conditions: SelectionMergeConditions
+        conditions: SelectionMergeConditions,
     ) throws -> ResolvedFieldType {
         switch (self, other) {
         case (.scalar(let name1, let isEnum1), .scalar(let name2, let isEnum2)):

@@ -8,13 +8,13 @@ struct ConfigurationTests {
         var configuration = Configuration.configuration(
             input: .input(
                 schemaSource: .SDLSchemaFile(URL(fileURLWithPath: "/tmp/schema.graphqls")),
-                documentDirectories: []
+                documentDirectories: [],
             ),
             output: .output(
                 indentation: .spaces(4),
                 schema: .schema(directory: URL(fileURLWithPath: "/tmp/schema")),
-                support: .support(directory: URL(fileURLWithPath: "/tmp/support"))
-            )
+                support: .support(directory: URL(fileURLWithPath: "/tmp/support")),
+            ),
         )
         configuration.output.indentation = .spaces(-1)
 
@@ -56,7 +56,7 @@ struct ConfigurationTests {
         let variables = codable ? "Codable" : "Encodable"
         try await generate(
             responseDataConformances: ["\(prefix)\(response)", "@unchecked \(prefix)Sendable"],
-            variableConformances: ["\(prefix)\(variables)", "\(prefix)Sendable"]
+            variableConformances: ["\(prefix)\(variables)", "\(prefix)Sendable"],
         )
     }
 
@@ -70,7 +70,7 @@ struct ConfigurationTests {
         try await generate(
             document: "subscription Watch($id: ID!) { ticks(id: $id) }",
             responseDataConformances: [],
-            variableConformances: []
+            variableConformances: [],
         )
     }
 
@@ -78,7 +78,7 @@ struct ConfigurationTests {
     func ignoresVariablesUsedOnlyByDisabledSubscriptions() async throws {
         try await generate(
             document: "query Read { version } subscription Watch($id: ID!) { ticks(id: $id) }",
-            variableConformances: []
+            variableConformances: [],
         )
     }
 
@@ -86,14 +86,14 @@ struct ConfigurationTests {
         document: String = "query Read($id: ID!) { value(id: $id) }",
         responseDataConformances: [String] = ["Decodable", "Sendable"],
         variableConformances: [String] = ["Encodable", "Sendable"],
-        httpSupport: Configuration.Output.Support.HTTPSupport? = .httpSupport()
+        httpSupport: Configuration.Output.Support.HTTPSupport? = .httpSupport(),
     ) async throws {
         try await CodegenFixture.generate(
             document: document,
             schema: """
             type Query { version: String! value(id: ID!): String! }
             type Subscription { ticks(id: ID!): Int! }
-            """
+            """,
         ) { configuration in
             configuration.output.documents.operations.responseData.conformances = responseDataConformances
             configuration.output.documents.operations.variables.conformances = variableConformances

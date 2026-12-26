@@ -36,7 +36,7 @@ struct GraphQL17BoundaryModelTests {
                 }
               ]
             }
-            """#.utf8
+            """#.utf8,
         )
 
         let document = try JSONDecoder().decode(GraphQLAST.Document.self, from: data)

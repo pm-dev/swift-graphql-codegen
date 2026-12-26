@@ -70,14 +70,14 @@ struct GraphQLRequestTests {
             .configuration(
                 input: .input(
                     schemaSource: .SDLSchemaFile(definitions.appending(path: "schema.sdl")),
-                    documentDirectories: [definitions.appending(path: "Operations")]
+                    documentDirectories: [definitions.appending(path: "Operations")],
                 ),
                 output: .output(
                     schema: .schema(directory: directory),
                     documents: .documents(directory: .directory(directory)),
-                    support: .support(directory: directory)
-                )
-            )
+                    support: .support(directory: directory),
+                ),
+            ),
         )
         try await codegen.generatePersistedOperationManifestFile(at: manifestURL)
         let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: manifestURL))
@@ -106,24 +106,24 @@ struct GraphQLRequestTests {
         let endpoint = try #require(URL(string: "https://example.com/graphql?existing=a+b#section"))
         let operation = NodeQuery(
             state: .stopped,
-            extensions: ["email": Fixtures.AnyEncodable("a+b@example.com")]
+            extensions: ["email": Fixtures.AnyEncodable("a+b@example.com")],
         )
         let standardRequest = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
-            automaticPersistedOperations: .disabled
+            automaticPersistedOperations: .disabled,
         )
         let request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
-            automaticPersistedOperations: .enabled(retryWith: .get())
+            automaticPersistedOperations: .enabled(retryWith: .get()),
         )
         let retriedRequest = try #require(try request.persistedOperationRetry())
         let subscriptionRequest = try GraphQLRequest(
             subscription: StateChangedSubscription(
-                extensions: ["email": Fixtures.AnyEncodable("a+b@example.com")]
+                extensions: ["email": Fixtures.AnyEncodable("a+b@example.com")],
             ),
-            endpoint: endpoint
+            endpoint: endpoint,
         )
 
         for urlRequest in [
@@ -145,14 +145,14 @@ struct GraphQLRequestTests {
     func compiledFixtureSupportsMutationAndSubscriptionRequests() throws {
         let mutationRequest = try GraphQLRequest(
             operation: SetStateMutation(state: .stopped),
-            endpoint: endpoint
+            endpoint: endpoint,
         )
         #expect(mutationRequest.urlRequest.httpMethod == "POST")
         #expect(try mutationRequest.persistedOperationRetry() != nil)
 
         let subscriptionRequest = try GraphQLRequest(
             subscription: StateChangedSubscription(),
-            endpoint: endpoint
+            endpoint: endpoint,
         )
         #expect(subscriptionRequest.urlRequest.httpMethod == "GET")
         #expect(subscriptionRequest.urlRequest.value(forHTTPHeaderField: "accept") == "text/event-stream")
@@ -161,18 +161,18 @@ struct GraphQLRequestTests {
         let queryItems = try formDecodedQueryItems(from: url)
         #expect(
             queryItems.first { $0.name == "query" }?.value
-                == StateChangedSubscription.document
+                == StateChangedSubscription.document,
         )
 
         let postSubscriptionRequest = try GraphQLRequest(
             subscription: StateChangedSubscription(),
             endpoint: endpoint,
-            method: .post()
+            method: .post(),
         )
         #expect(postSubscriptionRequest.urlRequest.httpMethod == "POST")
         let body = try JSONDecoder().decode(
             EncodedDocument.self,
-            from: #require(postSubscriptionRequest.urlRequest.httpBody)
+            from: #require(postSubscriptionRequest.urlRequest.httpBody),
         )
         #expect(body.query == StateChangedSubscription.document)
     }
@@ -197,7 +197,7 @@ struct GraphQLRequestTests {
         let request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint.appending(path: scenario),
-            automaticPersistedOperations: .enabled(retryWith: .get(retry))
+            automaticPersistedOperations: .enabled(retryWith: .get(retry)),
         )
         do {
             let result = try await session.request(request)
@@ -216,7 +216,7 @@ struct GraphQLRequestTests {
         let request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
-            automaticPersistedOperations: .enabled(retryWith: .get(retryEncoder))
+            automaticPersistedOperations: .enabled(retryWith: .get(retryEncoder)),
         )
 
         #expect(retryEncoder.encodeCount == 0)
@@ -229,7 +229,7 @@ struct GraphQLRequestTests {
         var request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
-            automaticPersistedOperations: .enabled(retryWith: .get())
+            automaticPersistedOperations: .enabled(retryWith: .get()),
         )
         request.urlRequest.setValue("Bearer token", forHTTPHeaderField: "authorization")
 
@@ -258,7 +258,7 @@ struct GraphQLRequestTests {
     func automaticPersistedOperationDefaultsToPOSTRetry() throws {
         var request = try GraphQLRequest(
             query: operation,
-            endpoint: endpoint
+            endpoint: endpoint,
         )
         request.urlRequest.setValue("Bearer token", forHTTPHeaderField: "authorization")
 
@@ -282,7 +282,7 @@ struct GraphQLRequestTests {
             query: operation,
             endpoint: endpoint,
             method: .post(),
-            automaticPersistedOperations: .enabled(retryWith: .get())
+            automaticPersistedOperations: .enabled(retryWith: .get()),
         )
 
         #expect(request.urlRequest.httpMethod == "POST")
@@ -302,7 +302,7 @@ struct GraphQLRequestTests {
             query: operation,
             endpoint: endpoint,
             method: .post(initialEncoder),
-            automaticPersistedOperations: .enabled(retryWith: .post(retryEncoder))
+            automaticPersistedOperations: .enabled(retryWith: .post(retryEncoder)),
         )
 
         #expect(initialEncoder.initialRequestCount == 1)
@@ -339,7 +339,7 @@ private final class PersistedQueryProtocol: URLProtocol {
                   url: url,
                   statusCode: 200,
                   httpVersion: nil,
-                  headerFields: ["Content-Type": "application/json"]
+                  headerFields: ["Content-Type": "application/json"],
               )
         else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))

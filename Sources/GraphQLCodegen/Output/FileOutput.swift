@@ -21,10 +21,10 @@ final class FileOutput {
         var published: [StagedFile] = []
     }
 
-    static func transaction(removing urlsToRemove: Set<URL>, _ stage: (FileOutput) throws -> Void) throws {
+    static func transaction(removing urlsToRemove: Set<URL>, _ stage: (FileOutput) async throws -> Void) async throws {
         let output = FileOutput(urlsToRemove: urlsToRemove)
         do {
-            try stage(output)
+            try await stage(output)
         } catch {
             let failures = output.removeStagedFiles()
             guard failures.isEmpty else {
@@ -51,11 +51,6 @@ final class FileOutput {
 
     func createDirectory(at destination: URL) {
         directoriesToCreate.insert(destination)
-    }
-
-    func write(_ lines: [String], to url: URL) throws {
-        let contents = lines.joined(separator: "\n") + "\n"
-        try write(Data(contents.utf8), to: url)
     }
 
     func write(_ data: Data, to url: URL) throws {
@@ -126,7 +121,7 @@ final class FileOutput {
         for stagedFile in commitState.published.reversed() where fileExists(at: stagedFile.finalURL) {
             if let failure = recoveryFailure(
                 "Failed to remove published file \(stagedFile.finalURL.path)",
-                operation: { try FileManager.default.removeItem(at: stagedFile.finalURL) }
+                operation: { try FileManager.default.removeItem(at: stagedFile.finalURL) },
             ) {
                 failures.append(failure)
             }
@@ -136,7 +131,7 @@ final class FileOutput {
             where fileExists(at: directory) {
             if let failure = recoveryFailure(
                 "Failed to remove created directory \(directory.path)",
-                operation: { try FileManager.default.removeItem(at: directory) }
+                operation: { try FileManager.default.removeItem(at: directory) },
             ) {
                 failures.append(failure)
             }
@@ -146,7 +141,7 @@ final class FileOutput {
             if fileExists(at: backup.originalURL),
                let failure = recoveryFailure(
                    "Failed to clear \(backup.originalURL.path) before restoring " + backup.temporaryURL.path,
-                   operation: { try FileManager.default.removeItem(at: backup.originalURL) }
+                   operation: { try FileManager.default.removeItem(at: backup.originalURL) },
                ) {
                 failures.append(failure)
             }
@@ -156,9 +151,9 @@ final class FileOutput {
                     operation: {
                         try FileManager.default.createDirectory(
                             at: backup.originalURL.deletingLastPathComponent(),
-                            withIntermediateDirectories: true
+                            withIntermediateDirectories: true,
                         )
-                    }
+                    },
                 ) {
                     failures.append(failure)
                 }
@@ -167,9 +162,9 @@ final class FileOutput {
                     operation: {
                         try FileManager.default.moveItem(
                             at: backup.temporaryURL,
-                            to: backup.originalURL
+                            to: backup.originalURL,
                         )
-                    }
+                    },
                 ) {
                     failures.append(failure)
                 }
@@ -185,7 +180,7 @@ final class FileOutput {
             guard fileExists(at: stagedFile.temporaryURL) else { return nil }
             return recoveryFailure(
                 "Failed to remove staged file \(stagedFile.temporaryURL.path)",
-                operation: { try FileManager.default.removeItem(at: stagedFile.temporaryURL) }
+                operation: { try FileManager.default.removeItem(at: stagedFile.temporaryURL) },
             )
         }
     }
@@ -204,7 +199,7 @@ final class FileOutput {
 
     private func recoveryFailure(
         _ context: String,
-        operation: () throws -> Void
+        operation: () throws -> Void,
     ) -> String? {
         do {
             try operation()

@@ -40,7 +40,7 @@ struct RequestPayloadWriter: SupportOutput {
             name: "extensions",
             type: "[\(string): AnyEncodable]",
             optional: !plan.registeredOnly,
-            json: true
+            json: true,
         ))
         return fields
     }

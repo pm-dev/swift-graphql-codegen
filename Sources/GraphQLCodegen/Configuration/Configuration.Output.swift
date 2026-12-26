@@ -16,13 +16,13 @@ extension Configuration {
             indentation: Indentation = .spaces(4),
             schema: Schema,
             documents: Documents = .documents(),
-            support: Support
+            support: Support,
         ) -> Output {
             Output(
                 indentation: indentation,
                 schema: schema,
                 documents: documents,
-                support: support
+                support: support,
             )
         }
 

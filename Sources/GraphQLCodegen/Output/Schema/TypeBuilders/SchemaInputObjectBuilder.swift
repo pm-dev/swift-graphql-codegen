@@ -19,7 +19,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             isPublic: isPublic,
             type: "enum",
             name: SwiftTypeIdentifier(swiftName: inputObject.ast.name).source,
-            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance)
+            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance),
         )
         for inputField in inputObject.ast.inputFields {
             if let description = inputField.description, !description.isEmpty {
@@ -43,7 +43,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 to: &builder,
                 accessLevel: accessLevel,
                 indentation: indentation,
-                types: types
+                types: types,
             )
         }
 
@@ -75,7 +75,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         to builder: inout SwiftTypeBuilder,
         accessLevel: String,
         indentation: String,
-        types: SwiftTypeNames
+        types: SwiftTypeNames,
     ) {
         builder.addEmptyLine()
         if let suppression = builder.deprecationSuppression {
@@ -98,7 +98,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)\(indentation)\(indentation)\(indentation)codingPath: decoder.codingPath,")
         builder.addLine(
             "\(indentation)\(indentation)\(indentation)\(indentation)debugDescription: " +
-                SwiftSource(value: "Expected exactly one field for \(inputObject.ast.name).").singleLineStringLiteral
+                SwiftSource(value: "Expected exactly one field for \(inputObject.ast.name).").singleLineStringLiteral,
         )
         builder.addLine("\(indentation)\(indentation)\(indentation))")
         builder.addLine("\(indentation)\(indentation))")
@@ -110,7 +110,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             builder.addLine("\(indentation)case .\(caseName):")
             builder.addLine(
                 "\(indentation)\(indentation)self = .\(caseName)(" +
-                    "try container.decode(\(typeName).self, forKey: key))"
+                    "try container.decode(\(typeName).self, forKey: key))",
             )
         }
         builder.addLine("\(indentation)}")
@@ -123,7 +123,7 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             description: inputObject.ast.description,
             isPublic: isPublic,
             name: SwiftTypeIdentifier(swiftName: inputObject.ast.name).source,
-            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance)
+            conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance),
         )
         for inputField in inputObject.ast.inputFields {
             builder.addProperty(
@@ -136,10 +136,10 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 value: .unassigned(
                     type: inputField.type.typeName.inputTypeName(
                         using: configuration.output.typeNames,
-                        hasDefaultValue: inputField.defaultValue != nil
+                        hasDefaultValue: inputField.defaultValue != nil,
                     ),
-                    initialized: .direct(defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue))
-                )
+                    initialized: .direct(defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue)),
+                ),
             )
         }
         return builder.build(configuration: configuration)

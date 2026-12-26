@@ -19,7 +19,7 @@ struct ScalarMappingTests {
             type Droid implements Named { name: String! }
             type Post { title: String! }
             union Result = Human | Post
-            """
+            """,
         ) {
             $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
             $0.output.documents.fragments.conformances = ["Codable", "Sendable"]
@@ -38,7 +38,7 @@ struct ScalarMappingTests {
             query Viewer($show: Boolean!) { String: name age ...Details @include(if: $show) }
             fragment Details on Query { name }
             """,
-            schema: "type Query { name: String! age: Int! }"
+            schema: "type Query { name: String! age: Int! }",
         )
         #expect(output.contains("decode(Swift.String.self, forKey: .String)"))
         #expect(output.contains("decode(Int.self, forKey: .age)"))
@@ -58,7 +58,7 @@ struct ScalarMappingTests {
             scalar CodingKey
             type Query { codingKey: CodingKey! viewer: Viewer! }
             type Viewer { id: ID! name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("let codingKey: CodingKey"))
@@ -73,7 +73,7 @@ struct ScalarMappingTests {
         let support = try await CodegenFixture.generate(
             document: "query Viewer { algorithm }",
             schema: "enum SHA256 { STANDARD } type Query { algorithm: SHA256! }",
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         ) {
             $0.output.support.HTTPSupport?.persistedOperations = .automatic()
         }
@@ -84,13 +84,13 @@ struct ScalarMappingTests {
     func qualifiesShadowedInt() async throws {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { int: viewer { count } count }",
-            schema: "type Query { viewer: Query! count: Int! }"
+            schema: "type Query { viewer: Query! count: Int! }",
         )
         #expect(output.contains("let count: Swift.Int"))
 
         let topLevel = try await CodegenFixture.generate(
             document: "query Viewer { ...Int } fragment Int on Query { count }",
-            schema: "type Query { count: Int! }"
+            schema: "type Query { count: Int! }",
         )
         #expect(topLevel.contains("count: Swift.Int"))
     }
@@ -100,7 +100,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { ...String } fragment String on Query { label }",
             schema: "scalar Label type Query { label: Label! }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         )
         #expect(output.contains("typealias Label = Swift.String"))
     }
@@ -110,7 +110,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { payload ...\(typeName) } fragment \(typeName) on Query { message }",
             schema: "scalar Payload type Query { payload: Payload! message: String! }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: typeName)
         }
@@ -122,7 +122,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { ...Double } fragment Double on Query { amount }",
             schema: "scalar Amount type Query { amount: Amount! }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.scalars.scalarMapping["Amount"] = .scalar(typeName: "Swift.Double")
         }
@@ -135,7 +135,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { flag }",
             schema: schema,
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         )
         #expect(!output.contains("enum Bool"))
         let flagOnly = try await CodegenFixture.generate(document: "query Viewer { flag }", schema: schema)
@@ -150,7 +150,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { date label name }",
             schema: "scalar Date scalar Label type Query { date: Date! label: Label! name: String! }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.scalars.scalarMapping = [
                 "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
@@ -166,7 +166,7 @@ struct ScalarMappingTests {
         let output = try await CodegenFixture.generate(
             document: "query Viewer { value alias }",
             schema: "scalar \(target) scalar Alias type Query { value: \(target)! alias: Alias! }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.scalars.scalarMapping["Alias"] = .scalar(typeName: target)
         }
@@ -189,7 +189,7 @@ struct ScalarMappingTests {
             document: document,
             schema: schema,
             outputRelativePath: "SchemaTypes/Schema.swift",
-            configure: mapScalars
+            configure: mapScalars,
         )
         #expect(!definitions.contains("typealias Double"))
         #expect(!definitions.contains("typealias Bool"))
@@ -204,7 +204,7 @@ struct ScalarMappingTests {
             document: document,
             schema: schema,
             outputRelativePath: "Support/Support.swift",
-            configure: mapScalars
+            configure: mapScalars,
         )
         #expect(support.contains("case number(Double)"))
         #expect(support.contains("case boolean(Bool)"))
@@ -222,7 +222,7 @@ struct ScalarMappingTests {
             scalar Double
             type Query { viewer: Viewer! score: Float! amount: Double! }
             type Viewer { name: String! }
-            """
+            """,
         ) {
             $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: spelling)
         }
@@ -239,7 +239,7 @@ struct ScalarMappingTests {
             scalar Double
             type Query { viewer: Viewer! amount: Double! }
             type Viewer { name: String! }
-            """
+            """,
         ) {
             $0.output.schema.scalars.scalarMapping["Double"] = .scalar(typeName: "Swift.Double")
         }

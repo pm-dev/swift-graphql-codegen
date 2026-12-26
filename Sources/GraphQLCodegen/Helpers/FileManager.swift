@@ -17,7 +17,7 @@ extension FileManager {
             errorHandler: { _, error in
                 failure = error
                 return false
-            }
+            },
         ) else {
             throw DirectoryScanError(description: "Failed to enumerate directory: \(directory.path)")
         }

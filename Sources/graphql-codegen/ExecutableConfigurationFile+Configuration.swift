@@ -15,7 +15,7 @@ extension ExecutableConfigurationFile {
         if input.schemaSource.scheme != nil, !input.schemaSource.isFileURL {
             schemaSource = .introspectionEndpoint(
                 url: input.schemaSource,
-                headers: input.schemaHeaders ?? [:]
+                headers: input.schemaHeaders ?? [:],
             )
         } else {
             let url = try resolveSchemaURL(relativeTo: directory)
@@ -26,7 +26,7 @@ extension ExecutableConfigurationFile {
 
         var configuredInput = try Configuration.Input.input(
             schemaSource: schemaSource,
-            documentDirectories: resolveDocumentDirectories(relativeTo: directory)
+            documentDirectories: resolveDocumentDirectories(relativeTo: directory),
         )
         if let deprecationPolicy = input.deprecationPolicy {
             configuredInput.deprecationPolicy = try Self.option(deprecationPolicy, name: "deprecation policy")
@@ -34,7 +34,7 @@ extension ExecutableConfigurationFile {
 
         var configuredOutput = try Configuration.Output.output(
             schema: schemaConfiguration(relativeTo: directory, outputDirectory: outputDirectory),
-            support: supportConfiguration(relativeTo: directory, outputDirectory: outputDirectory)
+            support: supportConfiguration(relativeTo: directory, outputDirectory: outputDirectory),
         )
         if let indentation = output.indentation {
             switch indentation.style {
@@ -51,7 +51,7 @@ extension ExecutableConfigurationFile {
             configuredOutput.documents = try documentsConfiguration(
                 documents,
                 relativeTo: directory,
-                outputDirectory: outputDirectory
+                outputDirectory: outputDirectory,
             )
         } else if let outputDirectory {
             configuredOutput.documents.directory = .directory(outputDirectory)
@@ -64,7 +64,7 @@ extension ExecutableConfigurationFile {
         _ configuredDirectory: URL?,
         relativeTo directory: URL,
         override outputDirectory: URL?,
-        parameter: String
+        parameter: String,
     ) throws -> URL? {
         guard let configuredDirectory else {
             return outputDirectory
@@ -73,20 +73,20 @@ extension ExecutableConfigurationFile {
             configuredDirectory,
             relativeTo: directory,
             parameter: parameter,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         return outputDirectory ?? resolvedDirectory
     }
 
     private func schemaConfiguration(
         relativeTo directory: URL,
-        outputDirectory: URL?
+        outputDirectory: URL?,
     ) throws -> Configuration.Output.Schema {
         guard let schemaDirectory = try resolveOutputDirectory(
             output.schema.directory,
             relativeTo: directory,
             override: outputDirectory,
-            parameter: "output.schema.directory"
+            parameter: "output.schema.directory",
         )
         else {
             throw ConfigurationError(description: "Missing required output directory: output.schema.directory")
@@ -111,7 +111,7 @@ extension ExecutableConfigurationFile {
             schema.scalars.scalarMapping = scalarMapping.mapValues { scalar in
                 let module = scalar.module.map { module in
                     var configuredModule = Configuration.Output.Schema.Scalars.Scalar.Module.module(
-                        name: module.name
+                        name: module.name,
                     )
                     if let prefix = module.prefix {
                         configuredModule.prefix = prefix
@@ -128,7 +128,7 @@ extension ExecutableConfigurationFile {
             if let caseConversion = enums.caseConversion {
                 schema.enums.caseConversion = try .conversion(
                     from: Self.option(caseConversion.from, name: "enum case conversion"),
-                    to: Self.option(caseConversion.to, name: "enum case conversion")
+                    to: Self.option(caseConversion.to, name: "enum case conversion"),
                 )
             }
         }
@@ -149,14 +149,14 @@ extension ExecutableConfigurationFile {
     private func documentsConfiguration(
         _ configuredDocuments: Output.Documents,
         relativeTo directory: URL,
-        outputDirectory: URL?
+        outputDirectory: URL?,
     ) throws -> Configuration.Output.Documents {
         var documents = Configuration.Output.Documents.documents()
         if let documentDirectory = try resolveOutputDirectory(
             configuredDocuments.directory,
             relativeTo: directory,
             override: outputDirectory,
-            parameter: "output.documents.directory"
+            parameter: "output.documents.directory",
         ) {
             documents.directory = .directory(documentDirectory)
         }
@@ -218,13 +218,13 @@ extension ExecutableConfigurationFile {
 
     private func supportConfiguration(
         relativeTo directory: URL,
-        outputDirectory: URL?
+        outputDirectory: URL?,
     ) throws -> Configuration.Output.Support {
         guard let supportDirectory = try resolveOutputDirectory(
             output.support.directory,
             relativeTo: directory,
             override: outputDirectory,
-            parameter: "output.support.directory"
+            parameter: "output.support.directory",
         )
         else {
             throw ConfigurationError(description: "Missing required output directory: output.support.directory")
@@ -264,7 +264,7 @@ extension ExecutableConfigurationFile {
                     case .registered:
                         configuredHTTPSupport.persistedOperations = .registered(
                             allowUnregisteredOperations: persistedOperations.allowUnregisteredOperations ?? false,
-                            operationIdentifierGeneration: generation
+                            operationIdentifierGeneration: generation,
                         )
                     }
                 }

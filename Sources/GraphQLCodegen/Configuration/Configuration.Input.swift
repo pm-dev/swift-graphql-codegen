@@ -14,12 +14,12 @@ extension Configuration {
         public static func input(
             schemaSource: SchemaSource,
             documentDirectories: [URL],
-            deprecationPolicy: DeprecationPolicy = .include
+            deprecationPolicy: DeprecationPolicy = .include,
         ) -> Input {
             Input(
                 schemaSource: schemaSource,
                 documentDirectories: documentDirectories,
-                deprecationPolicy: deprecationPolicy
+                deprecationPolicy: deprecationPolicy,
             )
         }
 

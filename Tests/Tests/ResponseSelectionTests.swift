@@ -76,7 +76,7 @@ struct ResponseSelectionTests {
             : Data(#"{"data":{"heroes":[{"id":"1"}]}}"#.utf8)
         guard case .executionResult(let result) = try GraphQLRequest<OptionalCrewQuery>.defaultDecoder(
             OptionalCrewQuery(show: show),
-            json
+            json,
         ) else {
             Issue.record("Expected an execution result")
             return
@@ -431,7 +431,7 @@ struct ResponseSelectionTests {
               {"__typename":"Human","companion":{"id":"1","name":"Leia"}},
               {"__typename":"Droid","companion":{"id":"2"}}
             ]}
-            """.utf8
+            """.utf8,
         )
 
         let result = try JSONDecoder().decode(CompanionsQuery.Data.self, from: data)

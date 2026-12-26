@@ -16,43 +16,47 @@ struct DocumentsWriter {
             case .operation(let operation):
                 let declaration = try GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(operation: operation.operation, in: document),
-                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url)
+                    origin: .operation(name: operation.operation.ast.name?.value, file: document.url),
                 )
                 self = .operation(operation, declaration)
             case .fragment(let fragment):
                 let name = fragment.fragment.ast.name.value
                 let declaration = GeneratedTypeDeclaration(
                     name: SwiftTypeIdentifier(capitalizing: name),
-                    origin: .fragment(name: name, file: fragment.fragment.file)
+                    origin: .fragment(name: name, file: fragment.fragment.file),
                 )
                 self = .fragment(fragment, declaration)
             }
         }
 
-        func buildable(
+        func addTypes(
+            to file: inout SwiftFileWriter,
             context: DocumentContext,
             configuration: Configuration,
             document: Document,
-            httpPlan: HTTPGenerationPlan?
-        ) throws -> SwiftTypeBuildable {
+            httpPlan: HTTPGenerationPlan?,
+        ) throws {
             switch self {
             case .operation(let operation, let declaration):
-                try OperationBuilder(
+                try file.addType(OperationBuilder(
                     context: context,
                     httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
                     configuration: configuration,
                     document: document,
                     resolvedOperation: operation,
-                    typeName: declaration.name
-                ).buildable()
+                    typeName: declaration.name,
+                ).buildable())
             case .fragment(let fragment, let declaration):
-                try FragmentBuilder(
+                try file.addType(FragmentBuilder(
                     context: context,
                     configuration: configuration,
                     document: document,
                     resolvedFragment: fragment,
-                    typeName: declaration.name
-                ).buildable()
+                    typeName: declaration.name,
+                ).buildable())
+                if let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
+                    file.addType(FragmentAlias(name: alias, fragment: declaration.name))
+                }
             }
         }
     }
@@ -64,7 +68,7 @@ struct DocumentsWriter {
 
         init(
             _ resolvedDocument: ResolvedDocument,
-            outputLocation: Configuration.Output.DocumentOutputLocation
+            outputLocation: Configuration.Output.DocumentOutputLocation,
         ) throws {
             let document = resolvedDocument.document
             self.document = document
@@ -74,6 +78,8 @@ struct DocumentsWriter {
             }
         }
     }
+
+    private typealias GeneratedDocument = (index: Int, source: Result<String, Error>)
 
     private struct FragmentAlias: SwiftTypeBuildable {
         let name: String
@@ -94,7 +100,7 @@ struct DocumentsWriter {
     init(
         httpPlan: HTTPGenerationPlan?,
         outputLocation: Configuration.Output.DocumentOutputLocation,
-        resolvedDocuments: ResolvedDocuments
+        resolvedDocuments: ResolvedDocuments,
     ) throws {
         self.context = DocumentContext(resolvedDocuments)
         self.httpPlan = httpPlan
@@ -116,33 +122,55 @@ struct DocumentsWriter {
             directories
                 .sorted { $0.path < $1.path }
                 .flatMap(generatedFileURLs(in:))
-                .filter { !planned.contains($0.standardizedFileURL) }
+                .filter { !planned.contains($0.standardizedFileURL) },
         )
     }
 
-    func write(configuration: Configuration, using fileOutput: FileOutput) throws {
+    func write(configuration: Configuration, using fileOutput: FileOutput) async throws {
         if case .directory(let url) = configuration.output.documents.directory {
             fileOutput.createDirectory(at: url)
         }
 
-        for plannedDocument in documentPlans {
-            var file = SwiftFileWriter()
-            file.setHeader(configuration.output.documents.header)
-            file.setImports(configuration.output.documents.importedModules)
-            for definition in plannedDocument.definitions {
-                try file.addType(definition.buildable(
-                    context: context,
-                    configuration: configuration,
-                    document: plannedDocument.document,
-                    httpPlan: httpPlan
-                ))
-                if case .fragment(_, let declaration) = definition,
-                   let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
-                    file.addType(FragmentAlias(name: alias, fragment: declaration.name))
+        let batchSize = ProcessInfo.processInfo.activeProcessorCount
+        for start in stride(from: 0, to: documentPlans.count, by: batchSize) {
+            let batch = documentPlans[start...].prefix(batchSize)
+            // Surface generation and staging errors in document order.
+            for (index, source) in await generateBatch(batch, configuration: configuration) {
+                try source.get().write(to: documentPlans[index].outputURL, using: fileOutput)
+            }
+        }
+    }
+
+    private func generateBatch(
+        _ batch: ArraySlice<DocumentPlan>,
+        configuration: Configuration,
+    ) async -> [GeneratedDocument] {
+        let generated = await withTaskGroup(of: GeneratedDocument.self) { group in
+            for index in batch.indices {
+                group.addTask {
+                    (index, Result { try generate(batch[index], configuration: configuration) })
                 }
             }
-            try file.write(to: plannedDocument.outputURL, configuration: configuration, using: fileOutput)
+            return await group.reduce(into: [GeneratedDocument]()) { $0.append($1) }
         }
+        return generated.sorted { $0.index < $1.index }
+    }
+
+    private func generate(_ plannedDocument: DocumentPlan, configuration: Configuration) throws -> String {
+        var file = SwiftFileWriter(
+            header: configuration.output.documents.header,
+            importedModules: configuration.output.documents.importedModules,
+        )
+        for definition in plannedDocument.definitions {
+            try definition.addTypes(
+                to: &file,
+                context: context,
+                configuration: configuration,
+                document: plannedDocument.document,
+                httpPlan: httpPlan,
+            )
+        }
+        return file.source(configuration: configuration)
     }
 
     private func generatedFileURLs(in directory: URL) throws -> [URL] {

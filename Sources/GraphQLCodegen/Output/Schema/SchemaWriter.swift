@@ -39,7 +39,7 @@ struct SchemaWriter {
         self.topLevelDeclarations = typePlans.map { type in
             GeneratedTypeDeclaration(
                 name: SwiftTypeIdentifier(swiftName: type.name),
-                origin: .schema(.type(type.name))
+                origin: .schema(.type(type.name)),
             )
         }
     }
@@ -57,9 +57,7 @@ struct SchemaWriter {
             }
         }
 
-        var file = SwiftFileWriter()
-        file.setHeader(schemaConfiguration.header)
-        file.setImports(importedModules)
+        var file = SwiftFileWriter(header: schemaConfiguration.header, importedModules: importedModules)
         for type in typePlans {
             switch type {
             case .enum(let `enum`):
@@ -70,10 +68,9 @@ struct SchemaWriter {
                 file.addType(SchemaScalarBuilder(scalar: scalar))
             }
         }
-        try file.write(
+        try file.source(configuration: configuration).write(
             to: schemaDirectory.appending(path: "Schema.swift", directoryHint: .notDirectory),
-            configuration: configuration,
-            using: fileOutput
+            using: fileOutput,
         )
     }
 }

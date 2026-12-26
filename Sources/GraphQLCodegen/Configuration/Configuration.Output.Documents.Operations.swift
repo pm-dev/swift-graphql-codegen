@@ -23,7 +23,7 @@ extension Configuration.Output.Documents {
             minifyDocument: Bool = false,
             conformances: [String] = [],
             variables: Variables = .variables(),
-            responseData: ResponseData = .responseData()
+            responseData: ResponseData = .responseData(),
         ) -> Operations {
             Operations(
                 immutableExtensions: immutableExtensions,
@@ -31,7 +31,7 @@ extension Configuration.Output.Documents {
                 minifyDocument: minifyDocument,
                 conformances: conformances,
                 variables: variables,
-                responseData: responseData
+                responseData: responseData,
             )
         }
 

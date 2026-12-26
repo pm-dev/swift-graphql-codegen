@@ -19,7 +19,7 @@ enum GraphQLCodegenCommand {
         let configurationFile = try ExecutableConfigurationFile.at(configurationURL)
         let configuration = try configurationFile.configuration(
             relativeTo: configurationURL.deletingLastPathComponent(),
-            outputDirectory: outputDirectory
+            outputDirectory: outputDirectory,
         )
         try await Codegen(configuration).run()
     }

@@ -7,7 +7,7 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: "reserved for the __typename field") {
             try await CodegenFixture.generate(
                 document: "query Viewer { __typename: name }",
-                schema: "type Query { name: String! }"
+                schema: "type Query { name: String! }",
             )
         }
     }
@@ -17,7 +17,7 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: "Swift property '__asDetails'") {
             try await CodegenFixture.generate(
                 document: "query Viewer { __asDetails: value ...details } fragment details on Query { value }",
-                schema: "type Query { value: Int }"
+                schema: "type Query { value: Int }",
             )
         }
     }
@@ -40,7 +40,7 @@ struct SwiftOutputValidationTests {
                 union Character = Human | Droid
                 type Human { height: Float! }
                 type Droid { serialNumber: String! }
-                """
+                """,
             )
         }
     }
@@ -65,7 +65,7 @@ struct SwiftOutputValidationTests {
             interface Character { name: String! }
             type Human implements Character { name: String! }
             type Droid implements Character { name: String! }
-            """
+            """,
         )
 
         #expect(output.contains("let __typename: String"))
@@ -87,7 +87,7 @@ struct SwiftOutputValidationTests {
                 schema: """
                 type Query { viewer(id: ID!): Viewer! }
                 type Viewer { name: String! }
-                """
+                """,
             )
         }
     }
@@ -104,7 +104,7 @@ struct SwiftOutputValidationTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { name: String! friend: Viewer! }
-            """
+            """,
         ) { configuration in
             configuration.output.documents.accessLevel = .public
             configuration.output.support.accessLevel = .public
@@ -125,7 +125,7 @@ struct SwiftOutputValidationTests {
                 schema: """
                 type Query { viewer: Viewer! }
                 type Viewer { name: String! }
-                """
+                """,
             )
         }
     }
@@ -138,14 +138,14 @@ struct SwiftOutputValidationTests {
                 schema: """
                 enum Data { VALUE }
                 type Query { data: Data! }
-                """
+                """,
             ),
             (
                 document: "query Viewer($variables: Variables!) { value(variables: $variables) }",
                 schema: """
                 input Variables { value: String! }
                 type Query { value(variables: Variables!): String! }
-                """
+                """,
             ),
         ]
 
@@ -167,7 +167,7 @@ struct SwiftOutputValidationTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { name: String! }
-            """
+            """,
         ) {
             $0.output.documents.operations.responseData.conformances = [
                 "\(prefix)Decodable",
@@ -191,7 +191,7 @@ struct SwiftOutputValidationTests {
         let source = try await CodegenFixture.generate(
             document: "query Viewer { ...Details } fragment Details on Query { name }",
             schema: schema,
-            configure: configure
+            configure: configure,
         )
         #expect(source.contains("var __asDetails: Details"))
     }
@@ -206,7 +206,7 @@ struct SwiftOutputValidationTests {
                 schema: """
                 enum ViewerQuery { VALUE }
                 type Query { value: ViewerQuery! }
-                """
+                """,
             )
         }
     }
@@ -217,12 +217,12 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: ["$extensions", "Viewer.graphql", "initializer"]) {
             try await CodegenFixture.generate(
                 document: "query Viewer($extensions: String!) { value(extensions: $extensions) }",
-                schema: schema
+                schema: schema,
             )
         }
         try await CodegenFixture.generate(
             document: "query Viewer($input: String!) { value(extensions: $input) }",
-            schema: schema
+            schema: schema,
         )
     }
 
@@ -231,7 +231,7 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: ["Status.\(value)", "invalid Swift enum case"]) {
             try await CodegenFixture.generate(
                 document: "query Viewer { status }",
-                schema: "enum Status { \(value) } type Query { status: Status! }"
+                schema: "enum Status { \(value) } type Query { status: Status! }",
             ) {
                 $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
             }
@@ -257,7 +257,7 @@ struct SwiftOutputValidationTests {
         let source = try await CodegenFixture.generate(
             document: "query Viewer($filter: Filter) { name(filter: $filter) }",
             schema: "input Filter @oneOf { id: ID } type Query { name(filter: Filter): String }",
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.support.HTTPSupport = nil
             $0.output.documents.operations.variables.conformances = []
@@ -272,7 +272,7 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: "@oneOf input 'Filter' has no fields") {
             try await CodegenFixture.generate(
                 document: "query Viewer($filter: Filter) { name(filter: $filter) }",
-                schema: "input Filter @oneOf { id: ID @deprecated } type Query { name(filter: Filter): String }"
+                schema: "input Filter @oneOf { id: ID @deprecated } type Query { name(filter: Filter): String }",
             ) {
                 $0.input.deprecationPolicy = .exclude
             }
@@ -291,11 +291,11 @@ struct SwiftOutputValidationTests {
         let output = try await CodegenFixture.generate(
             document: document,
             schema: schema,
-            outputRelativePath: "SchemaTypes/Schema.swift"
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.scalars.scalarMapping["Token"] = .scalar(
                 typeName: "Token",
-                module: .module(name: "Models", prefix: true)
+                module: .module(name: "Models", prefix: true),
             )
         }
         #expect(output.contains("typealias Token = Models.Token"))
@@ -326,7 +326,7 @@ struct SwiftOutputValidationTests {
         await expectCodegenError(containing: ["Filter.value", "support.accessLevel"]) {
             try await CodegenFixture.generate(
                 document: "query Viewer($input: Filter) { value(input: $input) }",
-                schema: "input Filter { value: \(fieldType) } type Query { value(input: Filter): String }"
+                schema: "input Filter { value: \(fieldType) } type Query { value(input: Filter): String }",
             ) {
                 $0.output.schema.accessLevel = .public
             }
@@ -338,14 +338,14 @@ struct SwiftOutputValidationTests {
         let document = "query Viewer($input: Filter) { value(input: $input) }"
         try await CodegenFixture.generate(
             document: document,
-            schema: "input Filter @oneOf { value: [String!] } type Query { value(input: Filter): String }"
+            schema: "input Filter @oneOf { value: [String!] } type Query { value(input: Filter): String }",
         ) {
             $0.output.schema.accessLevel = .public
         }
         await expectCodegenError(containing: ["Filter.value", "support.accessLevel"]) {
             try await CodegenFixture.generate(
                 document: document,
-                schema: "input Filter @oneOf { value: [String] } type Query { value(input: Filter): String }"
+                schema: "input Filter @oneOf { value: [String] } type Query { value(input: Filter): String }",
             ) {
                 $0.output.schema.accessLevel = .public
             }
@@ -380,7 +380,7 @@ struct SwiftOutputValidationTests {
                 "Direction.NORTH_WEST",
                 "Direction.NORTH__WEST",
                 "Swift case name: northWest",
-            ]
+            ],
         ) {
             try await CodegenFixture.generate(
                 document: "query Compass { direction }",
@@ -390,7 +390,7 @@ struct SwiftOutputValidationTests {
                   NORTH__WEST
                 }
                 type Query { direction: Direction! }
-                """
+                """,
             ) {
                 $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
             }
@@ -408,7 +408,7 @@ struct SwiftOutputValidationTests {
                     schema: """
                     scalar \(typeName)
                     type Query { value: \(typeName)! }
-                    """
+                    """,
                 ) {
                     $0.output.support.HTTPSupport?.persistedOperations = .automatic()
                 }
@@ -430,7 +430,7 @@ struct SwiftOutputValidationTests {
               value: String!
               Value: String!
             }
-            """
+            """,
         )
     }
 }

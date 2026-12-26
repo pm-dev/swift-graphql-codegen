@@ -64,7 +64,7 @@ extension SwiftTypeNames {
 
     static func resolveFragmentAliases(
         for shadowedFragments: Set<SwiftTypeIdentifier>,
-        reserving reservedNames: Set<String>
+        reserving reservedNames: Set<String>,
     ) -> [SwiftTypeIdentifier: String] {
         var aliases: [SwiftTypeIdentifier: String] = [:]
         for fragment in shadowedFragments {

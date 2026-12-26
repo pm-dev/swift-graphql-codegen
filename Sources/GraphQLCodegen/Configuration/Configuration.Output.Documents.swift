@@ -23,7 +23,7 @@ extension Configuration.Output {
             operations: Operations = .operations(),
             fragments: Fragments = .fragments(),
             accessLevel: AccessLevel = .internal,
-            memberwiseInitializer: Bool = false
+            memberwiseInitializer: Bool = false,
         ) -> Documents {
             Documents(
                 directory: directory,
@@ -32,7 +32,7 @@ extension Configuration.Output {
                 operations: operations,
                 fragments: fragments,
                 accessLevel: accessLevel,
-                memberwiseInitializer: memberwiseInitializer
+                memberwiseInitializer: memberwiseInitializer,
             )
         }
 

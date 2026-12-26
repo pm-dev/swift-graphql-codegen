@@ -22,7 +22,7 @@ extension Configuration.Output {
             case .directory(let directory):
                 directory.appending(
                     path: document.relativePath + ".swift",
-                    directoryHint: .notDirectory
+                    directoryHint: .notDirectory,
                 )
             }
         }

@@ -11,11 +11,11 @@ extension Configuration.Output.Schema {
         /// - Returns: A new `InputObjects` instance to be passed to the `Schema.schema` factory function.
         public static func inputObjects(
             immutable: Bool = true,
-            conformances: [String] = ["Encodable", "Hashable", "Sendable"]
+            conformances: [String] = ["Encodable", "Hashable", "Sendable"],
         ) -> InputObjects {
             InputObjects(
                 immutable: immutable,
-                conformances: conformances
+                conformances: conformances,
             )
         }
 

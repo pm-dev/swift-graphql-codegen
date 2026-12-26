@@ -101,7 +101,7 @@ struct __Schema: Decodable {
                     throw DecodingError.dataCorruptedError(
                         forKey: .kind,
                         in: container,
-                        debugDescription: "Expected .SCALAR but found .\(kind)"
+                        debugDescription: "Expected .SCALAR but found .\(kind)",
                     )
                 }
                 self.name = try container.decode(String.self, forKey: .name)
@@ -127,7 +127,7 @@ struct __Schema: Decodable {
                     throw DecodingError.dataCorruptedError(
                         forKey: .kind,
                         in: container,
-                        debugDescription: "Expected .INTERFACE but found .\(kind)"
+                        debugDescription: "Expected .INTERFACE but found .\(kind)",
                     )
                 }
                 self.name = try container.decode(String.self, forKey: .name)
@@ -144,7 +144,7 @@ struct __Schema: Decodable {
                     throw DecodingError.dataCorruptedError(
                         forKey: .kind,
                         in: container,
-                        debugDescription: "Expected .UNION but found .\(kind)"
+                        debugDescription: "Expected .UNION but found .\(kind)",
                     )
                 }
                 self.name = try container.decode(String.self, forKey: .name)
@@ -161,7 +161,7 @@ struct __Schema: Decodable {
                     throw DecodingError.dataCorruptedError(
                         forKey: .kind,
                         in: container,
-                        debugDescription: "Expected .ENUM but found .\(kind)"
+                        debugDescription: "Expected .ENUM but found .\(kind)",
                     )
                 }
                 self.name = try container.decode(String.self, forKey: .name)
@@ -178,7 +178,7 @@ struct __Schema: Decodable {
                     throw DecodingError.dataCorruptedError(
                         forKey: .kind,
                         in: container,
-                        debugDescription: "Expected .INPUT_OBJECT but found .\(kind)"
+                        debugDescription: "Expected .INPUT_OBJECT but found .\(kind)",
                     )
                 }
                 self.name = try container.decode(String.self, forKey: .name)
@@ -218,8 +218,8 @@ struct __Schema: Decodable {
                         debugDescription: """
                         Incomplete introspection type reference. A \(kind) wrapper is missing its 'ofType' selection.
                         Supply an introspection JSON file generated with a greater type depth.
-                        """
-                    )
+                        """,
+                    ),
                 )
             }
             switch kind {
@@ -270,8 +270,8 @@ struct __Schema: Decodable {
                 throw DecodingError.dataCorrupted(
                     DecodingError.Context(
                         codingPath: decoder.codingPath,
-                        debugDescription: "A non-null type cannot wrap another non-null type"
-                    )
+                        debugDescription: "A non-null type cannot wrap another non-null type",
+                    ),
                 )
             }
         }
@@ -344,7 +344,7 @@ extension Deprecation {
                 throw DecodingError.dataCorruptedError(
                     forKey: .deprecationReason,
                     in: container,
-                    debugDescription: "A nondeprecated schema member cannot have a deprecation reason"
+                    debugDescription: "A nondeprecated schema member cannot have a deprecation reason",
                 )
             }
             return nil
@@ -394,7 +394,7 @@ extension __Schema {
                 types: types.map { $0.applying(policy) },
                 queryType: queryType,
                 mutationType: mutationType,
-                subscriptionType: subscriptionType
+                subscriptionType: subscriptionType,
             )
         }
     }
@@ -410,8 +410,8 @@ extension __Schema.__NamedType {
                     description: object.description,
                     name: object.name,
                     fields: object.fields.compactMap { $0.applying(policy) },
-                    interfaces: object.interfaces
-                )
+                    interfaces: object.interfaces,
+                ),
             )
         case .INTERFACE(let interface):
             .INTERFACE(
@@ -419,16 +419,16 @@ extension __Schema.__NamedType {
                     description: interface.description,
                     name: interface.name,
                     fields: interface.fields.compactMap { $0.applying(policy) },
-                    interfaces: interface.interfaces
-                )
+                    interfaces: interface.interfaces,
+                ),
             )
         case .ENUM(let `enum`):
             .ENUM(
                 Enum(
                     description: `enum`.description,
                     name: `enum`.name,
-                    enumValues: `enum`.enumValues.compactMap { $0.applying(policy) }
-                )
+                    enumValues: `enum`.enumValues.compactMap { $0.applying(policy) },
+                ),
             )
         case .INPUT_OBJECT(let inputObject):
             .INPUT_OBJECT(
@@ -436,8 +436,8 @@ extension __Schema.__NamedType {
                     description: inputObject.description,
                     name: inputObject.name,
                     inputFields: inputObject.inputFields.compactMap { $0.applying(policy) },
-                    isOneOf: inputObject.isOneOf
-                )
+                    isOneOf: inputObject.isOneOf,
+                ),
             )
         }
     }
@@ -454,7 +454,7 @@ extension __Schema.__Field {
                 description: description,
                 args: args.compactMap { $0.applying(policy) },
                 type: type,
-                deprecation: nil
+                deprecation: nil,
             )
         }
     }

@@ -52,7 +52,7 @@ struct ResponseModelBuilder {
             description: description,
             isPublic: isPublic,
             name: name,
-            conformances: conformances.map(configuration.output.typeNames.conformance)
+            conformances: conformances.map(configuration.output.typeNames.conformance),
         )
     }
 

@@ -9,7 +9,7 @@ struct SupportWriter {
         outputs.flatMap(\.topLevelTypeNames).map { typeName in
             GeneratedTypeDeclaration(
                 name: typeName,
-                origin: .support(typeName.unescaped)
+                origin: .support(typeName.unescaped),
             )
         }
     }
@@ -18,7 +18,7 @@ struct SupportWriter {
         configuration: Configuration,
         httpPlan: HTTPGenerationPlan?,
         requiresIndirectNullable: Bool,
-        decodingRequirements: ResolvedDocuments.DecodingRequirements
+        decodingRequirements: ResolvedDocuments.DecodingRequirements,
     ) {
         var outputs: [any SupportOutput] = [
             AnyEncodableWriter(configuration: configuration),
@@ -27,11 +27,11 @@ struct SupportWriter {
             GraphQLHasDefaultWriter(configuration: configuration),
             GraphQLNullableWriter(
                 configuration: configuration,
-                requiresIndirectNullable: requiresIndirectNullable
+                requiresIndirectNullable: requiresIndirectNullable,
             ),
             GraphQLResponseWriter(
                 configuration: configuration,
-                decodingRequirements: decodingRequirements
+                decodingRequirements: decodingRequirements,
             ),
             JSONValueWriter(configuration: configuration),
         ]
@@ -74,7 +74,7 @@ struct SupportWriter {
         let source = sections.joined(separator: "\n\n") + "\n"
         try source.write(
             to: destinationPath.appending(path: "Support.swift", directoryHint: .notDirectory),
-            using: fileOutput
+            using: fileOutput,
         )
     }
 }

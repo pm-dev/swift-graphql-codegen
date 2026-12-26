@@ -34,7 +34,7 @@ struct OutputTransactionTests {
         let original = try Data(contentsOf: directory.appending(path: "Value.graphql.swift"))
         try FileManager.default.moveItem(
             at: fixture.operations.appending(path: "Value.graphql"),
-            to: fixture.operations.appending(path: "value.graphql")
+            to: fixture.operations.appending(path: "value.graphql"),
         )
         try await Codegen(configuration).run()
 
@@ -89,15 +89,15 @@ struct OutputTransactionTests {
 
         let documentsDirectory = fixture.output.appending(
             path: "Operations",
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         let generatedDocument = documentsDirectory.appending(
             path: "Value.graphql.swift",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
         let unrelatedFile = documentsDirectory.appending(
             path: "README.md",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
         let unrelatedContents = "Keep this file.\n"
         try Data(unrelatedContents.utf8).write(to: unrelatedFile)
@@ -105,7 +105,7 @@ struct OutputTransactionTests {
         #expect(FileManager.default.fileExists(atPath: generatedDocument.path(percentEncoded: false)))
 
         try FileManager.default.removeItem(
-            at: fixture.operations.appending(path: "Value.graphql", directoryHint: .notDirectory)
+            at: fixture.operations.appending(path: "Value.graphql", directoryHint: .notDirectory),
         )
         try await Codegen(configuration).run()
 
@@ -120,20 +120,20 @@ struct OutputTransactionTests {
 
         let schemaDirectory = fixture.output.appending(
             path: "Schema",
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         try FileManager.default.createDirectory(
             at: schemaDirectory,
-            withIntermediateDirectories: true
+            withIntermediateDirectories: true,
         )
         let schemaURL = schemaDirectory.appending(
             path: "Schema.swift",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
         try Data("typealias Custom = UUID\n".utf8).write(to: schemaURL)
         let unrelatedURL = schemaDirectory.appending(
             path: "README.md",
-            directoryHint: .notDirectory
+            directoryHint: .notDirectory,
         )
         let unrelatedContents = "Keep this file.\n"
         try Data(unrelatedContents.utf8).write(to: unrelatedURL)
@@ -145,11 +145,11 @@ struct OutputTransactionTests {
                 header: "// generated schema",
                 importedModules: ["Swift"],
                 scalars: .scalars(
-                    scalarMapping: ["Custom": .scalar(typeName: "UUID", module: .module(name: "Foundation"))]
-                )
+                    scalarMapping: ["Custom": .scalar(typeName: "UUID", module: .module(name: "Foundation"))],
+                ),
             ),
             documentsDirectory: schemaDirectory,
-            supportDirectory: schemaDirectory
+            supportDirectory: schemaDirectory,
         )
         try await Codegen(configuration).run()
 
@@ -164,14 +164,14 @@ struct OutputTransactionTests {
         #expect(try String(contentsOf: unrelatedURL, encoding: .utf8) == unrelatedContents)
         let supportSource = try String(
             contentsOf: schemaDirectory.appending(path: "Support.swift", directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
         #expect(supportSource.hasPrefix("// @generated\nimport Foundation\n\n"))
         #expect(supportSource.contains("struct AnyEncodable"))
         #expect(supportSource.contains("protocol GraphQLQuery"))
         #expect(supportSource.contains("extension URLSession"))
         let generatedFiles = try FileManager.default.contentsOfDirectory(
-            atPath: schemaDirectory.path(percentEncoded: false)
+            atPath: schemaDirectory.path(percentEncoded: false),
         )
         #expect(generatedFiles.sorted() == ["README.md", "Schema.swift", "Support.swift", "Value.graphql.swift"])
 
@@ -196,7 +196,7 @@ struct OutputTransactionTests {
 
         let generatedSchemaDirectory = fixture.output.appending(
             path: "Schema/Generated",
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         try FileManager.default.createDirectory(at: generatedSchemaDirectory, withIntermediateDirectories: true)
         let sentinelURL = generatedSchemaDirectory.appending(path: "sentinel.txt", directoryHint: .notDirectory)
@@ -211,7 +211,7 @@ struct OutputTransactionTests {
         let configuration = configuration(
             for: fixture,
             schema: .schema(directory: generatedSchemaDirectory),
-            supportDirectory: blockingFile.appending(path: "Support", directoryHint: .isDirectory)
+            supportDirectory: blockingFile.appending(path: "Support", directoryHint: .isDirectory),
         )
 
         var failed = false
@@ -230,33 +230,33 @@ struct OutputTransactionTests {
         for fixture: Fixture,
         schema: Configuration.Output.Schema? = nil,
         documentsDirectory: URL? = nil,
-        supportDirectory: URL? = nil
+        supportDirectory: URL? = nil,
     ) -> Configuration {
         .configuration(
             input: .input(
                 schemaSource: .SDLSchemaFile(fixture.schema),
-                documentDirectories: [fixture.operations]
+                documentDirectories: [fixture.operations],
             ),
             output: .output(
                 schema: schema ?? .schema(
-                    directory: fixture.output.appending(path: "Schema", directoryHint: .isDirectory)
+                    directory: fixture.output.appending(path: "Schema", directoryHint: .isDirectory),
                 ),
                 documents: .documents(
                     directory: .directory(
-                        documentsDirectory ?? fixture.output.appending(path: "Operations", directoryHint: .isDirectory)
-                    )
+                        documentsDirectory ?? fixture.output.appending(path: "Operations", directoryHint: .isDirectory),
+                    ),
                 ),
                 support: .support(
-                    directory: supportDirectory ?? fixture.output.appending(path: "Support", directoryHint: .isDirectory)
-                )
-            )
+                    directory: supportDirectory ?? fixture.output.appending(path: "Support", directoryHint: .isDirectory),
+                ),
+            ),
         )
     }
 
     private func makeFixture() throws -> Fixture {
         let root = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         let definitions = root.appending(path: "Definitions", directoryHint: .isDirectory)
         let operations = definitions.appending(path: "Operations", directoryHint: .isDirectory)
@@ -268,7 +268,7 @@ struct OutputTransactionTests {
             enum Choice { A }
             input Filter { value: Custom, choice: Choice }
             type Query { id: ID!, value(filter: Filter): Custom! }
-            """.utf8
+            """.utf8,
         ).write(to: schema)
         try Data(
             """
@@ -276,13 +276,13 @@ struct OutputTransactionTests {
               id
               value(filter: $filter)
             }
-            """.utf8
+            """.utf8,
         ).write(to: operations.appending(path: "Value.graphql", directoryHint: .notDirectory))
         return Fixture(
             root: root,
             schema: schema,
             operations: operations,
-            output: root.appending(path: "Output", directoryHint: .isDirectory)
+            output: root.appending(path: "Output", directoryHint: .isDirectory),
         )
     }
 }

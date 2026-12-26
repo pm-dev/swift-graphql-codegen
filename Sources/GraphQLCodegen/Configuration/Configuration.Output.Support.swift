@@ -22,13 +22,13 @@ extension Configuration.Output {
             directory: URL,
             header: String? = "// @generated",
             accessLevel: AccessLevel = .internal,
-            HTTPSupport: HTTPSupport? = .httpSupport()
+            HTTPSupport: HTTPSupport? = .httpSupport(),
         ) -> Support {
             Support(
                 directory: directory,
                 header: header,
                 accessLevel: accessLevel,
-                HTTPSupport: HTTPSupport
+                HTTPSupport: HTTPSupport,
             )
         }
 

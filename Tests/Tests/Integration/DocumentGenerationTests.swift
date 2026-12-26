@@ -29,7 +29,7 @@ struct DocumentGenerationTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { name: String! }
-            """
+            """,
         ) {
             $0.output.documents.operations.minifyDocument = true
         }
@@ -39,21 +39,21 @@ struct DocumentGenerationTests {
                 "/// Loads the **viewer**.\n" +
                     "/// \n" +
                     "/// Use this operation for profile screens.\n" +
-                    "struct ViewerQuery"
-            )
+                    "struct ViewerQuery",
+            ),
         )
         #expect(
             output.contains(
                 "    /// - Parameters:\n" +
                     "    ///   - includeName: Include the viewer's `name`.\n" +
-                    "    init("
-            )
+                    "    init(",
+            ),
         )
         #expect(
             output.contains(
                 "        /// Include the viewer's `name`.\n" +
-                    "        let includeName: Bool"
-            )
+                    "        let includeName: Bool",
+            ),
         )
         #expect(output.contains("""
         /// Shared viewer fields.
@@ -63,8 +63,8 @@ struct DocumentGenerationTests {
             output.contains(
                 "static let document = #\"\"\"\n" +
                     "    query Viewer($includeName:Boolean!){viewer{...ViewerFields}}" +
-                    "fragment ViewerFields on Viewer{name@include(if:$includeName)}"
-            )
+                    "fragment ViewerFields on Viewer{name@include(if:$includeName)}",
+            ),
         )
     }
 
@@ -82,7 +82,7 @@ struct DocumentGenerationTests {
             schema: """
             type Query { viewer: Viewer! }
             type Viewer { id: ID!, name: String! }
-            """
+            """,
         )
 
         #expect(
@@ -96,8 +96,8 @@ struct DocumentGenerationTests {
                       }
                     }
                     """#
-                """##
-            )
+                """##,
+            ),
         )
         #expect(!output.contains("query Viewer{viewer{id name}}"))
     }
@@ -106,7 +106,7 @@ struct DocumentGenerationTests {
     func rendersNestedDefaultsWithoutOpeningSwiftComments() async throws {
         let output = try await CodegenFixture.generate(
             document: #"query Viewer($input: Input = {values: ["a\"b\n/*/"]}) { value(input: $input) }"#,
-            schema: "input Input { values: [String] } type Query { value(input: Input): Int }"
+            schema: "input Input { values: [String] } type Query { value(input: Input): Int }",
         )
         #expect(output.contains(#"/* {values: ["a\"b\n/ * /"]} */"#))
     }
@@ -139,7 +139,7 @@ struct DocumentGenerationTests {
             }
             type Query { value(input: RecursiveInput): String! }
             """,
-            outputRelativePath: "Support/Support.swift"
+            outputRelativePath: "Support/Support.swift",
         )
 
         #expect(!output.contains("indirect enum GraphQLNullable"))
@@ -164,7 +164,7 @@ struct DocumentGenerationTests {
             type Human { name: String! @deprecated legacy: String! @deprecated(reason: "Use id") }
             type Jedi { name: String! legacy: String! @deprecated(reason: "Use model") }
             type Droid { name: String! legacy: String! @deprecated(reason: "Use model") }
-            """
+            """,
         )
 
         for type in ["Jedi", "Human", "Droid"] {
@@ -195,7 +195,7 @@ struct DocumentGenerationTests {
                 "Cannot query field \"first\"",
                 "Operation: Second",
                 "Cannot query field \"second\"",
-            ]
+            ],
         ) {
             try await CodegenFixture.generate(
                 document: """
@@ -204,7 +204,7 @@ struct DocumentGenerationTests {
                 """,
                 schema: """
                 type Query { value: String! }
-                """
+                """,
             )
         }
     }
@@ -224,7 +224,7 @@ struct DocumentGenerationTests {
                   value @include(if: $show)
                 }
                 """,
-            ]
+            ],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
@@ -234,18 +234,18 @@ struct DocumentGenerationTests {
                 "Variable \"$show\" is not defined",
                 "Details.graphql:3:22",
                 "Queries.graphql:2:1",
-            ]
+            ],
         ) {
             try await Codegen(.configuration(
                 input: .input(
                     schemaSource: .SDLSchemaFile(fixture.schemaURL),
-                    documentDirectories: [fixture.operationsDirectory]
+                    documentDirectories: [fixture.operationsDirectory],
                 ),
                 output: .output(
                     schema: .schema(directory: fixture.schemaTypesDirectory),
                     documents: .documents(),
-                    support: .support(directory: fixture.directory)
-                )
+                    support: .support(directory: fixture.directory),
+                ),
             )).run()
         }
     }

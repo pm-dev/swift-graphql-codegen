@@ -16,7 +16,7 @@ struct GraphQLDefaultValuesGeneratorTests {
     func generatesDefaultValuesAPI() async throws {
         let generatedDirectory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString,
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         try FileManager.default.createDirectory(at: generatedDirectory, withIntermediateDirectories: true)
         defer {
@@ -25,11 +25,11 @@ struct GraphQLDefaultValuesGeneratorTests {
         }
         try FileManager.default.copyItem(
             at: definitionsDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory),
-            to: generatedDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory)
+            to: generatedDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory),
         )
         let fixtureOperationsDirectory = definitionsDirectory.appending(
             path: "Operations",
-            directoryHint: .isDirectory
+            directoryHint: .isDirectory,
         )
         let operationsDirectory = generatedDirectory.appending(path: "Operations", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: operationsDirectory, withIntermediateDirectories: true)
@@ -38,64 +38,64 @@ struct GraphQLDefaultValuesGeneratorTests {
                 at: documentURL,
                 to: operationsDirectory.appending(
                     path: documentURL.lastPathComponent,
-                    directoryHint: .notDirectory
-                )
+                    directoryHint: .notDirectory,
+                ),
             )
         }
         try await Codegen(
             .configuration(
                 input: .input(
                     schemaSource: .SDLSchemaFile(
-                        generatedDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory)
+                        generatedDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory),
                     ),
-                    documentDirectories: [operationsDirectory]
+                    documentDirectories: [operationsDirectory],
                 ),
                 output: .output(
                     schema: .schema(
                         directory: generatedDirectory.appending(
                             path: "SchemaTypes",
-                            directoryHint: .isDirectory
+                            directoryHint: .isDirectory,
                         ),
-                        inputObjects: .inputObjects(conformances: ["Codable", "Hashable", "Sendable"])
+                        inputObjects: .inputObjects(conformances: ["Codable", "Hashable", "Sendable"]),
                     ),
                     documents: .documents(
-                        operations: .operations(variables: .variables(conformances: ["Codable", "Sendable"]))
+                        operations: .operations(variables: .variables(conformances: ["Codable", "Sendable"])),
                     ),
                     support: .support(
                         directory: generatedDirectory.appending(path: "Support", directoryHint: .isDirectory),
-                        HTTPSupport: nil
-                    )
-                )
-            )
+                        HTTPSupport: nil,
+                    ),
+                ),
+            ),
         ).run()
 
         let supportDirectory = generatedDirectory.appending(path: "Support", directoryHint: .isDirectory)
         let supportSource = try String(
             contentsOf: supportDirectory.appending(path: "Support.swift", directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
         #expect(supportSource.contains("enum GraphQLNullable"))
         #expect(!supportSource.contains("import Foundation"))
         #expect(!supportSource.contains("struct GraphQLRequest<"))
         #expect(
             try FileManager.default.contentsOfDirectory(atPath: supportDirectory.path(percentEncoded: false)) ==
-                ["Support.swift"]
+                ["Support.swift"],
         )
         let expectedSchema = try String(
             contentsOf: expectedDirectory.appending(path: "DefaultsSchema.swift", directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
         let generatedSchema = try String(
             contentsOf: generatedDirectory.appending(path: "SchemaTypes/Schema.swift", directoryHint: .notDirectory),
-            encoding: .utf8
+            encoding: .utf8,
         )
         #expect(generatedSchema == expectedSchema)
         try verifyFiles(
             expected: files(
                 in: expectedDirectory.appending(path: "Operations", directoryHint: .isDirectory),
-                withSuffix: ".graphql.swift"
+                withSuffix: ".graphql.swift",
             ),
-            generated: files(in: operationsDirectory, withSuffix: ".graphql.swift")
+            generated: files(in: operationsDirectory, withSuffix: ".graphql.swift"),
         )
     }
 
@@ -108,7 +108,7 @@ struct GraphQLDefaultValuesGeneratorTests {
 
     private func verifyFiles(
         expected: [URL],
-        generated: [URL]
+        generated: [URL],
     ) throws {
         let expectedFileNames = Set(expected.map(\.lastPathComponent))
         let generatedFileNames = Set(generated.map(\.lastPathComponent))
@@ -118,7 +118,7 @@ struct GraphQLDefaultValuesGeneratorTests {
 
         for expectedURL in expected {
             let generatedURL = try #require(
-                generated.first { $0.lastPathComponent == expectedURL.lastPathComponent }
+                generated.first { $0.lastPathComponent == expectedURL.lastPathComponent },
             )
             let expectedSource = try String(contentsOf: expectedURL, encoding: .utf8)
                 .trimmingCharacters(in: .newlines)

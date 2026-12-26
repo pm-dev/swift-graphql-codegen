@@ -14,7 +14,7 @@ struct GraphQLOperationWriter: SupportOutput {
                 requirements.append(
                     plan.retry != nil
                         ? "/// Lowercase SHA-256 hex digest of the exact UTF-8 bytes of the operation document."
-                        : "/// The identifier for this operation in the server's registered manifest."
+                        : "/// The identifier for this operation in the server's registered manifest.",
                 )
                 requirements.append("static var operationIdentifier: \(types[.string]) { get }")
             }
