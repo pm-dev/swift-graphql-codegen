@@ -7,7 +7,6 @@
     "documents": {
       "operations": {
         "responseData": {
-          "immutable": false,
           "conformances": ["Codable", "Sendable", "Hashable"]
         }
       },

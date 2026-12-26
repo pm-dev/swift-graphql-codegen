@@ -16,7 +16,6 @@ struct FragmentBuilder {
         let models = ResponseModelBuilder(
             context: context,
             configuration: configuration,
-            immutable: options.immutable,
             conformances: OrderedSet(options.conformances)
         )
         do {
