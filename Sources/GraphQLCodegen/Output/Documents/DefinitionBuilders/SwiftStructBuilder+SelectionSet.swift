@@ -36,7 +36,7 @@ extension SwiftStructBuilder {
                     deprecation: field.deprecation,
                     isPublic: isPublic,
                     isStatic: false,
-                    immutable: models.immutable || responseKey == "__typename",
+                    immutable: true,
                     name: responseKey,
                     value: .unassigned(
                         type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),

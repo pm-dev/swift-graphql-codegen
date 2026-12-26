@@ -7,20 +7,14 @@ extension Configuration.Output.Documents {
         /// Call this function to create a new `Fragments` instance.
         ///
         /// - Parameters:
-        ///   - immutable: Pass `true` to use `let` for stored fields in fragment values.
         ///   - conformances: Protocols for generated fragment models.
         /// - Returns: A new `Fragments` instance to be passed to the `Documents.documents` factory function.
         public static func fragments(
-            immutable: Bool = false,
             conformances: [String] = ["Decodable", "Sendable", "Hashable"]
         ) -> Fragments {
-            Fragments(
-                immutable: immutable,
-                conformances: conformances
-            )
+            Fragments(conformances: conformances)
         }
 
-        public var immutable: Bool
         public var conformances: [String]
     }
 }

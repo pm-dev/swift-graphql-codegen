@@ -190,22 +190,12 @@ extension ExecutableConfigurationFile {
                     documents.operations.variables.conformances = conformances
                 }
             }
-            if let responseData = operations.responseData {
-                if let immutable = responseData.immutable {
-                    documents.operations.responseData.immutable = immutable
-                }
-                if let conformances = responseData.conformances {
-                    documents.operations.responseData.conformances = conformances
-                }
+            if let conformances = operations.responseData?.conformances {
+                documents.operations.responseData.conformances = conformances
             }
         }
-        if let fragments = configuredDocuments.fragments {
-            if let immutable = fragments.immutable {
-                documents.fragments.immutable = immutable
-            }
-            if let conformances = fragments.conformances {
-                documents.fragments.conformances = conformances
-            }
+        if let conformances = configuredDocuments.fragments?.conformances {
+            documents.fragments.conformances = conformances
         }
         if let accessLevel = configuredDocuments.accessLevel {
             documents.accessLevel = try Self.option(accessLevel, name: "access level")
