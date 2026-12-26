@@ -7,9 +7,9 @@ func membershipKey(_ fragment: String) -> String {
 struct SelectionProjectionBuilder {
     private struct Expression {
         let source: String
-        var isThrowing = false
+        var checks: [String] = []
 
-        var attempted: String { (isThrowing ? "try " : "") + source }
+        var condition: String { checks.joined(separator: " && ") }
     }
 
     private static let lineLimit = 100
@@ -48,23 +48,16 @@ struct SelectionProjectionBuilder {
             prefix: optional ? "self." : "",
             depth: 1
         )
-        if value.isThrowing {
-            guard optional else {
-                throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
-            }
-            let error = configuration.output.typeNames.shadowing(source.keys)[.decodingError]
-            lines += [
-                indent + "func required<T>(_ value: T?) throws -> T {",
-                indent + indent +
-                    "guard let value else { throw \(error).dataCorrupted(.init(codingPath: [], debugDescription: \"Missing field\")) }",
-                indent + indent + "return value",
-                indent + "}",
-            ]
+        if !value.checks.isEmpty, !optional {
+            throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
+        }
+        for check in value.checks {
+            lines += (indent + "guard " + check + " else { return nil }").components(separatedBy: "\n")
         }
         if !optional, !value.source.contains("\n"), lines[0].count + value.source.count + 3 <= Self.lineLimit {
             lines[0] += " " + value.source + " }"
         } else {
-            let statement = optional ? (value.isThrowing ? "return try? " : "return ") : ""
+            let statement = optional ? "return " : ""
             lines += (indent + statement + value.source).components(separatedBy: "\n")
             lines.append("}")
         }
@@ -75,7 +68,7 @@ struct SelectionProjectionBuilder {
     func commonField(_ key: String, target: ResolvedField, source: ResolvedField, optional: Bool) throws -> String {
         let projected = optional ? target.asOptional().type : target.type
         let result = try project(projected, from: source.type, value: "value." + identifier(key), depth: 2)
-        guard !result.isThrowing else {
+        guard result.checks.isEmpty else {
             throw Codegen.Error(description: "Cannot guarantee common selection for \(key)")
         }
         return result.source
@@ -94,7 +87,7 @@ struct SelectionProjectionBuilder {
         if payload?.typename != nil { fields.removeValue(forKey: "__typename") }
         let value = try construct(fields, from: source, prefix: prefix, depth: depth, payload: payload, sourceCase: sourceCase)
         guard let payload else { return value }
-        return Expression(source: ".\(payload.caseName)(\(value.source))", isThrowing: value.isThrowing)
+        return Expression(source: ".\(payload.caseName)(\(value.source))", checks: value.checks)
     }
 
     private func construct(
@@ -107,7 +100,7 @@ struct SelectionProjectionBuilder {
     ) throws -> Expression {
         let space = String(repeating: indent, count: depth)
         var arguments: [String] = []
-        var isThrowing = false
+        var checks: [String] = []
         for (key, selection) in target {
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
@@ -133,24 +126,37 @@ struct SelectionProjectionBuilder {
                 let input = prefix + property
                 let output: String
                 if availability != .always, condition == .always, !field.type.isOptional {
-                    isThrowing = true
-                    output = "required(\(input))"
+                    // Same-module memberwise construction can bypass decoding. Bind direct fields
+                    // and check nested values in the same branch before reading immutable storage.
+                    if prefix == "self." {
+                        output = "__required_" + key
+                        checks.append("let \(output) = \(input)")
+                    } else {
+                        checks.append(input + " != nil")
+                        output = input + "!"
+                    }
                 } else {
                     output = input
                 }
                 let type = availability == .always || condition == .always ? field.type : field.asOptional().type
                 let value = try project(type, from: stored.type, value: output, depth: depth + 1)
-                isThrowing = isThrowing || value.isThrowing
+                var nestedChecks = value.checks
                 var argument = value.source
                 if let fragmentScope, condition != .always {
                     // A sibling may supply the value even when this fragment skipped it.
                     let path = fieldMembershipPath(fragment: fragmentScope, key: key)
                     switch source[path]?.condition {
                     case .always: break
-                    case .never, nil: argument = "nil"
-                    default: argument = "\(prefix)\(membershipKey(path)) ? \(argument) : nil"
+                    case .never, nil:
+                        argument = "nil"
+                        nestedChecks = []
+                    default:
+                        let selected = prefix + membershipKey(path)
+                        argument = "\(selected) ? \(argument) : nil"
+                        if !nestedChecks.isEmpty { nestedChecks = ["(!\(selected) || (\(value.condition)))"] }
                     }
                 }
+                checks += nestedChecks
                 arguments.append("\(label): \(argument)")
             }
         }
@@ -167,11 +173,11 @@ struct SelectionProjectionBuilder {
         }
         let compact = ".init(" + arguments.joined(separator: ", ") + ")"
         if compact.count <= Self.lineLimit, !compact.contains("\n") {
-            return Expression(source: compact, isThrowing: isThrowing)
+            return Expression(source: compact, checks: checks)
         }
         return Expression(
             source: ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")",
-            isThrowing: isThrowing
+            checks: checks
         )
     }
 
@@ -191,9 +197,11 @@ struct SelectionProjectionBuilder {
                 return try projectPayload(fields, from: stored, sourceCase: nil, prefix: value + ".", depth: depth)
             }
             let space = String(repeating: indent, count: depth)
-            // Evaluate a potentially throwing field access under the projection's outer try.
-            var lines = ["{ [selection = \(value)] in", space + indent + "switch selection {"]
-            var isThrowing = false
+            let start = ["{ [selection = \(value)] in", space + indent + "switch selection {"]
+            let end = [space + indent + "}", space + "}()"]
+            var lines = start
+            var validation = start
+            var needsCheck = false
             for payload in cases {
                 let expression = try projectPayload(
                     fields,
@@ -202,22 +210,30 @@ struct SelectionProjectionBuilder {
                     prefix: "item\(depth).",
                     depth: depth + 2
                 )
-                lines.append(space + indent + "case .\(payload.caseName)(let item\(depth)):")
-                lines.append(space + indent + indent + "return " + expression.attempted)
-                isThrowing = isThrowing || expression.isThrowing
+                let branch = space + indent + "case .\(payload.caseName)(let item\(depth)):"
+                let statement = space + indent + indent + "return "
+                lines += [branch, statement + expression.source]
+                needsCheck = needsCheck || !expression.checks.isEmpty
+                validation += [
+                    expression.checks.isEmpty ? space + indent + "case .\(payload.caseName):" : branch,
+                    statement + (expression.checks.isEmpty ? "true" : expression.condition),
+                ]
             }
             return Expression(
-                source: (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n"),
-                isThrowing: isThrowing
+                source: (lines + end).joined(separator: "\n"),
+                checks: needsCheck ? ["(" + (validation + end).joined(separator: "\n") + ")"] : []
             )
         case .list(let inner), .optional(let inner):
             let variable = "item\(depth)"
             let space = String(repeating: indent, count: depth)
             let mapped = try project(inner, from: source, value: variable, depth: depth + 1)
-            return Expression(
-                source: "\(value).map { \(variable) in\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
-                isThrowing: mapped.isThrowing
-            )
+            let source = "\(value).map { \(variable) in\n\(space)\(indent)\(mapped.source)\n\(space)}"
+            guard !mapped.checks.isEmpty else { return Expression(source: source) }
+            let predicate = "{ \(variable) in \(mapped.condition) }"
+            if case .list = target {
+                return Expression(source: source, checks: ["\(value).allSatisfy(\(predicate))"])
+            }
+            return Expression(source: source, checks: ["\(value).map(\(predicate)) != false"])
         }
     }
 }

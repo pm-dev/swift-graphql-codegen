@@ -127,6 +127,10 @@ query Directory {
   }
 }
 
+query ConditionalNames($show: Boolean!) {
+  viewer { ...Identifiers ...Names @include(if: $show) }
+}
+
 fragment Names on Viewer {
   parent { name }
   contacts { name }
