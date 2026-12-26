@@ -281,7 +281,8 @@ When selections of the same object merge, fields contributed only by a condition
 can be absent. Fields selected on every path remain required when the schema requires them.
 See [fragment requirements](Limitations.md#fragments-that-depend-on-a-concrete-type) for the fields codegen adds to the operation document.
 
-When a named fragment depends on a variable in `@include` or `@skip`, the generated operation
+When a named fragment spread or a field inside a named fragment depends on a variable in
+`@include` or `@skip`, the generated operation
 provides a `responseDecodingContext` with the effective Boolean values, including defaults.
 The HTTP decoder uses this context automatically. If you use a custom decoder, pass the
 context in `decoder.userInfo[.graphQLResponseDecodingContext]`.

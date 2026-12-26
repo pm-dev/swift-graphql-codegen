@@ -30,7 +30,9 @@ endpoint or a saved introspection response as the schema source. Codegen rejects
 ### Fragments that depend on a concrete type
 
 Codegen adds an unconditional, unaliased `__typename` where the response distinguishes concrete types.
-It adds aliases such as `__matchesNamed: __typename` for server-determined interface or union membership.
+For inline and named fragments that depend on interface or union membership, codegen adds aliases such as
+`__matchesNamed: __typename`. The server returns the alias only when the type matches, including for types
+added after code generation.
 Regenerate persisted operation manifests when these additions change an operation document.
 
 ### Duplicate fragment names or properties

@@ -34,6 +34,17 @@ query Friends($hide: Boolean!) {
   viewer { friends { id } }
 }
 
+query FriendList($show: Boolean!, $list: Boolean! = true) {
+  viewer {
+    friends { id }
+    ...FriendNames @include(if: $show)
+  }
+}
+
+fragment FriendNames on Viewer {
+  friends @include(if: $list) { displayName: name }
+}
+
 query Details($show: Boolean! = true) {
   viewer {
     id @skip(if: false)
@@ -185,6 +196,24 @@ query OptionalCrew($show: Boolean!) {
 query ConditionalRoster($show: Boolean!) {
   heroes { id }
   ...Roster @include(if: $show)
+}
+
+query SharedHeroFields($show: Boolean!) {
+  heroes {
+    name
+    ... on Human { height }
+    ... on Droid { serialNumber }
+    ...PilotName
+    ...HumanHeight
+  }
+}
+
+fragment PilotName on Character {
+  ... on Pilot { name @include(if: $show) }
+}
+
+fragment HumanHeight on Character {
+  ... on Human { height @include(if: $show) }
 }
 
 query Crew {

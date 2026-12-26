@@ -51,6 +51,10 @@ extension ResolvedSelectionSet {
             case .field(var field, let condition):
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
+                if condition != .always, condition != .never {
+                    let path = fieldMembershipPath(fragment: fragment, key: key)
+                    result[path] = .membership(path, condition: condition)
+                }
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 guard condition != .always else { continue }
                 let path = fragment + "." + name
@@ -59,4 +63,9 @@ extension ResolvedSelectionSet {
         }
         return result
     }
+}
+
+/// An empty component distinguishes a response key from a nested spread with the same name.
+func fieldMembershipPath(fragment: String, key: String) -> String {
+    fragment + ".." + key
 }

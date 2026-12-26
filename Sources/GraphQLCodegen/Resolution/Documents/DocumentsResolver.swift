@@ -76,14 +76,14 @@ struct DocumentsResolver {
                     let merged = try expansion.resolve(selectionSet)
                     // An unconditional sibling can satisfy the same response key without
                     // satisfying a directive inside a separately decoded fragment.
-                    var variables = fragmentDirectiveVariableNames(in: selectionSet)
+                    var variables = fragmentDirectiveVariableNames(in: merged)
                     let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
                             throw Codegen.Error(description: "Unable to resolve fragment \(name)")
                         }
-                        variables.formUnion(fragmentDirectiveVariableNames(in: resolved.resolvedSelectionSet))
+                        variables.formUnion(fragmentDirectiveVariableNames(in: try expansion.resolve(name)))
                         return resolved.sourceText
                     }
                     // Each definition ends in a closing brace, so minified

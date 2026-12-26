@@ -7,7 +7,6 @@ struct FieldResolver {
     let schemaCoordinate: SchemaCoordinate
     let documents: Documents
     let markers: FragmentMarkers
-    let hasAbstractAncestor: Bool
     let fragmentDirectives: SelectionCondition
 
     func resolve() throws -> ResolvedField {
@@ -59,7 +58,6 @@ struct FieldResolver {
                 schema: schema,
                 documents: documents,
                 markers: markers,
-                hasAbstractAncestor: hasAbstractAncestor,
                 inheritedDirectives: fragmentDirectives
             ).resolve()
         )
