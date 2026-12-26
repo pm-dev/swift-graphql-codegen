@@ -243,6 +243,54 @@ struct ResponseSelectionTests {
     }
 
     @Test
+    func rejectsInconsistentMemberwiseProjections() {
+        let viewer = DetailsQuery.Data.Viewer(id: "1", __hasCompanionDetails: true, name: nil)
+        #expect(viewer.__asCompanionDetails == nil)
+
+        let list = FriendListQuery.Data.Viewer(
+            friends: [.init(id: "1", displayName: "Leia"), .init(id: "2", displayName: nil)],
+            __hasFriendNames: true,
+            __path11_FriendNames0_7_friends: true
+        )
+        #expect(list.__asFriendNames == nil)
+
+        let roster = ConditionalRosterQuery.Data(
+            heroes: [.other(.init(id: "1", __hasCrewMember: true, name: "Leia", __typename: nil))],
+            __hasRoster: true
+        )
+        #expect(roster.__asRoster == nil)
+    }
+
+    @Test
+    func checksOnlyNonNullContactsInSelectedFragments() throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalNamesQuery(show: true).responseDecodingContext
+        let json = Data(#"{"viewer":{"parent":null,"contacts":[null,{"id":"1","name":"Leia"}]}}"#.utf8)
+        let viewer = try decoder.decode(ConditionalNamesQuery.Data.self, from: json).viewer
+        let contacts = try #require(viewer.__asNames?.contacts)
+        #expect(contacts.map { $0?.name } == [nil, "Leia"])
+
+        let invalid = ConditionalNamesQuery.Data.Viewer(
+            parent: nil,
+            contacts: [nil, .init(id: "1", name: nil)],
+            __hasNames: true
+        )
+        #expect(invalid.__asNames == nil)
+    }
+
+    @Test
+    func requiresEverySelectedFriendName() {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
+        for friend in [#"{"id":"2"}"#, #"{"id":"2","displayName":null}"#] {
+            let json = Data("""
+            {"viewer":{"friends":[{"id":"1","displayName":"Leia"},\(friend)]}}
+            """.utf8)
+            #expect(throws: DecodingError.self) { try decoder.decode(FriendListQuery.Data.self, from: json) }
+        }
+    }
+
+    @Test
     func projectsOnlyTheFriendsSelectedByTheFragment() throws {
         let decoder = JSONDecoder()
         let ids = Data(#"{"viewer":{"friends":[{"id":"1"},{"id":"2"}]}}"#.utf8)

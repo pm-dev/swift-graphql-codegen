@@ -27,7 +27,7 @@ struct ScalarMappingTests {
         #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
         #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
         #expect(output.contains("throw Swift.DecodingError.dataCorrupted(Swift.DecodingError.Context("))
-        #expect(output.contains("guard let value else { throw Swift.DecodingError.dataCorrupted("))
+        #expect(output.contains("guard let __required_name = self.name else { return nil }"))
     }
 
     @Test
