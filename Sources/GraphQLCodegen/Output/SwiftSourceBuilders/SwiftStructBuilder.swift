@@ -1,6 +1,6 @@
 struct SwiftStructBuilder: SwiftTypeBuildable {
     enum PropertyValue {
-        case unassigned(type: String, initialized: Initialized?)
+        case unassigned(type: String, initialized: Initialized? = nil)
         case assigned(String, type: String?)
         case computed(String, type: String)
 

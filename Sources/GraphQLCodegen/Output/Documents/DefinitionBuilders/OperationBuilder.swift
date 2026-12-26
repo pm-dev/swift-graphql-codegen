@@ -242,7 +242,7 @@ struct OperationBuilder {
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
                 name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil)
+                value: .unassigned(type: variableDefinition.typeName(using: types))
             )
         }
         operationStruct.addNestedType(variablesStruct.builder)

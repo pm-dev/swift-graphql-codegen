@@ -24,8 +24,6 @@ extension SwiftStructBuilder {
             projections.append(["\(access)var __typename: \(types[.string]) { \"\(typename)\" }"])
         }
 
-        let initialized: PropertyValue.Initialized? = configuration.output.documents
-            .memberwiseInitializer ? .direct(defaultValue: nil) : nil
         let hasNonnilTypenameField = selectionSet["__typename"]?.condition == .always
         for (responseKey, selection) in selectionSet {
             switch selection {
@@ -38,15 +36,12 @@ extension SwiftStructBuilder {
                     isStatic: false,
                     immutable: models.immutable || responseKey == "__typename",
                     name: responseKey,
-                    value: .unassigned(
-                        type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted(),
-                        initialized: initialized
-                    ),
+                    value: .unassigned(type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted()),
                     separated: field.description?.isEmpty == false || field.deprecation != nil
                 )
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 if condition != .always {
-                    addMembershipProperty(membershipKey(name), type: types[.bool], initialized: initialized)
+                    addMembershipProperty(membershipKey(name), type: types[.bool])
                 }
                 guard case .fragmentSpread = selection else { continue }
                 guard let target = models.context.fragments[name] else {
@@ -76,7 +71,7 @@ extension SwiftStructBuilder {
         let preserveMarkers = configuration.output.documents.preservesMarkers(for: conformances)
         if preserveMarkers {
             for marker in typePlan.markerKeys {
-                addMembershipProperty(marker, type: types[.string] + "?", initialized: initialized)
+                addMembershipProperty(marker, type: types[.string] + "?")
             }
         }
         addComputedProperties(projections)
@@ -106,7 +101,7 @@ extension SwiftStructBuilder {
         }
     }
 
-    private mutating func addMembershipProperty(_ name: String, type: String, initialized: PropertyValue.Initialized?) {
+    private mutating func addMembershipProperty(_ name: String, type: String) {
         addProperty(
             description: nil,
             deprecation: nil,
@@ -114,7 +109,7 @@ extension SwiftStructBuilder {
             isStatic: false,
             immutable: true,
             name: name,
-            value: .unassigned(type: type, initialized: initialized),
+            value: .unassigned(type: type),
             separated: false
         )
     }
