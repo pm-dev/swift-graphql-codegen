@@ -13,12 +13,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  linux:
-    # SwiftLint 0.65.1 requires libxml2.so.2, which Ubuntu 26.04 lacks.
-    runs-on: ubuntu-24.04
+  graphql-bundle:
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      MISE_ENABLE_TOOLS: swiftformat,swiftlint
 
     steps:
       - uses: actions/checkout@v7
@@ -44,6 +41,18 @@ jobs:
             exit 1
           fi
 
+  format-and-lint:
+    # SwiftLint 0.65.1 requires libxml2.so.2, which Ubuntu 26.04 lacks.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MISE_ENABLE_TOOLS: swiftformat,swiftlint
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: jdx/mise-action@v5
         with:
           add_shims_to_path: false
@@ -57,13 +66,7 @@ jobs:
       - name: Lint
         run: mise run lint
 
-      - name: Check Star Wars server
-        working-directory: StarwarsExample/server
-        run: |
-          npm ci
-          npm run check
-
-  macos:
+  build-and-test:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -101,3 +104,27 @@ jobs:
         run: |
           swift run --package-path StarwarsExample/client-swift-api/Packages/GraphQL Codegen
           git diff --exit-code -- StarwarsExample/server/src/registered-operations.generated.json
+
+  starwars-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: StarwarsExample/server
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: StarwarsExample/server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check server
+        run: npm run check
