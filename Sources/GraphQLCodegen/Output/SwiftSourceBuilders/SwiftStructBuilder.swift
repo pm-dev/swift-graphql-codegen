@@ -53,9 +53,12 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         var declarationLine = "\(isPublic ? "public " : "")\(isStatic ? "static " : "")\(creator) \(safeName)"
         switch value {
         case .computed(let value, type: let type):
-            declarationLine.append(": \(type)")
-            for line in declarationLine.addingDefaultValue(value, isComputed: true) {
-                builder.addLine(line)
+            if value.contains("\n") {
+                builder.addLine("\(declarationLine): \(type) {")
+                for line in value.components(separatedBy: "\n") { builder.addLine(line) }
+                builder.addLine("}")
+            } else {
+                builder.addLine("\(declarationLine): \(type) { \(value) }")
             }
         case .assigned(let value, let type):
             if let type {
@@ -122,28 +125,8 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
 }
 
 extension String {
-    fileprivate func addingDefaultValue(_ defaultValue: String?, isComputed: Bool = false) -> [String] {
+    fileprivate func addingDefaultValue(_ defaultValue: String?) -> [String] {
         guard let defaultValue else { return [self] }
-        var lines: [String] = []
-        let allLines = defaultValue.components(separatedBy: "\n")
-        for (idx, ln) in allLines.enumerated() {
-            let line: String =
-                if idx == 0 {
-                    "\(self) \(isComputed ? "{" : "=") \(ln)"
-                } else {
-                    ln
-                }
-            if isComputed, idx == allLines.count - 1 {
-                if allLines.count <= 1 {
-                    lines.append(line + " }")
-                } else {
-                    lines.append(line)
-                    lines.append("}")
-                }
-            } else {
-                lines.append(line)
-            }
-        }
-        return lines
+        return "\(self) = \(defaultValue)".components(separatedBy: "\n")
     }
 }

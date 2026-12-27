@@ -109,10 +109,10 @@ struct OperationBuilder {
     private func addResponseDecodingContextProperty(to operationStruct: inout SwiftStructBuilder) {
         guard resolvedOperation.requiresResponseDecodingContext else { return }
         let directiveVariables = (operation.ast.variableDefinitions ?? []).filter { definition in
-            resolvedOperation.fragmentDirectiveVariableNames.contains(definition.variable.name.value)
+            resolvedOperation.directiveVariableNames.contains(definition.variable.name.value)
         }
         operationStruct.addProperty(
-            description: "Effective Boolean variables used to decode conditional fragment spreads.",
+            description: "Effective Boolean variables used to decode conditional selections.",
             deprecation: nil,
             isPublic: isPublic,
             isStatic: false,
@@ -125,52 +125,36 @@ struct OperationBuilder {
     }
 
     private func responseDecodingContextSource(for directiveVariables: [GraphQLAST.VariableDefinition]) -> String {
-        let hasOnlyRequiredVariables = directiveVariables.allSatisfy { variable in
-            guard case .name("Boolean") = variable.type.typeName else { return false }
-            return variable.defaultValue == nil
-        }
-        if hasOnlyRequiredVariables {
-            let entries = directiveVariables.map { variable in
-                let name = variable.variable.name.value
-                return "\(SwiftSource(value: name).singleLineStringLiteral): variables.\(identifier(name))"
-            }
-            return "GraphQLResponseDecodingContext(directiveVariables: [\(entries.joined(separator: ", "))])"
-        }
-        let indentation = configuration.output.indentation.string
-        var lines = [
-            "GraphQLResponseDecodingContext(directiveVariables: {",
-            "\(indentation)var directiveVariables: [\(types[.string]): \(types[.bool])] = [:]",
-        ]
+        var entries: [String] = []
+        var assignments: [String] = []
         for variable in directiveVariables {
             let name = variable.variable.name.value
             let key = SwiftSource(value: name).singleLineStringLiteral
             let value = "variables.\(identifier(name))"
-            switch variable.type.typeName {
-            case .name("Boolean"):
-                if let defaultValue = variable.defaultValue {
-                    lines.append("\(indentation)switch \(value) {")
-                    lines.append("\(indentation)case .useDefault: directiveVariables[\(key)] = \(defaultValue.description)")
-                    lines.append("\(indentation)case .value(let value): directiveVariables[\(key)] = value")
-                    lines.append("\(indentation)}")
-                } else {
-                    lines.append("\(indentation)directiveVariables[\(key)] = \(value)")
-                }
-            case .optional(.name("Boolean")):
-                lines.append("\(indentation)switch \(value) {")
-                if case .boolean(let defaultValue)? = variable.defaultValue {
-                    lines.append("\(indentation)case .none: directiveVariables[\(key)] = \(defaultValue.value)")
-                } else {
-                    lines.append("\(indentation)case .none: break")
-                }
-                lines.append("\(indentation)case .some(.null): break")
-                lines.append("\(indentation)case .some(.value(let value)): directiveVariables[\(key)] = value")
-                lines.append("\(indentation)}")
-            default: break
+            guard let defaultValue = variable.defaultValue else {
+                entries.append("\(key): \(value)")
+                continue
             }
+
+            assignments.append("values[\(key)] = switch \(value) {")
+            if case .optional = variable.type.typeName {
+                assignments.append("case .none: \(defaultValue.description)")
+                assignments.append("case .some(.null): nil")
+                assignments.append("case .some(.value(let value)): value")
+            } else {
+                assignments.append("case .useDefault: \(defaultValue.description)")
+                assignments.append("case .value(let value): value")
+            }
+            assignments.append("}")
         }
-        lines.append("\(indentation)return directiveVariables")
-        lines.append("}())")
-        return lines.joined(separator: "\n")
+
+        let literal = entries.isEmpty ? "[:]" : "[\(entries.joined(separator: ", "))]"
+        if assignments.isEmpty {
+            return "GraphQLResponseDecodingContext(directiveVariables: \(literal))"
+        }
+        let lines = ["var values: [\(types[.string]): \(types[.bool])] = \(literal)"] + assignments
+            + ["return .init(directiveVariables: values)"]
+        return lines.map { configuration.output.indentation.string + $0 }.joined(separator: "\n")
     }
 
     private func addVariables(to operationStruct: inout SwiftStructBuilder) {

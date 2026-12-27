@@ -26,9 +26,8 @@ struct ScalarMappingTests {
         }
         #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
         #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
-        #expect(output.contains("throw Swift.DecodingError.dataCorrupted(Swift.DecodingError.Context("))
+        #expect(output.contains(#"try decoder.graphQLDirectiveVariable("show")"#))
         #expect(output.contains("guard let value else { throw Swift.DecodingError.dataCorrupted("))
-        #expect(output.contains("if __hasDetails, __asDetails == nil { throw Swift.DecodingError.dataCorrupted("))
     }
 
     @Test

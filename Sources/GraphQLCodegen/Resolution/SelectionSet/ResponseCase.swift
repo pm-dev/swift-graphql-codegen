@@ -23,8 +23,10 @@ extension ResolvedSelectionSet {
         var selections = Array(fallback.selection.values)
         for payload in cases.dropLast() {
             for (key, item) in payload.selection {
-                // Shared child models are already covered by the fallback.
-                if case .field = item, !payload.specializedFields.contains(key), fallback.selection[key] != nil { continue }
+                // A shared field can still depend on an ancestor in just one case.
+                if case .field = item,
+                   !payload.specializedFields.contains(key),
+                   fallback.selection[key]?.condition == item.condition { continue }
                 selections.append(item)
             }
         }
@@ -90,10 +92,11 @@ extension ResolvedSelectionSet {
     }
 
     private func dependsOnParent(at depth: Int) -> Bool {
-        values.contains { item in
-            if item.condition.dependsOnAncestor(levelsUp: depth) { return true }
+        let matches = { (levelsUp: Int) in levelsUp == depth }
+        return values.contains { item in
+            if item.condition.dependsOnAncestor(matching: matches) { return true }
             guard case .field(let field, _) = item else { return false }
-            if field.refinements.values.contains(where: { $0.dependsOnAncestor(levelsUp: depth) }) { return true }
+            if field.refinements.values.contains(where: { $0.dependsOnAncestor(matching: matches) }) { return true }
             return field.type.unwrappedMap()?.dependsOnParent(at: depth + 1) == true
         }
     }

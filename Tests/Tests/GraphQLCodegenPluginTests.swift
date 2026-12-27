@@ -102,15 +102,21 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
-    func decodesNestedTypesShadowedByTheirOwnOrSiblingProperties() throws {
+    func decodesShadowedNestedTypesAndDecodingContext() throws {
         let json = Data("""
         {
-          "Profile": {"Friends":[{"id":"1"}],"peers":[{"id":"2"}],"Peers":"3","name":"Leia"},
+          "Profile": {
+            "Friends":[{"id":"1"}],"peers":[{"id":"2"}],"Peers":"3","name":"Leia",
+            "graphQLResponseDecodingContext":{"id":"6"}
+          },
           "viewer": {"id":"4"},
           "other": {"id":"5"}
         }
         """.utf8)
-        let viewer = try JSONDecoder().decode(ShadowedResponseTypesQuery.Data.self, from: json).Profile
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = ShadowedResponseTypesQuery(show: true).responseDecodingContext
+        let viewer = try decoder.decode(ShadowedResponseTypesQuery.Data.self, from: json).Profile
+        #expect(viewer.graphQLResponseDecodingContext?.id == "6")
         #expect(viewer.Friends.first?.id == "1")
         #expect(viewer.peers.first?.id == "2")
         #expect(viewer.Peers == "3")

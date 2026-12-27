@@ -82,7 +82,7 @@ struct GraphQLResponseWriter: SupportOutput {
     private func directiveContext() -> String {
         guard decodingRequirements.directiveVariables else { return "" }
         return """
-        /// Carries the effective Boolean operation variables needed to decode conditional fragment spreads.
+        /// Carries the effective Boolean operation variables needed to decode conditional selections.
         \(accessLevel)struct GraphQLResponseDecodingContext: \(types[.sendable]) {
             \(accessLevel)let directiveVariables: [\(types[.string]): \(types[.bool])]
 
@@ -97,6 +97,20 @@ struct GraphQLResponseWriter: SupportOutput {
             \(accessLevel)static let graphQLResponseDecodingContext = \(types[.codingUserInfoKey])(
                 rawValue: "GraphQLResponseDecodingContext"
             )!
+        }
+
+        extension \(types[.decoder]) {
+            /// Reads an effective Boolean variable required by an @include or @skip directive.
+            \(accessLevel)func graphQLDirectiveVariable(_ name: \(types[.string])) throws -> \(types[.bool]) {
+                guard let context = userInfo[.graphQLResponseDecodingContext] as? GraphQLResponseDecodingContext,
+                      let value = context.directiveVariables[name] else {
+                    throw \(types[.decodingError]).dataCorrupted(.init(
+                        codingPath: codingPath,
+                        debugDescription: "Missing GraphQL directive variable $\\(name)."
+                    ))
+                }
+                return value
+            }
         }
 
 

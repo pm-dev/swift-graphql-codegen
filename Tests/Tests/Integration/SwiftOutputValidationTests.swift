@@ -113,13 +113,13 @@ struct SwiftOutputValidationTests {
         #expect(output.contains("__asAvatar: __AvatarFragment"))
     }
 
-    @Test
-    func rejectsResponseKeyThatConflictsWithCodingKeys() async {
+    @Test(arguments: ["codingKeys: viewer { name }", "CodingKeys: __typename"])
+    func rejectsResponseKeyThatConflictsWithCodingKeys(selection: String) async {
         await expectCodegenError(containing: "conflicts with a generated Swift type name") {
             try await CodegenFixture.generate(
                 document: """
                 query Viewer {
-                  codingKeys: viewer { name }
+                  \(selection)
                 }
                 """,
                 schema: """

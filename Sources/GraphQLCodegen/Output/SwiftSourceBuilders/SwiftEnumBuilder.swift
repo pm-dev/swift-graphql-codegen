@@ -7,7 +7,7 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
         isPublic: Bool,
         name: String,
         conformances: [String],
-        generateAllCases: Bool = false,
+        generateAllCases: Bool,
     ) {
         self.builder = SwiftTypeBuilder(
             description: description,
