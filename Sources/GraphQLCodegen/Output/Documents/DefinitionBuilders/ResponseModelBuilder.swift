@@ -26,7 +26,6 @@ enum SelectionSetError: Error {
 struct ResponseModelBuilder {
     let context: DocumentContext
     var configuration: Configuration
-    let immutable: Bool
     let conformances: OrderedSet<String>
 
     var isPublic: Bool { configuration.output.documents.accessLevel == .public }

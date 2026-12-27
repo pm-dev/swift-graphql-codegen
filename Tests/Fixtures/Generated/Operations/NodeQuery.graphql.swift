@@ -111,9 +111,9 @@ struct NodeQuery: GraphQLQuery {
 }
 
 struct Person: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var email: String
+    let id: ID
+    let name: String
+    let email: String
 
     var __asEntityFields: EntityFields { .init(id: id, name: name) }
 }
@@ -121,10 +121,10 @@ struct Person: Decodable, Sendable, Hashable {
 typealias __PersonFragment = Person
 
 struct Service: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var purpose: String?
-    var owner: String?
+    let id: ID
+    let name: String
+    let purpose: String?
+    let owner: String?
 
     var __asEntityFields: EntityFields { .init(id: id, name: name) }
 }
@@ -132,8 +132,8 @@ struct Service: Decodable, Sendable, Hashable {
 typealias __ServiceFragment = Service
 
 struct EntityFields: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
+    let id: ID
+    let name: String
 }
 
 extension NodeQuery.Data.Node {

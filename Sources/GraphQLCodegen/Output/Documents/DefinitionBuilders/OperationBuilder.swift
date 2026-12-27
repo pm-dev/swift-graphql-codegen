@@ -100,7 +100,6 @@ struct OperationBuilder {
             deprecation: nil,
             isPublic: isPublic,
             isStatic: false,
-            immutable: configuration.output.documents.operations.immutableExtensions,
             name: "extensions",
             value: .initialized(type: "[\(types[.string]): AnyEncodable]?", defaultValue: "nil"),
         )
@@ -179,7 +178,6 @@ struct OperationBuilder {
             deprecation: nil,
             isPublic: isPublic,
             isStatic: false,
-            immutable: configuration.output.documents.operations.immutableVariables,
             name: "variables",
             value: .unassigned(type: variablesType),
         )
@@ -201,7 +199,6 @@ struct OperationBuilder {
                 deprecation: nil,
                 isPublic: isPublic,
                 isStatic: false,
-                immutable: configuration.output.documents.operations.variables.immutable,
                 name: name,
                 value: .unassigned(type: type),
             )
@@ -225,7 +222,6 @@ struct OperationBuilder {
         let models = ResponseModelBuilder(
             context: context,
             configuration: configuration,
-            immutable: options.immutable,
             conformances: OrderedSet(options.conformances),
         )
         do {

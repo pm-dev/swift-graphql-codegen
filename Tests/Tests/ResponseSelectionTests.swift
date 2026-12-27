@@ -93,8 +93,8 @@ struct ResponseSelectionTests {
                      "contacts":[null,{"id":"3","name":"Han"}],"parent":{"id":"4","name":"Anakin"}}},
                    {"__typename":"Alien","companion":{"id":"2","contacts":[{"id":"5"}]}}]}
         """.utf8)
-        var data = try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: input)
-        guard case .human(var human) = data.heroes[0] else {
+        let data = try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: input)
+        guard case .human(let human) = data.heroes[0] else {
             Issue.record("Expected a human")
             return
         }
@@ -105,9 +105,6 @@ struct ResponseSelectionTests {
         #expect(human.__asHumanDetails.companion.contacts?.map { $0?.name } == [nil, "Han"])
         let name: String = human.companion.name
         #expect(name == "Leia")
-        human.companion.name = "Han"
-        data.heroes[0] = .human(human)
-        #expect(data.heroes[0].__asHumanDetails?.companion.name == "Han")
         #expect(data.heroes.map { $0.companion.id } == ["1", "2"])
         #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: JSONEncoder().encode(data)) == data)
     }
@@ -176,13 +173,7 @@ struct ResponseSelectionTests {
           {"__typename":"Wookiee","id":"7","name":"Tarfful","companion":{"id":"8"}}
         ]}
         """.utf8)
-        var data = try JSONDecoder().decode(CrewQuery.Data.self, from: json)
-        guard case .human(var updated) = data.heroes[0] else {
-            Issue.record("Expected a human")
-            return
-        }
-        updated.name = "Skywalker"
-        data.heroes[0] = .human(updated)
+        let data = try JSONDecoder().decode(CrewQuery.Data.self, from: json)
         guard case .human(let human) = data.heroes[0],
               case .human(let member) = data.__asRoster.heroes[0],
               case .other(let droid) = data.__asRoster.heroes[1] else {
@@ -203,17 +194,17 @@ struct ResponseSelectionTests {
         #expect(wookiee.__asPilotDetails == nil)
         #expect(alien.companion.__asCompanionDetails?.name == "Han")
         #expect(wookiee.companion.__asCompanionDetails == nil)
-        #expect(pilot.name == "Skywalker")
+        #expect(pilot.name == "Luke")
         #expect(pilot.name == member.name)
         #expect(pilot.name == human.__asCharacterDetails.name)
         #expect(droid.__typename == "Droid")
         #expect(data.heroes.map { $0.__asPilotDetails?.callSign } == ["Red Five", nil, "Falcon", nil])
-        #expect(data.__asRoster.heroes.map { $0.name } == ["Skywalker", "R2", "Chewie", "Tarfful"])
+        #expect(data.__asRoster.heroes.map { $0.name } == ["Luke", "R2", "Chewie", "Tarfful"])
         #expect(try JSONDecoder().decode(CrewQuery.Data.self, from: JSONEncoder().encode(data)) == data)
     }
 
     @Test
-    func concreteSelectionsShareMutableFieldsAndRoundTrip() throws {
+    func concreteSelectionsShareFieldsAndRoundTrip() throws {
         let json = Data("""
         {"heroes":[
           {"__typename":"Human","id":"1","name":"Leia","height":1.5},
@@ -221,21 +212,8 @@ struct ResponseSelectionTests {
           {"__typename":"Alien","id":"3","name":"E.T."}
         ]}
         """.utf8)
-        var data = try JSONDecoder().decode(HeroesQuery.Data.self, from: json)
-        for i in data.heroes.indices {
-            switch data.heroes[i] {
-            case .human(var human):
-                human.name += "!"
-                data.heroes[i] = .human(human)
-            case .droid(var droid):
-                droid.name += "!"
-                data.heroes[i] = .droid(droid)
-            case .other(var other):
-                other.name += "!"
-                data.heroes[i] = .other(other)
-            }
-            #expect(data.heroes[i].__asCharacterDetails.name == data.heroes[i].name)
-        }
+        let data = try JSONDecoder().decode(HeroesQuery.Data.self, from: json)
+        #expect(data.heroes.map { $0.__asCharacterDetails.name } == ["Leia", "R2", "E.T."])
         guard case .human(let human) = data.heroes[0],
               case .droid(let droid) = data.heroes[1],
               case .other(let other) = data.heroes[2] else {
@@ -246,7 +224,7 @@ struct ResponseSelectionTests {
         let fragment: Droid = droid.__asDroid
         #expect(height == 1.5)
         #expect(droid.serialNumber == "42")
-        #expect(fragment.name == "R2!")
+        #expect(fragment.name == "R2")
         #expect(data.heroes.map { $0.__asDroid } == [nil, fragment, nil])
         #expect(other.__typename == "Alien")
         let encoded = try JSONEncoder().encode(data)
@@ -254,16 +232,13 @@ struct ResponseSelectionTests {
     }
 
     @Test
-    func encodesMergedFieldsAndMembershipAfterMutation() throws {
+    func encodesMergedFieldsAndMembership() throws {
         let input = Data(#"{"results":[{"__typename":"Employee","__matchesNamed":"Employee","name":"Ada"}]}"#.utf8)
-        var response = try JSONDecoder().decode(SearchQuery.Data.self, from: input)
-        let snapshot = response.results[0].__asLabel
-        response.results[0].name = "Grace"
-        #expect(snapshot?.name == "Ada")
-        #expect(response.results[0].__asLabel?.name == "Grace")
+        let response = try JSONDecoder().decode(SearchQuery.Data.self, from: input)
+        #expect(response.results[0].__asLabel?.name == "Ada")
         let encoded = try JSONEncoder().encode(response)
         let fields = try JSONDecoder().decode([String: [[String: String]]].self, from: encoded)
-        #expect(fields["results"] == [["__typename": "Employee", "__matchesNamed": "Employee", "name": "Grace"]])
+        #expect(fields["results"] == [["__typename": "Employee", "__matchesNamed": "Employee", "name": "Ada"]])
         #expect(try JSONDecoder().decode(SearchQuery.Data.self, from: encoded) == response)
     }
 
@@ -277,7 +252,7 @@ struct ResponseSelectionTests {
 
         let skipped = FriendListQuery(show: true, list: .value(false))
         decoder.userInfo[.graphQLResponseDecodingContext] = skipped.responseDecodingContext
-        var partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        let partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
         let fragment = try #require(partial.viewer.__asFriendNames)
         #expect(fragment.friends == nil)
         #expect(partial.viewer.friends.map(\.id) == ["1", "2"])
@@ -287,17 +262,11 @@ struct ResponseSelectionTests {
         #expect(try #require(excluded.viewer.__asFriendNames).friends == nil)
 
         let names = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
-        partial.viewer.friends[0].displayName = "Leia"
-        partial.viewer.friends[1].displayName = "Han"
-        #expect(try #require(partial.viewer.__asFriendNames).friends == nil)
-
         decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
         let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
         #expect(included.viewer.__asFriendNames?.friends?.isEmpty == true)
-        var full = try decoder.decode(FriendListQuery.Data.self, from: names)
+        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
         #expect(full.viewer.__asFriendNames?.friends?.first?.displayName == "Leia")
-        full.viewer.friends[0].displayName = nil
-        #expect(full.viewer.__asFriendNames == nil)
     }
 
     @Test
