@@ -1,5 +1,4 @@
 import Foundation
-import OrderedCollections
 
 struct OperationBuilder {
     let context: DocumentContext
@@ -218,12 +217,7 @@ struct OperationBuilder {
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {
-        let options = configuration.output.documents.operations.responseData
-        let models = ResponseModelBuilder(
-            context: context,
-            configuration: configuration,
-            conformances: OrderedSet(options.conformances),
-        )
+        let models = ResponseModelBuilder(context: context, configuration: configuration)
         do {
             let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
             operationStruct.addNestedType(data)

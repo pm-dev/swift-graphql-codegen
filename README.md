@@ -61,10 +61,10 @@ struct HeroQuery: GraphQLQuery {
         let episode: Episode
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let hero: Hero
 
-        struct Hero: Decodable, Sendable, Hashable {
+        struct Hero: Codable, Sendable, Hashable {
             let id: ID
             let name: String
         }
@@ -293,7 +293,10 @@ when `subscriptionSupport` is disabled.
 - Choose Swift `Int` (default) or `Int32` for GraphQL’s `Int` scalar.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
-- Operation document minification and protocol conformances for operations, variables, responses, and named fragments.
+- Operation document minification and protocol conformances for operations and their variables.
+- Shared protocol conformances for responses and named fragments via `output.documents.modelConformances`.
+  Both always conform to `Decodable`. The default adds `Encodable`, `Sendable`, and `Hashable`.
+  To disable encoding for models that use decode-only custom scalars, pass `["Sendable", "Hashable"]`.
 - Optional `URLSession` networking, GET queries, and server-sent event (SSE) subscriptions.
 - [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for

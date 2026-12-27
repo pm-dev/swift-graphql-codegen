@@ -169,7 +169,7 @@ struct SwiftOutputValidationTests {
             type Viewer { name: String! }
             """,
         ) {
-            $0.output.documents.operations.responseData.conformances = [
+            $0.output.documents.modelConformances = [
                 "\(prefix)Decodable",
                 "JSONValue",
                 "@unchecked \(prefix)Sendable",
@@ -183,8 +183,7 @@ struct SwiftOutputValidationTests {
     func checksCodableAgainstTheSelectedResponseShape() async throws {
         let schema = "enum Status { ACTIVE } type Query { name: String! values: [Status!]! }"
         func configure(_ configuration: inout Configuration) {
-            configuration.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
-            configuration.output.documents.fragments.conformances = ["Codable", "Sendable"]
+            configuration.output.documents.modelConformances = ["Codable", "Sendable"]
         }
 
         try await CodegenFixture.generate(document: "query Viewer { values }", schema: schema, configure: configure)

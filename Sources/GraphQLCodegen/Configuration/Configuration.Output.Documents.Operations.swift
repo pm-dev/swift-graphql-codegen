@@ -11,25 +11,21 @@ extension Configuration.Output.Documents {
         ///   send only the hash. Changing the document text also changes its persisted operation identifier.
         ///   - conformances: A list of protocols each generated operation will conform to.
         ///   - variables: Options controlling generated code for the variables struct.
-        ///   - responseData: Options controlling generated code for the response "Data" struct.
         /// - Returns: A new `Operations` instance to be passed to the `Documents.documents` factory function.
         public static func operations(
             minifyDocument: Bool = false,
             conformances: [String] = [],
             variables: Variables = .variables(),
-            responseData: ResponseData = .responseData(),
         ) -> Operations {
             Operations(
                 minifyDocument: minifyDocument,
                 conformances: conformances,
                 variables: variables,
-                responseData: responseData,
             )
         }
 
         public var minifyDocument: Bool
         public var conformances: [String]
         public var variables: Variables
-        public var responseData: ResponseData
     }
 }

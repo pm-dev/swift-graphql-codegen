@@ -156,7 +156,6 @@ struct SelectionProjectionBuilder {
         if preserveMarkers {
             let plan = SelectionSetTypePlan(
                 selectionSet: target,
-                conformances: configuration.output.documents.fragments.conformances,
                 markerKeys: payload?.markerKeys ?? [],
             )
             for marker in plan.markerKeys {

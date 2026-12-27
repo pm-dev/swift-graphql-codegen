@@ -114,7 +114,7 @@ A field of type `[String]` still uses `GraphQLNullable` for its elements.
 The generator checks conformances only for operations it can execute over HTTP.
 Subscriptions count only when `subscriptionSupport` is enabled.
 
-- Response data needs `Decodable` and `Sendable`.
+- Response data always conforms to `Decodable`. Include `Sendable` in `output.documents.modelConformances` for HTTP.
 - If any of these operations declares variables, its variables type needs `Encodable` and `Sendable`.
 
 The generated protocols also accept handwritten operations. Supply `operationName` and `variables`

@@ -51,7 +51,7 @@ struct DefaultsQuery {
         let list: GraphQLHasDefault<[GraphQLNullable<Int>?]>
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let defaults: Int
     }
 }

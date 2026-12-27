@@ -188,33 +188,19 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func omitsDecodingContextWhenModelsHaveNoDecoders() async throws {
+    func preservesDecodingContextWithNoAdditionalModelConformances() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            subscription Hero($show: Boolean!) {
-              hero {
-                __typename
-                companion { id }
-                ... on Human { companion { ...Details @include(if: $show) } }
-              }
-            }
-            fragment Details on Viewer { name }
+            query Viewer($show: Boolean!) { name @include(if: $show) }
             """,
-            schema: """
-            type Query { version: String! }
-            type Subscription { hero: Character! }
-            interface Character { companion: Viewer! }
-            type Human implements Character { companion: Viewer! }
-            type Droid implements Character { companion: Viewer! }
-            type Viewer { id: ID!, name: String! }
-            """,
+            schema: "type Query { name: String! }",
             outputRelativePath: "Support/Support.swift",
         ) {
-            $0.output.documents.operations.responseData.conformances = []
-            $0.output.documents.fragments.conformances = []
+            $0.output.support.HTTPSupport = nil
+            $0.output.documents.modelConformances = []
         }
 
-        #expect(!output.contains("GraphQLResponseDecodingContext"))
+        #expect(output.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test

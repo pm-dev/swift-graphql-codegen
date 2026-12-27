@@ -91,14 +91,13 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
 
         struct Documents: Decodable, Sendable {
             struct Operations: Decodable, Sendable {
-                struct TypeOptions: Decodable, Sendable {
+                struct Variables: Decodable, Sendable {
                     let conformances: [String]?
                 }
 
                 let minifyDocument: Bool?
                 let conformances: [String]?
-                let variables: TypeOptions?
-                let responseData: TypeOptions?
+                let variables: Variables?
             }
 
             let directory: URL?
@@ -106,7 +105,7 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let includeHeader: Bool?
             let importedModules: [String]?
             let operations: Operations?
-            let fragments: Operations.TypeOptions?
+            let modelConformances: [String]?
             let accessLevel: String?
         }
 

@@ -30,10 +30,22 @@ struct ResponseModelBuilder {
 
     var isPublic: Bool { configuration.output.documents.accessLevel == .public }
 
+    init(context: DocumentContext, configuration: Configuration) {
+        self.context = context
+        self.configuration = configuration
+
+        var protocols = OrderedSet(configuration.output.documents.modelConformances)
+        if !protocols.includesDecodable {
+            let coding = protocols.remove("Encodable") == nil ? "Decodable" : "Codable"
+            protocols.insert(coding, at: 0)
+        }
+        self.conformances = protocols
+    }
+
     func build(name: String, description: String? = nil, selection: ResolvedSelectionSet) throws -> SwiftTypeBuilder {
         let cases = selection.responseCases
         if !cases.isEmpty {
-            let plan = SelectionSetTypePlan(selectionSet: selection, conformances: conformances)
+            let plan = SelectionSetTypePlan(selectionSet: selection)
             let nestedNames = cases.map(\.typeName) + plan.declarations.map(\.name.unescaped)
             var scoped = self
             scoped.configuration.output.typeNames.nested.formUnion(nestedNames)

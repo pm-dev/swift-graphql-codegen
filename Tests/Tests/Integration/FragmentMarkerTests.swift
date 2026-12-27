@@ -18,9 +18,7 @@ struct FragmentMarkerTests {
             type Human implements Character & Pilot { id: ID! name: String! height: Float! }
             type Droid implements Character { id: ID! serial: String! }
             """,
-        ) {
-            $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
-        }
+        )
         #expect(!output.contains("var name: String? {"))
         for type in ["Human", "Droid", "Other"] {
             let declaration = try #require(output.range(of: "struct \(type):"))

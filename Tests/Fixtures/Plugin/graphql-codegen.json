@@ -4,16 +4,6 @@
     "documentDirectories": ["."]
   },
   "output": {
-    "documents": {
-      "operations": {
-        "responseData": {
-          "conformances": ["Codable", "Sendable", "Hashable"]
-        }
-      },
-      "fragments": {
-        "conformances": ["Codable", "Sendable", "Hashable"]
-      }
-    },
     "schema": {
       "scalars": {
         "integerType": "int32",

@@ -28,51 +28,33 @@ struct SelectionSetTypePlan {
 
     let declarations: [Declaration]
     let fields: [ResolvedField]
-    let hasConditionalMembership: Bool
     let markerKeys: OrderedSet<String>
 
-    init<S: Sequence>(
+    init(
         selectionSet: ResolvedSelectionSet,
-        conformances: S,
         markerKeys: OrderedSet<String> = [],
-    ) where S.Element == String {
+    ) {
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
-        var hasConditionalMembership = false
         var markerKeys = markerKeys
         for (responseKey, selection) in selectionSet {
             markerKeys.formUnion(selection.markerKeys())
-            switch selection {
-            case .field(let field, _):
-                fields.append(field)
-                if field.type.unwrappedMap() != nil {
-                    declarations.append(
-                        Declaration(
-                            name: SwiftTypeIdentifier(capitalizing: responseKey),
-                            origin: .responseKey(responseKey),
-                        ),
-                    )
-                }
-            case .fragmentSpread(_, let condition), .membership(_, let condition):
-                if condition != .always {
-                    hasConditionalMembership = true
-                }
+            guard case .field(let field, _) = selection else { continue }
+            fields.append(field)
+            if field.type.unwrappedMap() != nil {
+                declarations.append(
+                    Declaration(
+                        name: SwiftTypeIdentifier(capitalizing: responseKey),
+                        origin: .responseKey(responseKey),
+                    ),
+                )
             }
         }
-        if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in
-            SwiftConformanceName(source: conformance).usesCodingKeys
-        }) {
+        if !fields.isEmpty || !markerKeys.isEmpty {
             declarations.append(Declaration(name: .codingKeys, origin: .codingKeys))
         }
         self.declarations = declarations
         self.fields = fields
-        self.hasConditionalMembership = hasConditionalMembership
         self.markerKeys = markerKeys
-    }
-}
-
-extension Configuration.Output.Documents {
-    func preservesMarkers(for conformances: OrderedSet<String>) -> Bool {
-        conformances.includesEncodable || fragments.conformances.includesEncodable
     }
 }

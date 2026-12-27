@@ -179,12 +179,9 @@ extension ExecutableConfigurationFile {
             if let conformances = operations.variables?.conformances {
                 documents.operations.variables.conformances = conformances
             }
-            if let conformances = operations.responseData?.conformances {
-                documents.operations.responseData.conformances = conformances
-            }
         }
-        if let conformances = configuredDocuments.fragments?.conformances {
-            documents.fragments.conformances = conformances
+        if let conformances = configuredDocuments.modelConformances {
+            documents.modelConformances = conformances
         }
         if let accessLevel = configuredDocuments.accessLevel {
             documents.accessLevel = try Self.option(accessLevel, name: "access level")
