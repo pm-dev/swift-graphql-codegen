@@ -42,6 +42,15 @@ query NestedSearch {
   }
 }
 
+query PilotFriends($show: Boolean!) {
+  heroes {
+    friend { __typename name @include(if: $show) }
+    ... on Pilot {
+      friend { ... on Human { name } }
+    }
+  }
+}
+
 query HeroResults {
   heroes {
     __typename

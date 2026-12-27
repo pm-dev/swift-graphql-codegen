@@ -5,7 +5,7 @@ struct ResolvedOperation {
     let operation: Document.Operation
     let documentText: String
     let resolvedSelectionSet: ResolvedSelectionSet
-    let fragmentDirectiveVariableNames: Set<String>
+    let directiveVariableNames: Set<String>
 
     var kind: GraphQLAST.OperationType { operation.ast.operation }
 
@@ -20,6 +20,6 @@ struct ResolvedOperation {
     }
 
     var requiresResponseDecodingContext: Bool {
-        !fragmentDirectiveVariableNames.isEmpty
+        !directiveVariableNames.isEmpty
     }
 }

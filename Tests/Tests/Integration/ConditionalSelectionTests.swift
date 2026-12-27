@@ -191,8 +191,7 @@ struct ConditionalSelectionTests {
     func preservesDecodingContextWithNoAdditionalModelConformances() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { ...Name @include(if: $show) }
-            fragment Name on Query { name }
+            query Viewer($show: Boolean!) { name @include(if: $show) }
             """,
             schema: "type Query { name: String! }",
             outputRelativePath: "Support/Support.swift",
@@ -231,7 +230,7 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func addsDecodingContextOnlyToOperationsWithConditionalNamedFragments() async throws {
+    func includesDirectiveVariablesForFieldsAndFragments() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             fragment ViewerFields on Viewer { name }
@@ -243,23 +242,25 @@ struct ConditionalSelectionTests {
               }
             }
 
-            query PlainViewer($includeName: Boolean!) {
+            query PlainViewer($includeName: Boolean!, $includeNickname: Boolean!) {
               viewer {
                 name @include(if: $includeName)
+                nickname @include(if: $includeNickname)
               }
             }
             """,
             schema: """
             type Query { viewer: Viewer! }
-            type Viewer { id: ID!, name: String! }
+            type Viewer { id: ID!, name: String!, nickname: String }
             """,
         )
 
         #expect(output.contains("struct ConditionalViewerQuery: GraphQLQuery"))
         #expect(output.contains("struct PlainViewerQuery: GraphQLQuery"))
-        #expect(output.components(separatedBy: "var responseDecodingContext:").count == 2)
+        #expect(output.contains("\"includeNickname\": variables.includeNickname"))
+        #expect(output.components(separatedBy: "var responseDecodingContext:").count == 3)
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
-        #expect(!output.contains("\"includeName\": variables.includeName"))
+        #expect(output.contains("\"includeName\": variables.includeName"))
     }
 
     @Test
@@ -287,9 +288,7 @@ struct ConditionalSelectionTests {
                 "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])",
             ),
         )
-        #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true
-        """))
+        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -314,9 +313,7 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
-        #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["hideDetails"] != true
-        """))
+        #expect(output.contains("__hasViewerFields = !__directive_hideDetails"))
     }
 
     @Test
@@ -340,9 +337,7 @@ struct ConditionalSelectionTests {
 
         #expect(output.contains("let viewer: Viewer"))
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
-        #expect(output.contains("""
-        __hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true
-        """))
+        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
     }
 
     @Test(arguments: ["__typename", ""])
@@ -376,7 +371,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
+        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -453,7 +448,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains(#"__hasViewerFields = fragmentDecodingContext.directiveVariables["includeDetails"] == true"#))
+        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -484,8 +479,8 @@ struct ConditionalSelectionTests {
 
         #expect(!output.contains("var name: String? {"))
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["includeHuman"] == true"#))
-        #expect(output.contains(#"__hasCharacterFields = fragmentDecodingContext.directiveVariables["hideDroid"] != true"#))
+        #expect(output.contains("__hasCharacterFields = __directive_includeHuman"))
+        #expect(output.contains("__hasCharacterFields = !__directive_hideDroid"))
     }
 
     @Test
@@ -507,8 +502,9 @@ struct ConditionalSelectionTests {
             """,
         )
 
-        #expect(output.contains("case .useDefault: directiveVariables[\"includeDetails\"] = true"))
-        #expect(output.contains("case .value(let value): directiveVariables[\"includeDetails\"] = value"))
+        #expect(output.contains(#"values["includeDetails"] = switch variables.includeDetails"#))
+        #expect(output.contains("case .useDefault: true"))
+        #expect(output.contains("case .value(let value): value"))
     }
 
     @Test
@@ -530,8 +526,9 @@ struct ConditionalSelectionTests {
             """,
         )
 
-        #expect(output.contains("case .none: directiveVariables[\"includeDetails\"] = true"))
-        #expect(output.contains("case .some(.null): break"))
-        #expect(output.contains("case .some(.value(let value)): directiveVariables[\"includeDetails\"] = value"))
+        #expect(output.contains(#"values["includeDetails"] = switch variables.includeDetails"#))
+        #expect(output.contains("case .none: true"))
+        #expect(output.contains("case .some(.null): nil"))
+        #expect(output.contains("case .some(.value(let value)): value"))
     }
 }

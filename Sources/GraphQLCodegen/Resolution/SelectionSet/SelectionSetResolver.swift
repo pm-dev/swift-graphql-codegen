@@ -51,7 +51,7 @@ struct SelectionSetResolver {
                 markerByType[type.name] = key
                 return key
             }
-            if case .typename(let concrete) = nested { refinements[concrete] = .always }
+            if case .typename(let concrete, 0) = nested { refinements[concrete] = .always }
             return nested
         }
 
@@ -144,13 +144,13 @@ struct SelectionSetResolver {
             return inherited
         }
         // A broader interface or union cannot widen a previously selected concrete type.
-        if case .typename(let name) = inherited, let object = schema.typeCache.objects[name] {
+        if case .typename(let name, 0) = inherited, let object = schema.typeCache.objects[name] {
             return schema.isFragment(fragmentType, alwaysFulfilledBy: .OBJECT(object)) ? inherited : .never
         }
         let possibleTypes: Set<String>
         switch fragmentType {
         case .OBJECT(let object):
-            if case .marker(_, .some(let names), _) = inherited, !names.contains(object.ast.name) {
+            if case .marker(_, let names, _) = inherited, !names.contains(object.ast.name) {
                 return .never
             }
             return .typename(object.ast.name)
@@ -161,7 +161,7 @@ struct SelectionSetResolver {
         case .UNION(let union):
             possibleTypes = union.possibleTypes
         }
-        if case .marker(_, .some(let names), _) = inherited {
+        if case .marker(_, let names, _) = inherited {
             return .marker(marker(), matching: names.intersection(possibleTypes))
         }
         return .marker(marker(), matching: possibleTypes)

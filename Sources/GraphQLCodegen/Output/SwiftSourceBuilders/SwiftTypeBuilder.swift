@@ -74,11 +74,11 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
 
     mutating func addPropertyInitializerArguments(
         _ lines: [String],
-        name: String? = nil,
+        name: String,
         description: String? = nil,
     ) {
         propertyInitializer.arguments.append(contentsOf: lines)
-        if let name, let description, !description.isEmpty {
+        if let description, !description.isEmpty {
             propertyInitializer.parameterDocumentation.append(
                 Initializer.ParameterDocumentation(
                     name: name,
@@ -154,25 +154,16 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         if let deprecationSuppression {
             lines.append(indentation + deprecationSuppression)
         }
+        let declaration = indentation + (isPublic ? "public " : "") + "init("
         if initializer.arguments.count > 1 {
-            lines.append(indentation + (isPublic ? "public " : "") + "init(")
+            lines.append(declaration)
             for (idx, line) in initializer.arguments.enumerated() {
                 let isLast = idx == initializer.arguments.count - 1
                 lines.append(indentation + indentation + line + (isLast ? "" : ","))
             }
             lines.append(indentation + ") {")
         } else {
-            var line = indentation
-            if isPublic {
-                line.append("public ")
-            }
-            line.append("init(")
-            if let argumentLine = initializer.arguments.first {
-                line.append(argumentLine)
-            }
-            line.append(") ")
-            line.append("{")
-            lines.append(line)
+            lines.append(declaration + (initializer.arguments.first ?? "") + ") {")
         }
         lines.append(contentsOf: initializer.body.map { indentation + indentation + $0 })
         lines.append(indentation + "}")
