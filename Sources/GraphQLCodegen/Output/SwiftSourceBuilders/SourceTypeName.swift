@@ -36,16 +36,9 @@ extension SourceTypeName {
     }
 
     func inputTypeName(using types: SwiftTypeNames, hasDefaultValue: Bool) -> String {
-        let typeName = switch self {
-        case .name(let name): types.nativeType(for: name) ?? SwiftTypeIdentifier(swiftName: name).source
-        case .optional(let inner): "GraphQLNullable<\(inner.inputTypeName(using: types, hasDefaultValue: false))>?"
-        case .list(let inner): "[\(inner.inputTypeName(using: types, hasDefaultValue: false))]"
-        }
-        guard hasDefaultValue else { return typeName }
-        switch self {
-        case .optional: return typeName
-        case .list, .name: return "GraphQLHasDefault<\(typeName)>"
-        }
+        let type = inputValueType(using: types)
+        if case .optional = self { return type + "?" }
+        return hasDefaultValue ? "GraphQLHasDefault<\(type)>" : type
     }
 
     func inputDefaultValue(_ defaultValue: String?) -> String? {
@@ -56,6 +49,15 @@ extension SourceTypeName {
         case .list, .name:
             guard let defaultValue else { return nil }
             return ".useDefault \(SwiftSource(value: defaultValue).blockComment)"
+        }
+    }
+
+    /// Only keyed inputs can be omitted. Every list position has a value, possibly null.
+    private func inputValueType(using types: SwiftTypeNames) -> String {
+        switch self {
+        case .name(let name): types.nativeType(for: name) ?? SwiftTypeIdentifier(swiftName: name).source
+        case .optional(let inner): "GraphQLNullable<\(inner.inputValueType(using: types))>"
+        case .list(let inner): "[\(inner.inputValueType(using: types))]"
         }
     }
 }
