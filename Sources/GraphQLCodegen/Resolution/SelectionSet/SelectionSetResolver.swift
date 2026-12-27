@@ -1,32 +1,11 @@
 import OrderedCollections
 
 struct SelectionSetResolver {
-    private enum TypeCondition {
-        case abstract(Set<String>)
-        case always
-        case typename(String)
-
-        var isAbstract: Bool {
-            if case .abstract = self { return true }
-            return false
-        }
-
-        var condition: SelectionCondition {
-            switch self {
-            case .abstract(let names): .abstract(names)
-            case .typename(let name): .typename(name)
-            case .always: .always
-            }
-        }
-    }
-
     let onType: Schema.SelectionSet
     let selectionSet: GraphQLAST.SelectionSet
     let schema: Schema
     let documents: Documents
     let markers: FragmentMarkers
-    var hasAbstractAncestor = false
-    var inheritedDirectives: SelectionCondition = .always
 
     /// Ensure field ordering matches response ordering by following a similar algorithm to:
     /// https://spec.graphql.org/September2026/#sec-Field-Collection
@@ -58,17 +37,28 @@ struct SelectionSetResolver {
         refinements: inout OrderedDictionary<String, SelectionCondition>,
         selectionSet: GraphQLAST.SelectionSet,
         onType: Schema.SelectionSet,
-        typeCondition: TypeCondition,
+        typeCondition: SelectionCondition,
         directiveCondition: SelectionCondition,
     ) throws -> ResolvedSelectionSet {
         var resolvedSelectionSet = ResolvedSelectionSet()
         var markerByType: [String: String] = [:]
+
+        func refinement(for type: Schema.SelectionSet, before offset: Int, directives: SelectionCondition) -> SelectionCondition {
+            guard directives != .never else { return .never }
+            let nested = nestedTypeCondition(typeCondition, fragmentType: type, onType: onType) {
+                if let key = markerByType[type.name] { return key }
+                let key = markers.add(before: offset, on: type.name)
+                markerByType[type.name] = key
+                return key
+            }
+            if case .typename(let concrete) = nested { refinements[concrete] = .always }
+            return nested
+        }
+
         for selection in selectionSet.selections {
             let directives = SelectionCondition.all(
                 [directiveCondition, self.directiveCondition(for: selection)],
             )
-            // A separate named fragment can supply the same object even when this path is skipped.
-            let fragmentDirectives = SelectionCondition.all([inheritedDirectives, directives])
             switch selection {
             case .field(let field):
                 if field.name.value == "__schema" || field.name.value == "__type" {
@@ -91,10 +81,8 @@ struct SelectionSetResolver {
                     schemaCoordinate: .member(type: onType.name, member: field.name.value),
                     documents: documents,
                     markers: markers,
-                    hasAbstractAncestor: hasAbstractAncestor || typeCondition.isAbstract,
-                    fragmentDirectives: fragmentDirectives,
                 ).resolve()
-                let condition = SelectionCondition.all([typeCondition.condition, directives])
+                let condition = SelectionCondition.all([typeCondition, directives])
                 try resolvedSelectionSet.addSelection(
                     .field(resolvedField, condition: condition),
                     responseKey: field.responseKey,
@@ -105,36 +93,14 @@ struct SelectionSetResolver {
                 let fragmentResponseKey = "..." + fragmentName
                 let fragment = try documents.fragment(fragmentName)
                 let fragmentType = try schema.fragmentType(fragment.ast)
-                let fragmentTypeCondition = nestedTypeCondition(
-                    typeCondition,
-                    fragmentType: fragmentType,
-                    onType: onType,
-                )
-                if case .typename(let concrete) = fragmentTypeCondition { refinements[concrete] = .always }
-                let match: SelectionCondition
-                if hasAbstractAncestor || fragmentTypeCondition.isAbstract {
-                    // Let the server decide membership, including for types added after generation.
-                    let key = markerByType[fragmentType.name] ?? markers.add(
-                        before: fragmentSpread,
-                        on: fragmentType.name,
-                    )
-                    markerByType[fragmentType.name] = key
-                    if case .abstract(let types) = fragmentTypeCondition, !hasAbstractAncestor {
-                        match = .marker(key, matching: types)
-                    } else {
-                        match = .marker(key, matching: nil)
-                    }
-                } else {
-                    match = fragmentTypeCondition.condition
-                }
+                let nested = refinement(for: fragmentType, before: fragmentSpread.loc.start, directives: directives)
                 try resolvedSelectionSet.addSelection(
-                    .fragmentSpread(fragmentName, condition: .all([match, fragmentDirectives])),
+                    .fragmentSpread(fragmentName, condition: .all([nested, directives])),
                     responseKey: fragmentResponseKey,
                 )
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
-                let nested = nestedTypeCondition(typeCondition, fragmentType: fragmentType, onType: onType)
-                if case .typename(let concrete) = nested { refinements[concrete] = .always }
+                let nested = refinement(for: fragmentType, before: inlineFragment.loc.start, directives: directives)
                 let fragmentGroupedSelections = try collect(
                     refinements: &refinements,
                     selectionSet: inlineFragment.selectionSet,
@@ -169,18 +135,23 @@ struct SelectionSetResolver {
     }
 
     private func nestedTypeCondition(
-        _ inherited: TypeCondition,
+        _ inherited: SelectionCondition,
         fragmentType: Schema.SelectionSet,
         onType: Schema.SelectionSet,
-    ) -> TypeCondition {
-        guard !schema.isFragment(fragmentType, alwaysFulfilledBy: onType) else {
+        marker: () -> String,
+    ) -> SelectionCondition {
+        guard inherited != .never, !schema.isFragment(fragmentType, alwaysFulfilledBy: onType) else {
             return inherited
+        }
+        // A broader interface or union cannot widen a previously selected concrete type.
+        if case .typename(let name) = inherited, let object = schema.typeCache.objects[name] {
+            return schema.isFragment(fragmentType, alwaysFulfilledBy: .OBJECT(object)) ? inherited : .never
         }
         let possibleTypes: Set<String>
         switch fragmentType {
         case .OBJECT(let object):
-            if case .abstract(let names) = inherited, !names.contains(object.ast.name) {
-                return .abstract([])
+            if case .marker(_, .some(let names), _) = inherited, !names.contains(object.ast.name) {
+                return .never
             }
             return .typename(object.ast.name)
         case .INTERFACE(let interface):
@@ -190,10 +161,10 @@ struct SelectionSetResolver {
         case .UNION(let union):
             possibleTypes = union.possibleTypes
         }
-        if case .abstract(let names) = inherited {
-            return .abstract(names.intersection(possibleTypes))
+        if case .marker(_, .some(let names), _) = inherited {
+            return .marker(marker(), matching: names.intersection(possibleTypes))
         }
-        return .abstract(possibleTypes)
+        return .marker(marker(), matching: possibleTypes)
     }
 }
 
