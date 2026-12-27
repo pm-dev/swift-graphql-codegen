@@ -137,7 +137,7 @@ struct ConditionalSelectionTests {
         #expect(output.contains("case human(Human)"))
         #expect(output.contains("case other(Other)"))
         #expect(!output.contains("case droid"))
-        #expect(!output.contains("__asHuman"))
+        #expect(!output.contains("func fragment(_: Human.Key)"))
     }
 
     @Test(arguments: ["__typename", ""])
@@ -163,9 +163,9 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("hero { __typename"))
-        #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains("var __asCharacterFields: CharacterFields {"))
-        #expect(output.contains("return value.__asCharacterFields"))
+        #expect(output.contains("func fragment(_: CharacterFields.Key) -> CharacterFields?"))
+        #expect(output.contains("func fragment(_: CharacterFields.Key) -> CharacterFields {"))
+        #expect(output.contains("return value.fragment(.characterFields)"))
         #expect(!output.contains("responseDecodingContext"))
     }
 
@@ -189,7 +189,6 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift",
         )
 
-        #expect(!output.contains("ancestorTypename"))
         #expect(output.contains("struct GraphQLResponseDecodingContext"))
         #expect(output.contains("var responseDecodingContext: GraphQLResponseDecodingContext { get }"))
         #expect(output.contains("decoder.userInfo[.graphQLResponseDecodingContext]"))
@@ -257,7 +256,7 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift",
         )
 
-        #expect(!output.contains("GraphQLResponseDecodingContext"))
+        #expect(!output.contains("graphQLAncestorKeys"))
     }
 
     @Test
@@ -313,13 +312,14 @@ struct ConditionalSelectionTests {
             """,
         )
 
-        #expect(output.contains("var __asViewerFields: ViewerFields?"))
+        #expect(output.contains("func fragment(_: ViewerFields.Key) -> ViewerFields?"))
         #expect(
             output.contains(
                 "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])",
             ),
         )
         #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
+        #expect(output.contains("self.name = __selectViewerFields ? try container.decode("))
     }
 
     @Test
@@ -343,7 +343,7 @@ struct ConditionalSelectionTests {
             """,
         )
 
-        #expect(output.contains("var __asViewerFields: ViewerFields?"))
+        #expect(output.contains("func fragment(_: ViewerFields.Key) -> ViewerFields?"))
         #expect(output.contains("__selectViewerFields = !__directive_hideDetails"))
     }
 
@@ -367,7 +367,7 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("let viewer: Viewer"))
-        #expect(output.contains("var __asViewerFields: ViewerFields?"))
+        #expect(output.contains("func fragment(_: ViewerFields.Key) -> ViewerFields?"))
         #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
     }
 
@@ -440,8 +440,8 @@ struct ConditionalSelectionTests {
             """,
         )
 
-        #expect(!output.contains("var __asViewerEnvelope: ViewerEnvelope?"))
-        #expect(output.contains("var __asViewerEnvelope: ViewerEnvelope {"))
+        #expect(!output.contains("func fragment(_: ViewerEnvelope.Key) -> ViewerEnvelope?"))
+        #expect(output.contains("func fragment(_: ViewerEnvelope.Key) -> ViewerEnvelope {"))
         #expect(output.contains("\"includeDetails\": variables.includeDetails"))
     }
 
@@ -509,7 +509,7 @@ struct ConditionalSelectionTests {
         )
 
         #expect(!output.contains("var name: String? {"))
-        #expect(output.contains("var __asCharacterFields: CharacterFields?"))
+        #expect(output.contains("func fragment(_: CharacterFields.Key) -> CharacterFields?"))
         #expect(output.contains("__selectCharacterFields = __directive_includeHuman"))
         #expect(output.contains("__selectCharacterFields = !__directive_hideDroid"))
     }

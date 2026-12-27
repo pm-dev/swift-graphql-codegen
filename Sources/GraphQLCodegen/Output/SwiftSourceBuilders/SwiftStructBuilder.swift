@@ -95,10 +95,10 @@ struct SwiftStructBuilder {
         builder.addLine("\(access)let \(identifier(name)): \(type)")
     }
 
-    mutating func addComputedProperties(_ properties: [[String]]) {
-        guard !properties.isEmpty else { return }
+    mutating func addProjections(_ projections: [[String]]) {
+        guard !projections.isEmpty else { return }
         builder.addEmptyLine()
-        for lines in properties {
+        for lines in projections {
             for line in lines { builder.addLine(line) }
         }
     }

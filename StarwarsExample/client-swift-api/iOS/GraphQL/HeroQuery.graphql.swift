@@ -65,22 +65,22 @@ struct HeroQuery: GraphQLQuery {
                 }
             }
 
-            var __asJedi: __JediFragment? {
+            func fragment(_: __JediFragment.Key) -> __JediFragment? {
                 guard case .jedi(let value) = self else { return nil }
-                return value.__asJedi
+                return value.fragment(.jedi)
             }
 
-            var __asCharacter: Character? {
+            func fragment(_: Character.Key) -> Character? {
                 switch self {
-                case .jedi(let value): value.__asCharacter
-                case .droid(let value): value.__asCharacter
+                case .jedi(let value): value.fragment(.character)
+                case .droid(let value): value.fragment(.character)
                 case .other: nil
                 }
             }
 
-            var __asDroid: __DroidFragment? {
+            func fragment(_: __DroidFragment.Key) -> __DroidFragment? {
                 guard case .droid(let value) = self else { return nil }
-                return value.__asDroid
+                return value.fragment(.droid)
             }
 
             struct Jedi: Codable, Sendable, Hashable {
@@ -89,8 +89,10 @@ struct HeroQuery: GraphQLQuery {
                 let lightSaberColor: String
 
                 var __typename: String { "Jedi" }
-                var __asJedi: __JediFragment { .init(id: id, name: name, lightSaberColor: lightSaberColor) }
-                var __asCharacter: Character { .init(id: id, name: name) }
+                func fragment(_: __JediFragment.Key) -> __JediFragment {
+                    .init(id: id, name: name, lightSaberColor: lightSaberColor)
+                }
+                func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
             }
 
             struct Droid: Codable, Sendable, Hashable {
@@ -100,8 +102,8 @@ struct HeroQuery: GraphQLQuery {
                 let `operator`: String?
 
                 var __typename: String { "Droid" }
-                var __asCharacter: Character { .init(id: id, name: name) }
-                var __asDroid: __DroidFragment {
+                func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
+                func fragment(_: __DroidFragment.Key) -> __DroidFragment {
                     .init(id: id, name: name, primaryFunction: primaryFunction, operator: `operator`)
                 }
             }
@@ -118,7 +120,9 @@ struct Jedi: Codable, Sendable, Hashable {
     let name: String
     let lightSaberColor: String
 
-    var __asCharacter: Character { .init(id: id, name: name) }
+    func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
+
+    enum Key { case jedi }
 }
 
 typealias __JediFragment = Jedi
@@ -129,7 +133,9 @@ struct Droid: Codable, Sendable, Hashable {
     let primaryFunction: String?
     let `operator`: String?
 
-    var __asCharacter: Character { .init(id: id, name: name) }
+    func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
+
+    enum Key { case droid }
 }
 
 typealias __DroidFragment = Droid
@@ -137,6 +143,8 @@ typealias __DroidFragment = Droid
 struct Character: Codable, Sendable, Hashable {
     let id: ID
     let name: String
+
+    enum Key { case character }
 }
 
 extension HeroQuery.Data.Hero {

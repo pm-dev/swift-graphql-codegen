@@ -1,29 +1,6 @@
 import Foundation
 import OrderedCollections
 
-enum SelectionSetError: Error {
-    case fragmentSpreadNeedsTypename(fragmentSpread: String)
-    case selectionSetNeedsTypename(field: String, fragmentSpread: String)
-
-    func diagnostic(in document: Document, definition: String) -> Codegen.Error {
-        let location: String
-        let fragment: String
-        switch self {
-        case .fragmentSpreadNeedsTypename(let spread):
-            location = "on \(definition)"
-            fragment = spread
-        case .selectionSetNeedsTypename(let field, let spread):
-            location = "in selection set under the '\(field)' field"
-            fragment = spread
-        }
-        return Codegen.Error(description: """
-        \(document.url)
-        '__typename' needed \(location).
-        Select an unconditional, unaliased '__typename' here to resolve '...\(fragment)'.
-        """)
-    }
-}
-
 struct ResponseModelBuilder {
     let context: DocumentContext
     let file: URL
@@ -33,10 +10,10 @@ struct ResponseModelBuilder {
 
     var isPublic: Bool { configuration.output.documents.accessLevel == .public }
 
-    init(context: DocumentContext, configuration: Configuration, file: URL) {
+    init(context: DocumentContext, file: URL) {
         self.file = file
         self.context = context
-        self.configuration = configuration
+        self.configuration = context.configuration
 
         var protocols = OrderedSet(configuration.output.documents.modelConformances)
         if !protocols.includesDecodable {
@@ -79,10 +56,6 @@ struct ResponseModelBuilder {
 
     func nestedType(_ responseKey: String, _ selection: ResolvedSelection) throws -> SwiftTypeBuilder? {
         guard case .field(let field, _) = selection, let map = field.type.unwrappedMap() else { return nil }
-        do {
-            return try build(name: SwiftTypeIdentifier(capitalizing: responseKey).source, selection: map)
-        } catch SelectionSetError.fragmentSpreadNeedsTypename(let fragmentSpread) {
-            throw SelectionSetError.selectionSetNeedsTypename(field: responseKey, fragmentSpread: fragmentSpread)
-        }
+        return try build(name: SwiftTypeIdentifier(capitalizing: responseKey).source, selection: map)
     }
 }

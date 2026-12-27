@@ -21,7 +21,7 @@ query ViewerDetails($show: Boolean!) {
   viewer {
     id
     name @include(if: $show)
-    parent @include(if: $show) { id }
+    parent @include(if: $show) { id ...CompanionDetails }
   }
 }
 
@@ -128,6 +128,10 @@ query Directory {
   }
 }
 
+query ConditionalNames($show: Boolean!) {
+  viewer { ...Identifiers ...Names @include(if: $show) }
+}
+
 fragment Names on Viewer {
   parent { name }
   contacts { name }
@@ -186,6 +190,36 @@ query ShadowedResponseEnums {
   }
 }
 
+query SharedCompanion($show: Boolean!) {
+  heroes { ...SharedCharacter }
+}
+
+fragment SharedCharacter on Character {
+  companion { ...Display @include(if: $show) ...Identity @include(if: $show) }
+  ... on Human { companion { ...Display } }
+}
+
+fragment Display on Viewer { name }
+fragment Identity on Viewer { id }
+
+query SharedParent($show: Boolean!) {
+  heroes {
+    companion { ...ParentDetails }
+    ... on Human { companion { parent { id } } }
+  }
+}
+
+fragment ParentDetails on Viewer { parent @include(if: $show) { name } }
+
+query SharedResult($show: Boolean!) {
+  heroes {
+    result { ...PostDetails @include(if: $show) }
+    ... on Human { result { __typename } }
+  }
+}
+
+fragment PostDetails on SearchResult { ... on Post { title } }
+
 query HumanCompanions {
   heroes {
     companion { id contacts { id } parent { id } }
@@ -210,20 +244,62 @@ fragment ResultDetails on Character {
   result { ... on Post { title } }
 }
 
+query Projection($show: Boolean!) {
+  heroes { ...HeroSummary }
+}
+
+fragment HeroSummary on Character {
+  ...HeroKind
+  ...CharacterMeasurements @include(if: $show)
+}
+
+fragment HeroKind on Character { __typename @include(if: $show) }
+fragment CharacterMeasurements on Character { ... on Human { height } }
+
 query SkippedCrew {
   heroes { id ...CrewMember @skip(if: true) }
+  heroes @skip(if: true) {
+    companion { id }
+    ... on Human { companion { name } }
+  }
+  skipped: heroes { ...CrewMember @skip(if: true) }
+  typed: heroes { __typename ... on Droid { serialNumber } ...CrewMember @skip(if: true) }
+}
+
+query ProjectedCrew($show: Boolean!) {
+  heroes { __typename ...CrewSummary }
+}
+
+fragment CrewSummary on Character {
+  id
+  ...CrewMember @include(if: $show)
 }
 
 query OptionalCrew($show: Boolean!) {
   heroes {
     id
     ...CrewMember @include(if: $show)
+    ...CrewKind @include(if: $show)
   }
 }
+
+fragment CrewKind on Character { __typename }
 
 query ConditionalRoster($show: Boolean!) {
   heroes { id }
   ...Roster @include(if: $show)
+}
+
+query ConditionalPilots($show: Boolean!) {
+  heroes { __typename }
+  ...PilotRoster @include(if: $show)
+}
+
+fragment PilotRoster on Query {
+  heroes {
+    ... on Pilot { callSign }
+    ... on Human { height }
+  }
 }
 
 query SharedHeroFields($show: Boolean!) {
@@ -259,6 +335,7 @@ fragment PilotDetails on Pilot { name callSign companion { ...CompanionDetails }
 
 query CrossFileNames($show: Boolean!, $list: Boolean! = true) {
   viewer {
+    friends { id }
     ...SharedNames
   }
 }

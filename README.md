@@ -221,7 +221,8 @@ deprecated cases in declaration order. See [excluding deprecated values](Limitat
 ### Named and inline fragments
 
 Each response key has one stored value, even when several fragments select it.
-The named spread `...details` exposes a read-only projection at `hero.__asDetails`.
+Call `hero.fragment(.details)` to project the named spread `...details` from those values.
+The generated keys let code completion suggest the fragments available on `hero`.
 
 ```graphql
 query Hero {
@@ -235,13 +236,19 @@ fragment details on Character { id name }
 ```
 
 ```swift
-let details = hero.__asDetails
+let details = hero.fragment(.details)
+print(details.id, details.name)
 switch hero {
 case .human(let human): print(human.height)
 case .droid(let droid): print(droid.primaryFunction)
 case .other(let other): print(other.__typename)
 }
 ```
+
+An unconditional spread returns the fragment directly. If a directive or type condition
+can exclude the spread, the result is optional and is `nil` when excluded.
+Projecting a list of objects can visit every element. Save the result in a local
+constant when you use it more than once.
 
 Inline and named fragments merge their fields into the types they apply to. Here,
 `hero.id` and `hero.name` come from `...details`. Read `height` on the Human payload

@@ -3,10 +3,11 @@ import Foundation
 struct OperationBuilder {
     let context: DocumentContext
     let httpPlan: HTTPGenerationPlan?
-    let configuration: Configuration
     let document: Document
     let resolvedOperation: ResolvedOperation
     let typeName: SwiftTypeIdentifier
+
+    private var configuration: Configuration { context.configuration }
 
     private var operation: Document.Operation {
         resolvedOperation.operation
@@ -209,13 +210,9 @@ struct OperationBuilder {
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {
-        let models = ResponseModelBuilder(context: context, configuration: configuration, file: document.url)
-        do {
-            let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
-            operationStruct.addNestedType(data)
-        } catch let error as SelectionSetError {
-            throw error.diagnostic(in: document, definition: "operation '\(operation.ast.name?.value ?? "")'")
-        }
+        let models = ResponseModelBuilder(context: context, file: document.url)
+        let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
+        operationStruct.addNestedType(data)
     }
 }
 

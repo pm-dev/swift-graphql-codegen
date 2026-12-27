@@ -57,14 +57,6 @@ indirect enum SelectionCondition: Hashable, Sendable {
         }
     }
 
-    var requiresCurrentTypename: Bool {
-        switch self {
-        case .typename(_, 0): true
-        case .always, .never, .marker, .typename, .include, .skip: false
-        case .and(let conditions), .or(let conditions): conditions.contains { $0.requiresCurrentTypename }
-        }
-    }
-
     var directiveVariableNames: Set<String> {
         switch self {
         case .include(let name), .skip(let name): [name]

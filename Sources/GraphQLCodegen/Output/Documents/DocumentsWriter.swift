@@ -32,7 +32,6 @@ struct DocumentsWriter {
         func addTypes(
             to file: inout SwiftFileWriter,
             context: DocumentContext,
-            configuration: Configuration,
             document: Document,
             httpPlan: HTTPGenerationPlan?,
         ) throws {
@@ -42,22 +41,21 @@ struct DocumentsWriter {
                 type = try OperationBuilder(
                     context: context,
                     httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
-                    configuration: configuration,
                     document: document,
                     resolvedOperation: operation,
                     typeName: declaration.name,
                 ).buildable()
             case .fragment(let fragment, let declaration):
-                type = try FragmentBuilder(
-                    context: context,
-                    configuration: configuration,
-                    document: document,
-                    resolvedFragment: fragment,
-                    typeName: declaration.name,
-                ).buildable()
+                let projection = try context.fragment(named: fragment.fragment.ast.name.value)
+                let models = ResponseModelBuilder(context: context, file: document.url)
+                type = try projection.build(
+                    using: models,
+                    name: declaration.name,
+                    description: fragment.fragment.ast.description?.value,
+                )
             }
             file.addType(type)
-            if case .fragment = self, let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
+            if case .fragment = self, let alias = context.configuration.output.typeNames.fragmentAliases[declaration.name] {
                 file.addType(FragmentAlias(name: alias, fragment: declaration.name))
             }
         }
@@ -96,7 +94,6 @@ struct DocumentsWriter {
     let documentPlans: [DocumentPlan]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
-    private let context: DocumentContext
     private let httpPlan: HTTPGenerationPlan?
 
     init(
@@ -104,7 +101,6 @@ struct DocumentsWriter {
         outputLocation: Configuration.Output.DocumentOutputLocation,
         resolvedDocuments: ResolvedDocuments,
     ) throws {
-        self.context = DocumentContext(resolvedDocuments)
         self.httpPlan = httpPlan
         self.documentPlans = try resolvedDocuments.documents.map {
             try DocumentPlan($0, outputLocation: outputLocation)
@@ -134,6 +130,7 @@ struct DocumentsWriter {
         }
 
         // Only documents defining a restricted fragment can receive extensions from later batches.
+        let context = DocumentContext(documentPlans, configuration: configuration)
         let destinations = Set(context.projectionFiles.values)
         var deferred: [(DocumentPlan, String)] = []
         var extensions: [URL: String] = [:]
@@ -141,7 +138,7 @@ struct DocumentsWriter {
         for start in stride(from: 0, to: documentPlans.count, by: batchSize) {
             let batch = documentPlans[start...].prefix(batchSize)
             // Surface generation and staging errors in document order.
-            for (index, source) in await generateBatch(batch, configuration: configuration) {
+            for (index, source) in await generateBatch(batch, context: context) {
                 let document = documentPlans[index]
                 let (body, externalExtensions) = try source.get()
                 for (destination, block) in externalExtensions {
@@ -162,12 +159,12 @@ struct DocumentsWriter {
 
     private func generateBatch(
         _ batch: ArraySlice<DocumentPlan>,
-        configuration: Configuration,
+        context: DocumentContext,
     ) async -> [GeneratedDocument] {
         let generated = await withTaskGroup(of: GeneratedDocument.self) { group in
             for index in batch.indices {
                 group.addTask {
-                    (index, Result { try generate(batch[index], configuration: configuration) })
+                    (index, Result { try generate(batch[index], context: context) })
                 }
             }
             return await group.reduce(into: [GeneratedDocument]()) { $0.append($1) }
@@ -175,7 +172,8 @@ struct DocumentsWriter {
         return generated.sorted { $0.index < $1.index }
     }
 
-    private func generate(_ plannedDocument: DocumentPlan, configuration: Configuration) throws -> SwiftFileWriter.Source {
+    private func generate(_ plannedDocument: DocumentPlan, context: DocumentContext) throws -> SwiftFileWriter.Source {
+        let configuration = context.configuration
         var file = SwiftFileWriter(
             header: configuration.output.documents.header,
             importedModules: configuration.output.documents.importedModules,
@@ -184,7 +182,6 @@ struct DocumentsWriter {
             try definition.addTypes(
                 to: &file,
                 context: context,
-                configuration: configuration,
                 document: plannedDocument.document,
                 httpPlan: httpPlan,
             )

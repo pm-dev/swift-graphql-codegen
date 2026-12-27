@@ -1,19 +1,12 @@
 /// Project merged fields into a named fragment or the common view of a response enum.
 struct SelectionProjectionBuilder {
-    private struct Expression {
-        let source: String
-        var isThrowing = false
-
-        var attempted: String { (isThrowing ? "try " : "") + source }
-    }
-
     private static let lineLimit = 100
 
     let configuration: Configuration
     let preserveMarkers: Bool
-
     let external: Bool
 
+    private var guardedBySelection = false
     private var fragmentScope: String?
 
     private var indent: String { configuration.output.indentation.string }
@@ -25,60 +18,56 @@ struct SelectionProjectionBuilder {
     }
 
     func fragment(
-        named name: String,
+        _ fragment: FragmentProjection,
         flag: String?,
-        target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
         sourceCase: ResponseCase?,
     ) throws -> [String] {
         let optional = flag != nil
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
-        let type = configuration.output.typeNames.fragmentType(name)
-        let key = SelectionSetTypePlan.fragmentPropertyName(for: name)
-        var lines = ["\(access)var \(key): \(type)\(optional ? "?" : "") {"]
+        var lines = ["\(access)\(fragment.method(optional: optional)) {"]
         if let flag {
             lines.append(indent + "guard \(flag) else { return nil }")
         }
         var scoped = self
-        scoped.fragmentScope = name
+        scoped.fragmentScope = fragment.name
+        scoped.guardedBySelection = optional
         let value = try scoped.projectPayload(
-            target,
+            fragment.selection,
             from: source,
             sourceCase: sourceCase,
             prefix: optional ? "self." : "",
             depth: 1,
         )
-        if value.isThrowing {
-            guard optional else {
-                throw Codegen.Error(description: "Cannot guarantee required fields for ...\(name)")
-            }
-            let error = configuration.output.typeNames.shadowing(source.keys)[.decodingError]
-            lines += [
-                indent + "func required<T>(_ value: T?) throws -> T {",
-                indent + indent +
-                    "guard let value else { throw \(error).dataCorrupted(.init(codingPath: [], debugDescription: \"Missing field\")) }",
-                indent + indent + "return value",
-                indent + "}",
-            ]
-        }
-        if !optional, !value.source.contains("\n"), lines[0].count + value.source.count + 3 <= Self.lineLimit {
-            lines[0] += " " + value.source + " }"
+        if !optional, !value.contains("\n"), lines[0].count + value.count + 3 <= Self.lineLimit {
+            lines[0] += " " + value + " }"
         } else {
-            let statement = optional ? (value.isThrowing ? "return try? " : "return ") : ""
-            lines += (indent + statement + value.source).components(separatedBy: "\n")
+            let statement = optional ? "return " : ""
+            lines += (indent + statement + value).components(separatedBy: "\n")
             lines.append("}")
         }
-        if target.hasDeprecatedFields { lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0) }
+        if fragment.selection.hasDeprecatedFields { lines.insert(SwiftTypeBuilder.ignoreDeprecations, at: 0) }
         return lines
+    }
+
+    func payloadBinding(_ name: String, in expression: String) -> String {
+        expression.contains(name + ".") ? "(let \(name))" : ""
     }
 
     func commonField(_ key: String, target: ResolvedField, source: ResolvedField, optional: Bool) throws -> String {
         let projected = optional ? target.asOptional().type : target.type
-        let result = try project(projected, from: source.type, value: "value." + identifier(key), depth: 2)
-        guard !result.isThrowing else {
-            throw Codegen.Error(description: "Cannot guarantee common selection for \(key)")
-        }
-        return result.source
+        return try project(projected, from: source.type, value: "value." + identifier(key), depth: 2)
+    }
+
+    /// Only named fragments need to translate the target condition into the
+    /// source model's scope. Common projections retain their own conditions.
+    private func projectedCondition(
+        _ condition: SelectionCondition,
+        for key: String,
+        in source: ResolvedSelectionSet,
+    ) -> SelectionCondition {
+        guard let fragmentScope else { return condition }
+        return source[fragmentScope + "." + key]?.condition ?? .never
     }
 
     private func projectPayload(
@@ -87,14 +76,39 @@ struct SelectionProjectionBuilder {
         sourceCase: ResponseCase?,
         prefix: String,
         depth: Int,
-    ) throws -> Expression {
+        discriminator: SelectionCondition? = nil,
+    ) throws -> String {
+        func project(_ payload: ResponseCase?) throws -> String {
+            let fields = payload?.selection ?? target
+            let value = try construct(
+                fields,
+                from: source,
+                prefix: prefix,
+                depth: depth,
+                payload: payload,
+                sourceCase: sourceCase,
+            )
+            guard let payload else { return value }
+            return ".\(payload.caseName)(\(value))"
+        }
+
         let cases = target.responseCases
-        let payload = cases.first { $0.typename == sourceCase?.typename } ?? cases.last
-        var fields = payload?.selection ?? target
-        if payload?.typename != nil { fields.removeValue(forKey: "__typename") }
-        let value = try construct(fields, from: source, prefix: prefix, depth: depth, payload: payload, sourceCase: sourceCase)
-        guard let payload else { return value }
-        return Expression(source: ".\(payload.caseName)(\(value.source))", isThrowing: value.isThrowing)
+        guard let typename = sourceCase?.typename, let concrete = cases.first(where: { $0.typename == typename }) else {
+            return try project(cases.last)
+        }
+        // A concrete case proves the discriminator was selected unless another path supplied it.
+        let condition = target["__typename"]?.condition ?? .always
+        if condition == .always || (fragmentScope == nil && condition == discriminator) {
+            return try project(concrete)
+        }
+        switch projectedCondition(condition, for: "__typename", in: source) {
+        case .always: return try project(concrete)
+        case .never: return try project(cases.last)
+        case let selected:
+            let flag = SelectionProperties(source).flagName(for: selected, external: external)
+            let branch = "\n" + String(repeating: indent, count: depth + 1)
+            return try "\(prefix)\(flag)\(branch)? \(project(concrete))\(branch): \(project(cases.last))"
+        }
     }
 
     private func construct(
@@ -104,14 +118,14 @@ struct SelectionProjectionBuilder {
         depth: Int,
         payload: ResponseCase?,
         sourceCase: ResponseCase?,
-    ) throws -> Expression {
+    ) throws -> String {
         let space = String(repeating: indent, count: depth)
         lazy var properties = SelectionProperties(source)
         let targetProperties = SelectionProperties(target)
         var arguments: [String] = []
-        var isThrowing = false
         for (key, selection) in target {
             guard case .field(let field, let condition) = selection else { continue }
+            if key == "__typename", payload?.typename != nil { continue }
             // Swift accepts keywords as argument labels except for these two spellings.
             let label = key == "_" || key == "inout" ? identifier(key) : key
             guard condition != .never, case .field(let stored, let availability) = source[key] else {
@@ -121,39 +135,40 @@ struct SelectionProjectionBuilder {
                 }
                 throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
             }
-            let property = identifier(key)
-            let input = prefix + property
-            let output: String
+            var input = prefix + identifier(key)
             if availability != .always, condition == .always, !field.type.isOptional {
-                isThrowing = true
-                output = "required(\(input))"
-            } else {
-                output = input
+                // The selected branch decoded this non-null field with decode(_:forKey:).
+                // Only generated code can build the immutable model with its selection flag.
+                guard guardedBySelection, availability != .never else {
+                    throw Codegen.Error(description: "Cannot guarantee required field '\(key)' in projection")
+                }
+                input += "!"
             }
-            let type = availability == .always || condition == .always ? field.type : field.asOptional().type
-            let value = try project(type, from: stored.type, value: output, depth: depth + 1)
-            isThrowing = isThrowing || value.isThrowing
-            var argument = value.source
-            if let fragmentScope, condition != .always {
-                let path = fragmentScope + "." + key
-                // A sibling may supply the value even when this fragment skipped it.
-                guard let membership = source[path], membership.condition != .never else {
+            var nested = self
+            var flag: String?
+            if condition != .always {
+                let selected = projectedCondition(condition, for: key, in: source)
+                guard selected != .never else {
                     arguments.append("\(label): nil")
                     continue
                 }
-                if source.needsSelectionFlag(membership) {
-                    let flag = properties.flagName(for: membership.condition, external: external)
-                    argument = "\(prefix)\(flag) ? \(argument) : nil"
+                if selected != .always {
+                    nested.guardedBySelection = true
+                    if selected != availability {
+                        flag = prefix + properties.flagName(for: selected, external: external)
+                    }
                 }
             }
+            let type = availability == .always || condition == .always ? field.type : field.asOptional().type
+            let value = try nested.project(type, from: stored.type, value: input, depth: depth + 1)
+            let argument = flag.map { "\($0) ? \(value) : nil" } ?? value
             arguments.append("\(label): \(argument)")
         }
-        for flag in targetProperties.flags.values {
-            let path = fragmentScope.map { $0 + "." + flag.key } ?? flag.key
-            let value = switch source[path]?.condition {
+        for (condition, flag) in targetProperties.flags {
+            let value = switch projectedCondition(condition, for: flag.key, in: source) {
             case .always: "true"
-            case .never, nil: "false"
-            case let selected?: prefix + properties.flagName(for: selected, external: external)
+            case .never: "false"
+            case let selected: prefix + properties.flagName(for: selected, external: external)
             }
             arguments.append("\(flag.name): \(value)")
         }
@@ -169,12 +184,9 @@ struct SelectionProjectionBuilder {
         }
         let compact = ".init(" + arguments.joined(separator: ", ") + ")"
         if compact.count <= Self.lineLimit, !compact.contains("\n") {
-            return Expression(source: compact, isThrowing: isThrowing)
+            return compact
         }
-        return Expression(
-            source: ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")",
-            isThrowing: isThrowing,
-        )
+        return ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")"
     }
 
     private func project(
@@ -182,10 +194,10 @@ struct SelectionProjectionBuilder {
         from source: ResolvedFieldType,
         value: String,
         depth: Int,
-    ) throws -> Expression {
-        guard target.unwrappedMap() != nil else { return Expression(source: value) }
+    ) throws -> String {
+        guard target.unwrappedMap() != nil else { return value }
         switch target {
-        case .scalar: return Expression(source: value)
+        case .scalar: return value
         case .map(let fields):
             guard let stored = source.unwrappedMap() else { throw Codegen.Error(description: "Missing nested selection") }
             let cases = stored.responseCases
@@ -193,37 +205,31 @@ struct SelectionProjectionBuilder {
                 return try projectPayload(fields, from: stored, sourceCase: nil, prefix: value + ".", depth: depth)
             }
             let space = String(repeating: indent, count: depth)
-            // Evaluate a potentially throwing field access under the projection's outer try.
+            let item = "item\(depth)"
             var lines = ["{ [selection = \(value)] in", space + indent + "switch selection {"]
-            var isThrowing = false
             for payload in cases {
                 let expression = try projectPayload(
                     fields,
                     from: payload.selection,
                     sourceCase: payload,
-                    prefix: "item\(depth).",
+                    prefix: item + ".",
                     depth: depth + 2,
+                    discriminator: stored["__typename"]?.condition,
                 )
-                lines.append(space + indent + "case .\(payload.caseName)(let item\(depth)):")
-                lines.append(space + indent + indent + "return " + expression.attempted)
-                isThrowing = isThrowing || expression.isThrowing
+                let binding = payloadBinding(item, in: expression)
+                lines.append(space + indent + "case .\(payload.caseName)\(binding):")
+                lines.append(space + indent + indent + "return " + expression)
             }
-            return Expression(
-                source: (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n"),
-                isThrowing: isThrowing,
-            )
+            return (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n")
         case .list(let inner), .optional(let inner):
             let space = String(repeating: indent, count: depth)
             let mapped = try project(inner, from: source, value: "$0", depth: depth + 1)
-            let parameters = mapped.source.contains("$0") ? "" : " _ in"
-            let compact = "\(value).map {\(parameters) \(mapped.attempted) }"
+            let parameters = mapped.contains("$0") ? "" : " _ in"
+            let compact = "\(value).map {\(parameters) \(mapped) }"
             if compact.count <= Self.lineLimit, !compact.contains("\n") {
-                return Expression(source: compact, isThrowing: mapped.isThrowing)
+                return compact
             }
-            return Expression(
-                source: "\(value).map {\(parameters)\n\(space)\(indent)\(mapped.attempted)\n\(space)}",
-                isThrowing: mapped.isThrowing,
-            )
+            return "\(value).map {\(parameters)\n\(space)\(indent)\(mapped)\n\(space)}"
         }
     }
 }

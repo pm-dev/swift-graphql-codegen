@@ -21,11 +21,6 @@ struct SwiftTypeNames: Sendable {
         return isShadowed(name) ? qualifiedName(name, in: type.module) : name
     }
 
-    func fragmentType(_ name: String) -> String {
-        let type = SwiftTypeIdentifier(capitalizing: name)
-        return fragmentAliases[type] ?? type.source
-    }
-
     func qualifiedName(_ name: String) -> String {
         guard let type = StandardLibraryType(rawValue: name) else { return name }
         return self[type]

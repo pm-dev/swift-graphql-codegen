@@ -1,0 +1,34 @@
+/// Each fragment has its own parameter type so overload resolution preserves optionality.
+struct FragmentProjection {
+    let name: String
+    let selection: ResolvedSelectionSet
+    let keyCase: String
+
+    private let type: String
+    private let keyType: String
+
+    var skippedMethod: String { method(optional: true) + " { nil }" }
+
+    init(name: String, selection: ResolvedSelectionSet, declaration: SwiftTypeIdentifier, types: SwiftTypeNames) {
+        self.name = name
+        self.selection = selection
+        self.type = types.fragmentAliases[declaration] ?? declaration.source
+        self.keyCase = identifier(name.lowercasedFirst)
+        self.keyType = SwiftTypeNames.availableAlias("Key") { candidate in
+            types.topLevel.contains(candidate) || selection[candidate] != nil || selection[candidate.lowercased()] != nil
+                || selection.responseCases.contains { $0.typeName == candidate }
+        }
+    }
+
+    func method(optional: Bool) -> String {
+        "func fragment(_: \(type).\(keyType)) -> \(type)\(optional ? "?" : "")"
+    }
+
+    func build(using models: ResponseModelBuilder, name: SwiftTypeIdentifier, description: String?) throws -> SwiftTypeBuilder {
+        var model = try models.build(name: name.source, description: description, selection: selection)
+        let access = models.isPublic ? "public " : ""
+        model.addEmptyLine()
+        model.addLine("\(access)enum \(keyType) { case \(keyCase) }")
+        return model
+    }
+}

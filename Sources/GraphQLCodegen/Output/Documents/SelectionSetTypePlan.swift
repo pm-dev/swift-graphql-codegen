@@ -11,21 +11,6 @@ struct SelectionSetTypePlan {
         let origin: Origin
     }
 
-    static func fragmentPropertyName(for fragment: String) -> String {
-        "__as" + fragment.capitalizedFirst
-    }
-
-    static func reserveFragmentProperty(for fragment: String, in names: inout Set<String>) throws -> String {
-        let name = fragmentPropertyName(for: fragment)
-        guard names.insert(name).inserted else {
-            throw Codegen.Error(description: """
-            Fragment '...\(fragment)' conflicts with another selection at Swift property '\(name)'.
-            Rename the fragment or change the field alias.
-            """)
-        }
-        return name
-    }
-
     let declarations: [Declaration]
     let fields: [ResolvedField]
     let markerKeys: OrderedSet<String>
@@ -50,9 +35,7 @@ struct SelectionSetTypePlan {
                 )
             }
         }
-        if !fields.isEmpty || !markerKeys.isEmpty {
-            declarations.append(Declaration(name: .codingKeys, origin: .codingKeys))
-        }
+        declarations.append(Declaration(name: .codingKeys, origin: .codingKeys))
         self.declarations = declarations
         self.fields = fields
         self.markerKeys = markerKeys

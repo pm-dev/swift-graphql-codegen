@@ -16,7 +16,7 @@ extension SwiftStructBuilder {
         let types = configuration.output.typeNames
         let source = selectionSet
         let properties = SelectionProperties(source) { models.externalProjectionFile(for: $0) != nil }
-        var selectionSet = try selectionSet.withSwiftPropertyNames()
+        var selectionSet = selectionSet
         var projections: [[String]] = []
         if let typename = payload?.typename {
             selectionSet.removeValue(forKey: "__typename")
@@ -24,7 +24,6 @@ extension SwiftStructBuilder {
             projections.append(["\(access)var __typename: \(types[.string]) { \"\(typename)\" }"])
         }
 
-        let hasNonnilTypenameField = selectionSet["__typename"]?.condition == .always
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, let condition):
@@ -39,24 +38,21 @@ extension SwiftStructBuilder {
                 )
             case .membership: continue
             case .fragmentSpread(let name, let condition):
+                let fragment = try models.context.fragment(named: name)
                 if condition == .never {
                     let access = isPublic ? "public " : ""
-                    projections.append(["\(access)var \(responseKey): \(types.fragmentType(name))? { nil }"])
+                    projections.append(["\(access)\(fragment.skippedMethod)"])
                     continue
                 }
                 let destination = models.externalProjectionFile(for: name)
-                guard let target = models.context.fragments[name] else {
-                    throw Codegen.Error(description: "Missing fragment \(name)")
-                }
                 let projection = SelectionProjectionBuilder(
                     configuration: configuration,
                     preserveMarkers: encodable,
                     external: destination != nil,
                 )
                 let lines = try projection.fragment(
-                    named: name,
+                    fragment,
                     flag: condition == .always ? nil : properties.flagName(for: condition, external: projection.external),
-                    target: target,
                     source: source,
                     sourceCase: payload,
                 )
@@ -85,31 +81,28 @@ extension SwiftStructBuilder {
                 addStorageProperty(marker, type: types[.string] + "?")
             }
         }
-        addComputedProperties(projections)
-        let needsDecoder = !properties.flags.isEmpty || selectionSet.values.contains {
-            guard case .field(let field, let condition) = $0 else { return false }
-            return condition != .always || needsAncestorContext(field)
-        }
+        addProjections(projections)
+        // The enum already checked its payload. Even an empty standalone selection must decode an object.
+        let needsDecoder = (typePlan.fields.isEmpty && payload == nil) || !properties.flags.isEmpty || selectionSet.values
+            .contains {
+                guard case .field(let field, let condition) = $0 else { return false }
+                return condition != .always || needsAncestorContext(field)
+            }
         guard needsDecoder else { return }
         let keys = selectionSet.compactMap { key, selection -> String? in
             guard case .field = selection else { return nil }
             return identifier(key)
         } + Array(typePlan.markerKeys)
-        if !keys.isEmpty || encodable {
-            let indent = configuration.output.indentation.string
-            addExtensionMember(
-                ["private enum CodingKeys: \(types[.codingKey]) {"] +
-                    keys.map { indent + "case " + $0 } + ["}"],
-            )
-        }
-        try addDecodableInitializer(
+        let indent = configuration.output.indentation.string
+        addExtensionMember(
+            ["private enum CodingKeys: \(types[.codingKey]) {"] +
+                keys.map { indent + "case " + $0 } + ["}"],
+        )
+        addDecodableInitializer(
             selectionSet,
             typePlan: typePlan,
             properties: properties,
             preserveMarkers: encodable,
-            needsContainer: !keys.isEmpty,
-            hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
-            concreteType: payload?.typename,
             configuration: configuration,
         )
     }
@@ -119,18 +112,15 @@ extension SwiftStructBuilder {
         typePlan: SelectionSetTypePlan,
         properties: SelectionProperties,
         preserveMarkers: Bool,
-        needsContainer: Bool,
-        hasNonnilTypenameField: Bool,
-        concreteType: String?,
         configuration: Configuration,
-    ) throws {
+    ) {
         let types = configuration.output.typeNames
-        var initializerBody: [String] = []
-        if needsContainer {
-            initializerBody.append(
-                "let container = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)",
-            )
+        let readsField = selectionSet.values.contains {
+            if case .field(_, let condition) = $0 { return condition != .never }
+            return false
         }
+        let binding = readsField || !typePlan.markerKeys.isEmpty ? "let container" : "_"
+        var initializerBody = ["\(binding) = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"]
         let decodingTypes = types.shadowing(selectionSet.keys)
         if preserveMarkers {
             for key in typePlan.markerKeys {
@@ -140,15 +130,18 @@ extension SwiftStructBuilder {
         }
         let variables = Set(selectionSet.values.flatMap { $0.condition.directiveVariableNames })
         initializerBody += SelectionCondition.decodeDirectiveVariables(variables)
-        let propertyNames = Set(selectionSet.keys.map(identifier))
-        var decodingSelections = Array(selectionSet)
-        if hasNonnilTypenameField,
-           let typenameIndex = decodingSelections.firstIndex(where: { $0.key == "__typename" }) {
-            let typenameSelection = decodingSelections.remove(at: typenameIndex)
-            decodingSelections.insert(typenameSelection, at: 0)
+        // Response cases have resolved local type checks before any flag is evaluated.
+        for (condition, flag) in properties.flags {
+            initializerBody.append("self.\(flag.name) = \(condition.decodingSource())")
         }
-        for (responseKey, selection) in decodingSelections {
+        let propertyNames = Set(selectionSet.keys.map(identifier))
+        for (responseKey, selection) in selectionSet {
             guard case .field(let field, let condition) = selection else { continue }
+            let property = identifier(responseKey)
+            if condition == .never {
+                initializerBody.append("self.\(property) = nil")
+                continue
+            }
             let nestedSelectionSet = field.type.unwrappedMap()
             let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
             let name = type.namedType
@@ -165,19 +158,13 @@ extension SwiftStructBuilder {
                 typeName = alias
             }
             let method = field.type.isOptional ? "decodeIfPresent" : "decode"
-            var decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
+            var decode = "try container.\(method)(\(typeName).self, forKey: .\(property))"
             if needsAncestorContext(field) {
-                let parentTypename = hasNonnilTypenameField ? (concreteType.map { "\"\($0)\"" } ?? "__typename") : "nil"
-                let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
-                decode = "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
+                let keys = typePlan.markerKeys.isEmpty ? "[]" : "container.allKeys.map { $0.stringValue }"
+                decode = "try decoder.withGraphQLAncestorKeys(\(keys)) { \(decode) }"
             }
-            initializerBody.append("self.\(identifier(responseKey)) = \(condition.selecting(decode))")
-        }
-        for (condition, flag) in properties.flags {
-            if condition.requiresCurrentTypename, !hasNonnilTypenameField {
-                throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: flag.key)
-            }
-            initializerBody.append("self.\(flag.name) = \(condition.decodingSource)")
+            let selected = condition.selecting(decode, using: properties)
+            initializerBody.append("self.\(property) = \(selected)")
         }
         addDecoder(initializerBody, decoderType: types[.decoder], indentation: configuration.output.indentation.string)
     }
@@ -190,22 +177,5 @@ extension SwiftStructBuilder {
             guard case .field(let child, _) = selection else { return false }
             return needsAncestorContext(child, depth: depth + 1)
         }
-    }
-}
-
-extension ResolvedSelectionSet {
-    func withSwiftPropertyNames() throws -> Self {
-        var names = Set(keys)
-        var properties = Self()
-        for (key, selection) in self {
-            switch selection {
-            case .field, .membership:
-                properties[key] = selection
-            case .fragmentSpread(let fragment, _):
-                let name = try SelectionSetTypePlan.reserveFragmentProperty(for: fragment, in: &names)
-                properties[name] = selection
-            }
-        }
-        return properties
     }
 }

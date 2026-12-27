@@ -1,24 +1,36 @@
 import Foundation
 
 struct DocumentContext {
-    let fragments: [String: ResolvedSelectionSet]
-    let projectionFiles: [String: URL]
+    let configuration: Configuration
+    private(set) var projectionFiles: [String: URL] = [:]
 
-    init(_ documents: ResolvedDocuments) {
-        var fragments: [String: ResolvedSelectionSet] = [:]
-        var projectionFiles: [String: URL] = [:]
-        for document in documents.documents {
-            for case .fragment(let fragment) in document.resolvedDefinitions {
+    private var fragments: [String: FragmentProjection] = [:]
+
+    init(_ documents: [DocumentsWriter.DocumentPlan], configuration: Configuration) {
+        self.configuration = configuration
+        let types = configuration.output.typeNames
+        for document in documents {
+            for case .fragment(let fragment, let declaration) in document.definitions {
                 let name = fragment.fragment.ast.name.value
                 let selection = fragment.resolvedSelectionSet
-                fragments[name] = selection
+                fragments[name] = FragmentProjection(
+                    name: name,
+                    selection: selection,
+                    declaration: declaration.name,
+                    types: types,
+                )
                 if selection.requiresFileprivateConstruction {
                     projectionFiles[name] = document.document.url
                 }
             }
         }
-        self.fragments = fragments
-        self.projectionFiles = projectionFiles
+    }
+
+    func fragment(named name: String) throws -> FragmentProjection {
+        guard let fragment = fragments[name] else {
+            throw Codegen.Error(description: "Missing fragment \(name)")
+        }
+        return fragment
     }
 }
 

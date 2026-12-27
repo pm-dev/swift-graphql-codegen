@@ -13,36 +13,20 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func rejectsCollidingFragmentProperties() async {
-        await expectCodegenError(containing: "Swift property '__asDetails'") {
-            try await CodegenFixture.generate(
-                document: "query Viewer { __asDetails: value ...details } fragment details on Query { value }",
-                schema: "type Query { value: Int }",
-            )
-        }
-    }
-
-    @Test
-    func rejectsFragmentPropertyCollidingWithAnAliasOnAnotherCase() async {
-        await expectCodegenError(containing: "Swift property '__asDetails'") {
-            try await CodegenFixture.generate(
-                document: """
-                query Example {
-                  heroes {
-                    ...Details
-                    ... on Droid { __asDetails: serialNumber }
-                  }
-                }
-                fragment Details on Human { height }
-                """,
-                schema: """
-                type Query { heroes: [Character!]! }
-                union Character = Human | Droid
-                type Human { height: Float! }
-                type Droid { serialNumber: String! }
-                """,
-            )
-        }
+    func exposesPublicFragmentKeysAndMethods() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer { ...details }
+            fragment details on Query { value }
+            """,
+            schema: "type Query { value: Int }",
+            configure: {
+                $0.output.documents.accessLevel = .public
+                $0.output.support.accessLevel = .public
+            },
+        )
+        #expect(output.contains("public enum Key { case details }"))
+        #expect(output.contains("public func fragment(_: Details.Key) -> Details"))
     }
 
     @Test
@@ -69,9 +53,9 @@ struct SwiftOutputValidationTests {
         )
 
         #expect(output.contains("let __typename: String"))
-        #expect(output.contains("var __asTypename: Typename?"))
-        #expect(output.contains("var __asTypename: Typename {"))
-        #expect(output.contains("return value.__asTypename"))
+        #expect(output.contains("func fragment(_: Typename.Key) -> Typename?"))
+        #expect(output.contains("func fragment(_: Typename.Key) -> Typename {"))
+        #expect(output.contains("return value.fragment(.typename)"))
     }
 
     @Test
@@ -110,7 +94,7 @@ struct SwiftOutputValidationTests {
             configuration.output.support.accessLevel = .public
         }
         #expect(output.contains("public typealias __AvatarFragment = Avatar"))
-        #expect(output.contains("__asAvatar: __AvatarFragment"))
+        #expect(output.contains("func fragment(_: __AvatarFragment.Key) -> __AvatarFragment"))
     }
 
     @Test(arguments: ["codingKeys: viewer { name }", "CodingKeys: __typename"])
@@ -192,7 +176,7 @@ struct SwiftOutputValidationTests {
             schema: schema,
             configure: configure,
         )
-        #expect(source.contains("var __asDetails: Details"))
+        #expect(source.contains("func fragment(_: Details.Key) -> Details"))
     }
 
     @Test

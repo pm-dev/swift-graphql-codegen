@@ -31,9 +31,9 @@ struct FragmentExpansion {
                 try result.addSelection(.field(field, condition: condition), responseKey: key)
             case .fragmentSpread(let name, let condition):
                 try result.addSelection(selection, responseKey: key)
+                guard condition != .never else { continue }
                 for (responseKey, child) in try resolve(name).scoped(to: name) {
-                    let combined = SelectionCondition.all([condition, child.condition])
-                    try result.addSelection(child.withCondition(combined), responseKey: responseKey)
+                    try result.addSelection(child.conditioned(by: condition), responseKey: responseKey)
                 }
             }
         }

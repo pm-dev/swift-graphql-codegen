@@ -3,6 +3,10 @@ extension String {
         prefix(1).capitalized + dropFirst()
     }
 
+    var lowercasedFirst: String {
+        prefix(1).lowercased() + dropFirst()
+    }
+
     subscript(utf16Range range: Range<Int>) -> Substring {
         self[
             String.Index(utf16Offset: range.lowerBound, in: self) ..<
