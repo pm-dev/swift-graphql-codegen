@@ -1,3 +1,4 @@
+import Foundation
 import OrderedCollections
 
 enum SelectionSetError: Error {
@@ -25,12 +26,15 @@ enum SelectionSetError: Error {
 
 struct ResponseModelBuilder {
     let context: DocumentContext
+    let file: URL
+
     var configuration: Configuration
     let conformances: OrderedSet<String>
 
     var isPublic: Bool { configuration.output.documents.accessLevel == .public }
 
-    init(context: DocumentContext, configuration: Configuration) {
+    init(context: DocumentContext, configuration: Configuration, file: URL) {
+        self.file = file
         self.context = context
         self.configuration = configuration
 
@@ -40,6 +44,12 @@ struct ResponseModelBuilder {
             protocols.insert(coding, at: 0)
         }
         self.conformances = protocols
+    }
+
+    func externalProjectionFile(for path: String) -> URL? {
+        let fragment = path.hasPrefix("...") ? String(path.dropFirst(3)) : String(path.prefix { $0 != "." })
+        guard let destination = context.projectionFiles[fragment], destination != file else { return nil }
+        return destination
     }
 
     func build(name: String, description: String? = nil, selection: ResolvedSelectionSet) throws -> SwiftTypeBuilder {

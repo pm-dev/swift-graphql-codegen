@@ -68,7 +68,7 @@ struct SchemaWriter {
                 file.addType(SchemaScalarBuilder(scalar: scalar))
             }
         }
-        try file.source(configuration: configuration).write(
+        try file.source(configuration: configuration).body.write(
             to: schemaDirectory.appending(path: "Schema.swift", directoryHint: .notDirectory),
             using: fileOutput,
         )

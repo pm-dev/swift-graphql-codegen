@@ -15,6 +15,7 @@ extension SwiftStructBuilder {
         let configuration = models.configuration
         let types = configuration.output.typeNames
         let source = selectionSet
+        let properties = SelectionProperties(source) { models.externalProjectionFile(for: $0) != nil }
         var selectionSet = try selectionSet.withSwiftPropertyNames()
         var projections: [[String]] = []
         if let typename = payload?.typename {
@@ -31,32 +32,39 @@ extension SwiftStructBuilder {
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
-                    isPublic: isPublic,
                     isStatic: false,
                     name: responseKey,
                     value: .unassigned(type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted()),
                     separated: field.description?.isEmpty == false || field.deprecation != nil,
                 )
-            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                if condition != .always {
-                    addMembershipProperty(membershipKey(name), type: types[.bool])
+            case .membership: continue
+            case .fragmentSpread(let name, let condition):
+                if condition == .never {
+                    let access = isPublic ? "public " : ""
+                    projections.append(["\(access)var \(responseKey): \(types.fragmentType(name))? { nil }"])
+                    continue
                 }
-                guard case .fragmentSpread = selection else { continue }
+                let destination = models.externalProjectionFile(for: name)
                 guard let target = models.context.fragments[name] else {
                     throw Codegen.Error(description: "Missing fragment \(name)")
                 }
                 let projection = SelectionProjectionBuilder(
                     configuration: configuration,
                     preserveMarkers: encodable,
+                    external: destination != nil,
                 )
                 let lines = try projection.fragment(
                     named: name,
-                    condition: condition,
+                    flag: condition == .always ? nil : properties.flagName(for: condition, external: projection.external),
                     target: target,
                     source: source,
                     sourceCase: payload,
                 )
-                projections.append(lines)
+                if let destination {
+                    addExtensionMember(lines, in: destination)
+                } else {
+                    projections.append(lines)
+                }
             }
         }
         for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
@@ -64,16 +72,25 @@ extension SwiftStructBuilder {
                 addNestedType(nested)
             }
         }
+        for flag in properties.flags.values {
+            addStorageProperty(flag.name, type: types[.bool], isFileprivate: true)
+            if flag.needsReader {
+                projections.append(["var \(flag.reader): \(types[.bool]) { \(flag.name) }"])
+            }
+        }
         // Only wire fields belong in synthesized encoding. Membership flags also
         // depend on directives and are recomputed by the decoder.
         if encodable {
             for marker in typePlan.markerKeys {
-                addMembershipProperty(marker, type: types[.string] + "?")
+                addStorageProperty(marker, type: types[.string] + "?")
             }
         }
         addComputedProperties(projections)
-        guard selectionSet.values.contains(where: { $0.condition != .always }) ||
-            typePlan.fields.contains(where: { needsAncestorContext($0) }) else { return }
+        let needsDecoder = !properties.flags.isEmpty || selectionSet.values.contains {
+            guard case .field(let field, let condition) = $0 else { return false }
+            return condition != .always || needsAncestorContext(field)
+        }
+        guard needsDecoder else { return }
         let keys = selectionSet.compactMap { key, selection -> String? in
             guard case .field = selection else { return nil }
             return identifier(key)
@@ -88,6 +105,7 @@ extension SwiftStructBuilder {
         try addDecodableInitializer(
             selectionSet,
             typePlan: typePlan,
+            properties: properties,
             preserveMarkers: encodable,
             needsContainer: !keys.isEmpty,
             hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
@@ -96,21 +114,10 @@ extension SwiftStructBuilder {
         )
     }
 
-    private mutating func addMembershipProperty(_ name: String, type: String) {
-        addProperty(
-            description: nil,
-            deprecation: nil,
-            isPublic: false,
-            isStatic: false,
-            name: name,
-            value: .unassigned(type: type),
-            separated: false,
-        )
-    }
-
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
         typePlan: SelectionSetTypePlan,
+        properties: SelectionProperties,
         preserveMarkers: Bool,
         needsContainer: Bool,
         hasNonnilTypenameField: Bool,
@@ -141,38 +148,36 @@ extension SwiftStructBuilder {
             decodingSelections.insert(typenameSelection, at: 0)
         }
         for (responseKey, selection) in decodingSelections {
-            switch selection {
-            case .field(let field, let condition):
-                let nestedSelectionSet = field.type.unwrappedMap()
-                let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
-                let name = type.namedType
-                let isShadowed = propertyNames.contains(name)
-                // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
-                let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.isShadowed("Self")
-                    && name != identifier("Type") && name != identifier("Protocol")
-                var typeName = type.required.formatted(qualifiedBySelf: qualify)
-                if isShadowed && !qualify {
-                    // Resolve the type outside the expression where a property can hide it.
-                    var alias = "__Decoded_\(responseKey)"
-                    while decodingTypes.isShadowed(alias) { alias = "_" + alias }
-                    initializerBody.append("typealias \(alias) = \(typeName)")
-                    typeName = alias
-                }
-                let method = field.type.isOptional ? "decodeIfPresent" : "decode"
-                var decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
-                if needsAncestorContext(field) {
-                    let parentTypename = hasNonnilTypenameField ? (concreteType.map { "\"\($0)\"" } ?? "__typename") : "nil"
-                    let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
-                    decode = "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
-                }
-                initializerBody.append("self.\(identifier(responseKey)) = \(condition.selecting(decode))")
-            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                guard condition != .always else { continue }
-                if condition.requiresCurrentTypename, !hasNonnilTypenameField {
-                    throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: name)
-                }
-                initializerBody.append("self.\(membershipKey(name)) = \(condition.decodingSource)")
+            guard case .field(let field, let condition) = selection else { continue }
+            let nestedSelectionSet = field.type.unwrappedMap()
+            let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
+            let name = type.namedType
+            let isShadowed = propertyNames.contains(name)
+            // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
+            let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.isShadowed("Self")
+                && name != identifier("Type") && name != identifier("Protocol")
+            var typeName = type.required.formatted(qualifiedBySelf: qualify)
+            if isShadowed && !qualify {
+                // Resolve the type outside the expression where a property can hide it.
+                var alias = "__Decoded_\(responseKey)"
+                while decodingTypes.isShadowed(alias) { alias = "_" + alias }
+                initializerBody.append("typealias \(alias) = \(typeName)")
+                typeName = alias
             }
+            let method = field.type.isOptional ? "decodeIfPresent" : "decode"
+            var decode = "try container.\(method)(\(typeName).self, forKey: .\(identifier(responseKey)))"
+            if needsAncestorContext(field) {
+                let parentTypename = hasNonnilTypenameField ? (concreteType.map { "\"\($0)\"" } ?? "__typename") : "nil"
+                let keys = typePlan.markerKeys.isEmpty ? "" : ", keys: container.allKeys.map { $0.stringValue }"
+                decode = "try GraphQLResponseDecodingContext.withAncestorTypename(\(parentTypename)\(keys)) { \(decode) }"
+            }
+            initializerBody.append("self.\(identifier(responseKey)) = \(condition.selecting(decode))")
+        }
+        for (condition, flag) in properties.flags {
+            if condition.requiresCurrentTypename, !hasNonnilTypenameField {
+                throw SelectionSetError.fragmentSpreadNeedsTypename(fragmentSpread: flag.key)
+            }
+            initializerBody.append("self.\(flag.name) = \(condition.decodingSource)")
         }
         addDecoder(initializerBody, decoderType: types[.decoder], indentation: configuration.output.indentation.string)
     }
@@ -194,18 +199,10 @@ extension ResolvedSelectionSet {
         var properties = Self()
         for (key, selection) in self {
             switch selection {
-            case .field:
-                properties[key] = selection
-            case .membership(let path, _):
-                guard names.insert(membershipKey(path)).inserted else {
-                    throw Codegen.Error(description: "Fragment membership conflicts with an alias for \(path).")
-                }
+            case .field, .membership:
                 properties[key] = selection
             case .fragmentSpread(let fragment, _):
                 let name = try SelectionSetTypePlan.reserveFragmentProperty(for: fragment, in: &names)
-                guard selection.condition == .always || names.insert(membershipKey(fragment)).inserted else {
-                    throw Codegen.Error(description: "Fragment membership conflicts with an alias for ...\(fragment).")
-                }
                 properties[name] = selection
             }
         }

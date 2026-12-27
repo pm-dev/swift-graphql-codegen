@@ -1,8 +1,12 @@
+import Foundation
+
+typealias SwiftExtensionVisitor = (_ type: String, _ destination: URL?, _ members: [String]) -> Void
+
 protocol SwiftTypeBuildable {
-    func extensions(prefix: String, configuration: Configuration) -> [String]
+    func forEachExtension(prefix: String, _ visit: SwiftExtensionVisitor)
     func build(configuration: Configuration) -> [String]
 }
 
 extension SwiftTypeBuildable {
-    func extensions(prefix _: String, configuration _: Configuration) -> [String] { [] }
+    func forEachExtension(prefix _: String, _: SwiftExtensionVisitor) {}
 }

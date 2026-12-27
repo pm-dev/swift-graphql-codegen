@@ -1,8 +1,8 @@
 enum ResolvedSelection: Sendable {
     case fragmentSpread(String, condition: SelectionCondition)
-    /// A conditional spread inside a named projection can differ from the
-    /// combined spread on the enclosing model.
-    case membership(String, condition: SelectionCondition)
+    /// A projection can select a field or spread independently of the merged model.
+    /// For a field, keep the response key so its availability can replace the flag.
+    case membership(field: String?, condition: SelectionCondition)
     case field(ResolvedField, condition: SelectionCondition)
 
     private enum MergeError: Error {
@@ -45,7 +45,7 @@ enum ResolvedSelection: Sendable {
 
     func withCondition(_ condition: SelectionCondition) -> Self {
         switch self {
-        case .membership(let key, _): .membership(key, condition: condition)
+        case .membership(let key, _): .membership(field: key, condition: condition)
         case .field(let field, _): .field(field, condition: condition)
         case .fragmentSpread(let name, _): .fragmentSpread(name, condition: condition)
         }
@@ -54,7 +54,7 @@ enum ResolvedSelection: Sendable {
     func merging(with other: ResolvedSelection) throws -> ResolvedSelection {
         let conditions = SelectionMergeConditions(lhs: condition, rhs: other.condition)
         switch (self, other) {
-        case (.membership(let key, _), .membership): return .membership(key, condition: conditions.merged)
+        case (.membership(let key, _), .membership): return .membership(field: key, condition: conditions.merged)
         case (.fragmentSpread(let name, _), .fragmentSpread):
             return .fragmentSpread(name, condition: conditions.merged)
         case (.field(let field, _), .field(let otherField, _)):

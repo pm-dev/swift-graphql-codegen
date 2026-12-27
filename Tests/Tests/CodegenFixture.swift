@@ -12,17 +12,7 @@ struct CodegenFixture {
     ) async throws -> String {
         let fixture = try CodegenFixture(schema: schema, documents: ["Viewer.graphql": document])
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        var configuration = Configuration.configuration(
-            input: .input(
-                schemaSource: .SDLSchemaFile(fixture.schemaURL),
-                documentDirectories: [fixture.operationsDirectory],
-            ),
-            output: .output(
-                schema: .schema(directory: fixture.schemaTypesDirectory),
-                documents: .documents(directory: .directory(fixture.operationsDirectory)),
-                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory)),
-            ),
-        )
+        var configuration = fixture.configuration
         configure(&configuration)
         try await Codegen(configuration).run()
         return try String(
@@ -35,6 +25,20 @@ struct CodegenFixture {
     let operationsDirectory: URL
     let schemaTypesDirectory: URL
     let schemaURL: URL
+
+    var configuration: Configuration {
+        .configuration(
+            input: .input(
+                schemaSource: .SDLSchemaFile(schemaURL),
+                documentDirectories: [operationsDirectory],
+            ),
+            output: .output(
+                schema: .schema(directory: schemaTypesDirectory),
+                documents: .documents(directory: .directory(operationsDirectory)),
+                support: .support(directory: directory.appending(path: "Support", directoryHint: .isDirectory)),
+            ),
+        )
+    }
 
     init(schema: String, documents: [String: String]) throws {
         self.directory = FileManager.default.temporaryDirectory.appending(

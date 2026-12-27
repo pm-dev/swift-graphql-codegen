@@ -1,7 +1,38 @@
 import Foundation
 import Testing
+@testable import GraphQLCodegen
 
 struct ConditionalSelectionTests {
+    @Test
+    func membershipGrowthIsLinearForNestedSpreads() async throws {
+        let depth = 10
+        let wrappers = (1...depth).map { "fragment Level\($0) on Query { ...Level\($0 - 1) }" }
+        let document = """
+        query Test($show: Boolean!) { ...Level\(depth) }
+        fragment Conditional on Query { name @include(if: $show) }
+        fragment Level0 on Query { name ...Conditional }
+        \(wrappers.joined(separator: "\n"))
+        """
+        let fixture = try CodegenFixture(schema: "type Query { name: String! }", documents: ["Test.graphql": document])
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let configuration = fixture.configuration
+        let js = try GraphQLJS()
+        let schema = try await SchemaLoader(configuration: configuration, graphQLJS: js, urlSession: .shared).load()
+        let resolved = try DocumentsResolver(
+            schema: schema.schema,
+            documents: DocumentsLoader(configuration: configuration, graphQLJS: js).load(),
+            graphQLJS: js,
+            minifyDocument: false,
+        ).resolve()
+        let operation = try #require(resolved.operations.first)
+        let memberships = operation.resolvedSelectionSet.values.count {
+            if case .membership = $0 { return true }
+            return false
+        }
+        // Each wrapper can forward the original field condition and one shared flag.
+        #expect(memberships <= 2 * (depth + 1))
+    }
+
     @Test
     func preservesDescriptionsOnStructAndEnumFragments() async throws {
         let output = try await CodegenFixture.generate(
@@ -288,7 +319,7 @@ struct ConditionalSelectionTests {
                 "GraphQLResponseDecodingContext(directiveVariables: [\"includeDetails\": variables.includeDetails])",
             ),
         )
-        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
+        #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -313,7 +344,7 @@ struct ConditionalSelectionTests {
         )
 
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
-        #expect(output.contains("__hasViewerFields = !__directive_hideDetails"))
+        #expect(output.contains("__selectViewerFields = !__directive_hideDetails"))
     }
 
     @Test
@@ -337,7 +368,7 @@ struct ConditionalSelectionTests {
 
         #expect(output.contains("let viewer: Viewer"))
         #expect(output.contains("var __asViewerFields: ViewerFields?"))
-        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
+        #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
     }
 
     @Test(arguments: ["__typename", ""])
@@ -371,7 +402,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
+        #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -448,7 +479,7 @@ struct ConditionalSelectionTests {
         let other = try #require(output.range(of: "struct Other:"))
         #expect(output[human.upperBound..<other.lowerBound].contains("let name: String?"))
         #expect(!output[other.upperBound...].contains("let name: String?"))
-        #expect(output.contains("__hasViewerFields = __directive_includeDetails"))
+        #expect(output.contains("__selectViewerFields = __directive_includeDetails"))
     }
 
     @Test
@@ -479,8 +510,8 @@ struct ConditionalSelectionTests {
 
         #expect(!output.contains("var name: String? {"))
         #expect(output.contains("var __asCharacterFields: CharacterFields?"))
-        #expect(output.contains("__hasCharacterFields = __directive_includeHuman"))
-        #expect(output.contains("__hasCharacterFields = !__directive_hideDroid"))
+        #expect(output.contains("__selectCharacterFields = __directive_includeHuman"))
+        #expect(output.contains("__selectCharacterFields = !__directive_hideDroid"))
     }
 
     @Test

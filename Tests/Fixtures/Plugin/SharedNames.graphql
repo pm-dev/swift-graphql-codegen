@@ -1,0 +1,4 @@
+fragment SharedNames on Viewer {
+  id
+  ...FriendNames @include(if: $show)
+}
