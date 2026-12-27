@@ -210,9 +210,6 @@ extension ExecutableConfigurationFile {
         if let accessLevel = configuredDocuments.accessLevel {
             documents.accessLevel = try Self.option(accessLevel, name: "access level")
         }
-        if let memberwiseInitializer = configuredDocuments.memberwiseInitializer {
-            documents.memberwiseInitializer = memberwiseInitializer
-        }
         return documents
     }
 

@@ -21,7 +21,7 @@ struct SetFavoriteEpisodeMutation: GraphQLMutation {
         episode: Episode,
         extensions: [String: AnyEncodable]? = nil
     ) {
-        self.variables = Variables(
+        self.variables = .init(
             episode: episode
         )
         self.extensions = extensions

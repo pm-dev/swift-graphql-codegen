@@ -20,7 +20,7 @@ struct SetStateMutation: GraphQLMutation {
         state: State,
         extensions: [String: AnyEncodable]? = nil
     ) {
-        self.variables = Variables(
+        self.variables = .init(
             state: state
         )
         self.extensions = extensions

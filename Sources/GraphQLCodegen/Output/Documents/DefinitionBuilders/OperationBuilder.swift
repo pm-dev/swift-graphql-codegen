@@ -36,15 +36,13 @@ struct OperationBuilder {
                 deprecation: nil,
                 isPublic: isPublic,
                 isStatic: true,
-                immutable: true,
                 name: "operationIdentifier",
                 value: .assigned(identifier, type: nil),
             )
         }
-        addVariablesProperty(to: &operationStruct)
+        addVariables(to: &operationStruct)
         addResponseDecodingContextProperty(to: &operationStruct)
         addExtensionsProperty(to: &operationStruct)
-        addVariablesStruct(to: &operationStruct)
         try addDataStruct(to: &operationStruct)
         return operationStruct
     }
@@ -74,7 +72,6 @@ struct OperationBuilder {
             deprecation: nil,
             isPublic: isPublic,
             isStatic: true,
-            immutable: true,
             name: "operationName",
             value: .assigned(
                 value,
@@ -89,7 +86,6 @@ struct OperationBuilder {
             deprecation: nil,
             isPublic: isPublic,
             isStatic: true,
-            immutable: true,
             name: "document",
             value: .assigned(
                 SwiftSource(value: resolvedOperation.documentText).multilineStringLiteral,
@@ -106,10 +102,7 @@ struct OperationBuilder {
             isStatic: false,
             immutable: configuration.output.documents.operations.immutableExtensions,
             name: "extensions",
-            value: .unassigned(
-                type: "[\(types[.string]): AnyEncodable]?",
-                initialized: .direct(defaultValue: "nil"),
-            ),
+            value: .initialized(type: "[\(types[.string]): AnyEncodable]?", defaultValue: "nil"),
         )
     }
 
@@ -123,7 +116,6 @@ struct OperationBuilder {
             deprecation: nil,
             isPublic: isPublic,
             isStatic: false,
-            immutable: true,
             name: "responseDecodingContext",
             value: .computed(
                 responseDecodingContextSource(for: directiveVariables),
@@ -181,7 +173,7 @@ struct OperationBuilder {
         return lines.joined(separator: "\n")
     }
 
-    private func addVariablesProperty(to operationStruct: inout SwiftStructBuilder) {
+    private func addVariables(to operationStruct: inout SwiftStructBuilder) {
         let variableDefinitions = operation.ast.variableDefinitions ?? []
         guard !variableDefinitions.isEmpty else {
             operationStruct.addProperty(
@@ -189,7 +181,6 @@ struct OperationBuilder {
                 deprecation: nil,
                 isPublic: isPublic,
                 isStatic: false,
-                immutable: true,
                 name: "variables",
                 value: .assigned(
                     "nil",
@@ -198,6 +189,7 @@ struct OperationBuilder {
             )
             return
         }
+        let variablesType = SwiftTypeIdentifier.variables.source
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
@@ -205,46 +197,42 @@ struct OperationBuilder {
             isStatic: false,
             immutable: configuration.output.documents.operations.immutableVariables,
             name: "variables",
-            value: .unassigned(
-                type: SwiftTypeIdentifier.variables.source,
-                initialized: .flattened(
-                    variableDefinitions.map { variableDefinition in
-                        .init(
-                            name: variableDefinition.variable.name.value,
-                            type: variableDefinition.typeName(using: types),
-                            description: variableDefinition.description?.value,
-                            defaultValue: variableDefinition.type.typeName.inputDefaultValue(
-                                variableDefinition.defaultValue?.description,
-                            ),
-                        )
-                    },
-                    indentation: configuration.output.indentation,
-                ),
-            ),
+            value: .unassigned(type: variablesType),
         )
-    }
-
-    private func addVariablesStruct(to operationStruct: inout SwiftStructBuilder) {
-        let variableDefinitions = operation.ast.variableDefinitions ?? []
-        guard !variableDefinitions.isEmpty else { return }
         var variablesStruct = SwiftStructBuilder(
             description: nil,
             isPublic: isPublic,
-            name: SwiftTypeIdentifier.variables.source,
+            name: variablesType,
             conformances: configuration.output.documents.operations.variables.conformances
                 .map(types.conformance),
         )
-        for variableDefinition in variableDefinitions {
+        var body = ["self.variables = .init("]
+        let indentation = configuration.output.indentation.string
+        for (index, definition) in variableDefinitions.enumerated() {
+            let name = definition.variable.name.value
+            let type = definition.typeName(using: types)
+            let description = definition.description?.value
             variablesStruct.addProperty(
-                description: variableDefinition.description?.value,
+                description: description,
                 deprecation: nil,
                 isPublic: isPublic,
                 isStatic: false,
                 immutable: configuration.output.documents.operations.variables.immutable,
-                name: variableDefinition.variable.name.value,
-                value: .unassigned(type: variableDefinition.typeName(using: types), initialized: nil),
+                name: name,
+                value: .unassigned(type: type),
             )
+            operationStruct.addInitializerParameter(
+                name: name,
+                type: type,
+                defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue?.description),
+                description: description,
+            )
+            let label = identifier(name)
+            let comma = index == variableDefinitions.count - 1 ? "" : ","
+            body.append("\(indentation)\(label): \(label)\(comma)")
         }
+        body.append(")")
+        operationStruct.addInitializerBody(body)
         operationStruct.addNestedType(variablesStruct.builder)
     }
 

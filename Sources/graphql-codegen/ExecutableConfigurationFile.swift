@@ -106,7 +106,6 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let operations: Operations?
             let fragments: TypeOptions?
             let accessLevel: String?
-            let memberwiseInitializer: Bool?
         }
 
         struct Support: Decodable, Sendable {
