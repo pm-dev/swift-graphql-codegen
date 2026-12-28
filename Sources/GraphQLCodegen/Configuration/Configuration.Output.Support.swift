@@ -1,13 +1,11 @@
 import Foundation
 
 extension Configuration.Output {
-    /// Options controlling the code shared by your operations.
-    /// This "infrastructure" code includes types for accurately modeling server responses to
-    /// operations (including errors) enums and nullable fields.
+    /// Options for the types shared by operations in `Support.swift`.
     ///
-    /// Codegen writes all generated support types to `Support.swift` inside the configured directory.
-    /// Support for decoding named fragments with `@include` or `@skip` is generated only when an operation
-    /// selects a named fragment whose fulfillment depends on a directive variable.
+    /// When a field or fragment depends on a variable in `@include` or `@skip`, codegen
+    /// generates a decoding context even when HTTP support is disabled. Custom decoders
+    /// pass the operation’s `responseDecodingContext` in `userInfo[.graphQLResponseDecodingContext]`.
     public struct Support: Sendable {
         /// Call this function to create a new `Support` instance.
         ///

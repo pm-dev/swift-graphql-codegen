@@ -4,10 +4,12 @@ import OrderedCollections
 /// alongside their fields so callers can distinguish selection from field presence.
 struct FragmentExpansion {
     let fragments: [String: ResolvedFragment]
+    let fragmentMasking: Bool
 
     private var expanded: [String: ResolvedSelectionSet] = [:]
 
-    init(fragments: [String: ResolvedFragment]) {
+    init(fragments: [String: ResolvedFragment], fragmentMasking: Bool) {
+        self.fragmentMasking = fragmentMasking
         self.fragments = fragments
     }
 
@@ -22,12 +24,18 @@ struct FragmentExpansion {
     }
 
     mutating func resolve(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
+        let merged = try expand(selections)
+        guard fragmentMasking else { return merged }
+        return merged.maskingFields(direct: selections)
+    }
+
+    private mutating func expand(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
         var result = ResolvedSelectionSet()
         for (key, selection) in selections {
             switch selection {
             case .membership: break
             case .field(var field, let condition):
-                field.type = try field.type.mappingSelectionSets { try resolve($0) }
+                field.type = try field.type.mappingSelectionSets { try expand($0) }
                 try result.addSelection(.field(field, condition: condition), responseKey: key)
             case .fragmentSpread(let name, let condition):
                 try result.addSelection(selection, responseKey: key)
@@ -52,6 +60,35 @@ extension ResolvedSelectionSet {
         }
     }
 
+    /// Before expansion the selection set already includes inline fragments. Its fields
+    /// describe what the caller can read independently of any named projection.
+    fileprivate func maskingFields(direct: Self) -> Self {
+        var result = self
+        for (key, item) in self {
+            guard case .field(var field, let condition) = item else { continue }
+            if condition == .never, direct[key] == nil {
+                result.removeValue(forKey: key)
+                continue
+            }
+            guard field.refinements.isEmpty else { continue }
+            field.type = field.type.mappingSelectionSets { nested in
+                if case .field(let child, _) = direct[key] {
+                    return nested.maskingFields(direct: child.type.unwrappedMap() ?? [:])
+                }
+                return nested.maskingFields(direct: [:])
+            }
+            let selected = direct[key]?.condition
+            if selected != .always, selected != condition {
+                field.isMasked = true
+                if let selected {
+                    result[directFieldPath(key)] = .membership(field: key, condition: selected)
+                }
+            }
+            result[key] = .field(field, condition: condition)
+        }
+        return result
+    }
+
     /// Keep the original membership for each conditional projection even when
     /// another path supplies the very same fields unconditionally.
     fileprivate func scoped(to fragment: String) -> Self {
@@ -61,11 +98,14 @@ extension ResolvedSelectionSet {
             let fieldKey: String?
             switch item {
             case .field(var field, let condition):
+                field.isMasked = false
+                field.projectedBy.insert(fragment)
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
                 guard condition != .always, condition != .never else { continue }
                 fieldKey = key
             case .membership(.some, _):
+                if key.hasPrefix(".") { result.removeValue(forKey: key) }
                 // A payload can specialize a field's availability independently of other flags.
                 guard needsSelectionFlag(item) else { continue }
                 fieldKey = nil
@@ -81,3 +121,6 @@ extension ResolvedSelectionSet {
         return result
     }
 }
+
+/// A direct selection can differ from the merged field and from a spread with the same name.
+func directFieldPath(_ key: String) -> String { "." + key }

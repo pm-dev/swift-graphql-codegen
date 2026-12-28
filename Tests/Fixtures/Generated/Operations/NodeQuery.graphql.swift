@@ -83,9 +83,9 @@ struct NodeQuery: GraphQLQuery {
             }
 
             struct Person: Codable, Sendable, Hashable {
-                let id: ID
-                let name: String
-                let email: String
+                fileprivate let id: ID
+                fileprivate let name: String
+                fileprivate let email: String
 
                 var __typename: String { "Person" }
                 func fragment(_: __PersonFragment.Key) -> __PersonFragment {
@@ -95,10 +95,10 @@ struct NodeQuery: GraphQLQuery {
             }
 
             struct Service: Codable, Sendable, Hashable {
-                let id: ID
-                let name: String
-                let purpose: String?
-                let owner: String?
+                fileprivate let id: ID
+                fileprivate let name: String
+                fileprivate let purpose: String?
+                fileprivate let owner: String?
 
                 var __typename: String { "Service" }
                 func fragment(_: EntityFields.Key) -> EntityFields { .init(id: id, name: name) }
@@ -115,8 +115,8 @@ struct NodeQuery: GraphQLQuery {
 }
 
 struct Person: Codable, Sendable, Hashable {
-    let id: ID
-    let name: String
+    fileprivate let id: ID
+    fileprivate let name: String
     let email: String
 
     func fragment(_: EntityFields.Key) -> EntityFields { .init(id: id, name: name) }
@@ -127,8 +127,8 @@ struct Person: Codable, Sendable, Hashable {
 typealias __PersonFragment = Person
 
 struct Service: Codable, Sendable, Hashable {
-    let id: ID
-    let name: String
+    fileprivate let id: ID
+    fileprivate let name: String
     let purpose: String?
     let owner: String?
 

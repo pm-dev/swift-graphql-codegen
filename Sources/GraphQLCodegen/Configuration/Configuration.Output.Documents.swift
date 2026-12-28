@@ -1,7 +1,8 @@
 extension Configuration.Output {
-    /// Options controlling generated code for your GraphQL documents. Each `.graphql` document
-    /// will have a corresponding `.graphql.swift` file generated. Document files may contain any
-    /// number of operation definitions and/or fragment definitions.
+    /// Options for the `.graphql.swift` file generated for each GraphQL document.
+    ///
+    /// Operations and input objects have initializers for building requests. Decode response
+    /// models from JSON and read named fragments through projections such as `hero.fragment(.details)`.
     public struct Documents: Sendable {
         /// Call this function to create a new `Documents` instance.
         ///
@@ -12,8 +13,12 @@ extension Configuration.Output {
         ///   - importedModules: A list of modules to import into generated document files.
         ///   Just include the module name, the "import" keyword will be added automatically.
         ///   - operations: Options controlling generated code for operation definitions (which exist inside documents).
-        ///   - modelConformances: Additional protocols for all response and named fragment models.
-        ///   These models always conform to `Decodable`. Include `Encodable` to enable persistence.
+        ///   - fragmentMasking: By default, fields selected only by a named fragment are available
+        ///     through its projection. Direct selections keep their own conditions. Pass `false`
+        ///     to expose merged fields directly on the enclosing model.
+        ///   - modelConformances: Additional protocols for immutable response and named fragment models.
+        ///     All models conform to `Decodable`. The default adds `Encodable`, `Sendable` and `Hashable`.
+        ///     Keep `Sendable` for HTTP support and `Encodable` to save decoded models.
         ///   - accessLevel: The `AccessLevel` for the generated swift code representing operation and fragment types.
         /// - Returns: A new `Documents` instance to be passed to the `Output.output` factory function.
         public static func documents(
@@ -21,6 +26,7 @@ extension Configuration.Output {
             header: String? = "// @generated",
             importedModules: [String] = [],
             operations: Operations = .operations(),
+            fragmentMasking: Bool = true,
             modelConformances: [String] = ["Encodable", "Sendable", "Hashable"],
             accessLevel: AccessLevel = .internal,
         ) -> Documents {
@@ -29,6 +35,7 @@ extension Configuration.Output {
                 header: header,
                 importedModules: importedModules,
                 operations: operations,
+                fragmentMasking: fragmentMasking,
                 modelConformances: modelConformances,
                 accessLevel: accessLevel,
             )
@@ -38,7 +45,13 @@ extension Configuration.Output {
         public var header: String?
         public var importedModules: [String]
         public var operations: Operations
+
+        /// Whether fields selected only by named fragments are hidden on the enclosing model. Defaults to `true`.
+        public var fragmentMasking: Bool
+
+        /// Protocols shared by response and fragment models in addition to `Decodable`.
         public var modelConformances: [String]
+
         public var accessLevel: AccessLevel
     }
 }

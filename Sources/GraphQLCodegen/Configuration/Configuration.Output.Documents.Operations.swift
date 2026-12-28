@@ -9,7 +9,8 @@ extension Configuration.Output.Documents {
         ///   Minification puts more text on the same line, making merge conflicts more likely in checked-in
         ///   Swift files. It saves less bandwidth with automatic persisted queries (APQ) because cache hits
         ///   send only the hash. Changing the document text also changes its persisted operation identifier.
-        ///   - conformances: A list of protocols each generated operation will conform to.
+        ///   - conformances: Protocols for the operation itself. Configure its `Data` model
+        ///     with `Documents.modelConformances`.
         ///   - variables: Options controlling generated code for the variables struct.
         /// - Returns: A new `Operations` instance to be passed to the `Documents.documents` factory function.
         public static func operations(

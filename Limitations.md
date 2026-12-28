@@ -23,16 +23,21 @@ query Viewer($input: String!) {
 
 ### Schema introspection
 
-Generated client operations support `__typename`. To inspect the schema, use an introspection
+Generated client operations support `__typename`. You can alias it as `kind: __typename`,
+but the response key `__typename` is reserved. To inspect the schema, use an introspection
 endpoint or a saved introspection response as the schema source. Codegen rejects `__schema` and
 `__type` in client operations.
 
-### Fragments that depend on a concrete type
+### Fragment type conditions
 
-Codegen adds an unconditional, unaliased `__typename` where the response distinguishes concrete types.
-For inline and named fragments that depend on interface or union membership, codegen adds aliases such as
-`__matchesNamed: __typename`. The server returns the alias only when the type matches, including for types
-added after code generation.
+When a selection set distinguishes concrete types, codegen requests an unaliased `__typename`
+inside that selection set. Skipping an enclosing fragment can still omit the field.
+
+For inline and named fragments that depend on interface or union membership, codegen adds aliases
+such as `__matchesNamed: __typename`. The server returns the alias when the type matches, including
+for types added after code generation. A matching type alone does not mean the fragment was selected.
+Its `@include` and `@skip` directives still apply.
+
 Regenerate persisted operation manifests when these additions change an operation document.
 
 ### Duplicate fragment names

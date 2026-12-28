@@ -9,6 +9,7 @@ struct DocumentsResolver {
     let schema: Schema
     let documents: Documents
     let graphQLJS: GraphQLJS
+    let fragmentMasking: Bool
     let minifyDocument: Bool
 
     func resolve() throws -> ResolvedDocuments {
@@ -56,7 +57,7 @@ struct DocumentsResolver {
         resolvedFragments: [String: ResolvedFragment],
         reserving reserved: Set<String>,
     ) throws -> [ResolvedDocument] {
-        var expansion = FragmentExpansion(fragments: resolvedFragments)
+        var expansion = FragmentExpansion(fragments: resolvedFragments, fragmentMasking: fragmentMasking)
         var resolvedDocuments: [ResolvedDocument] = []
         for document in documents.documents {
             var resolvedDefinitions: [ResolvedDefinition] = []

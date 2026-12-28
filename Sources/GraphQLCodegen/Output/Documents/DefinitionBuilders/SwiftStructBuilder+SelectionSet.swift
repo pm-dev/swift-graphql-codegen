@@ -1,24 +1,31 @@
 extension SwiftStructBuilder {
     mutating func addSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
-        payload: ResponseCase? = nil,
+        payload: (parent: String, model: ResponseCase)? = nil,
         using models: ResponseModelBuilder,
     ) throws {
         let encodable = models.conformances.includesEncodable
         let isPublic = models.isPublic
-        let typePlan = SelectionSetTypePlan(
-            selectionSet: selectionSet,
-            markerKeys: payload?.markerKeys ?? [],
-        )
+        let properties = SelectionProperties(selectionSet, payload: payload?.model, preserveMarkers: encodable) {
+            models.externalProjectionFile(for: $0) != nil
+        }
+        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
         var models = models
-        models.configuration.output.typeNames.nested.formUnion(typePlan.declarations.map(\.name.unescaped))
+        models.configuration.output.typeNames.nested.formUnion(typePlan.names)
         let configuration = models.configuration
         let types = configuration.output.typeNames
-        let source = selectionSet
-        let properties = SelectionProperties(source) { models.externalProjectionFile(for: $0) != nil }
-        var selectionSet = selectionSet
+        for nested in typePlan.nestedTypes {
+            let name = nested.name.source
+            if let payload, !payload.model.specializedFields.contains(nested.responseKey) {
+                addTypealias(name, for: "\(payload.parent).\(name)")
+            } else {
+                addNestedType(try models.build(name: name, selection: nested.selection))
+            }
+        }
+
+        var selectionSet = properties.selection
         var projections: [[String]] = []
-        if let typename = payload?.typename {
+        if let typename = properties.typename {
             selectionSet.removeValue(forKey: "__typename")
             let access = isPublic ? "public " : ""
             projections.append(["\(access)var __typename: \(types[.string]) { \"\(typename)\" }"])
@@ -27,13 +34,34 @@ extension SwiftStructBuilder {
         for (responseKey, selection) in selectionSet {
             switch selection {
             case .field(let field, let condition):
-                let conditionalField = condition == .always ? field : field.asOptional()
+                let storageType = field.type.optional(if: condition != .always)
+                let type = storageType.sourceTypeName(responseKey: responseKey, types: types).formatted()
+                let value: PropertyValue
+                if let mask = properties.masks[responseKey] {
+                    addStorageProperty(mask.storage, type: type, isFileprivate: true)
+                    let storage = identifier(mask.storage)
+                    if mask.needsReader {
+                        projections.append(["var \(mask.reader): \(type) { \(storage) }"])
+                    }
+                    // A fragment may supply the merged value even when the direct selection was skipped.
+                    guard let direct = properties.selection[directFieldPath(responseKey)]?.condition else { continue }
+                    let projected = storageType.optional(if: direct != .always)
+                    let expression = switch direct {
+                    case .always: storage
+                    case .never: "nil"
+                    default: "\(properties.flagName(for: direct)) ? \(storage) : nil"
+                    }
+                    let projectedType = projected.sourceTypeName(responseKey: responseKey, types: types).formatted()
+                    value = .computed(expression, type: projectedType)
+                } else {
+                    value = .unassigned(type: type)
+                }
                 addProperty(
                     description: field.description,
                     deprecation: field.deprecation,
                     isStatic: false,
                     name: responseKey,
-                    value: .unassigned(type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted()),
+                    value: value,
                     separated: field.description?.isEmpty == false || field.deprecation != nil,
                 )
             case .membership: continue
@@ -50,22 +78,12 @@ extension SwiftStructBuilder {
                     preserveMarkers: encodable,
                     external: destination != nil,
                 )
-                let lines = try projection.fragment(
-                    fragment,
-                    flag: condition == .always ? nil : properties.flagName(for: condition, external: projection.external),
-                    source: source,
-                    sourceCase: payload,
-                )
+                let lines = try projection.fragment(fragment, condition: condition, source: properties)
                 if let destination {
                     addExtensionMember(lines, in: destination)
                 } else {
                     projections.append(lines)
                 }
-            }
-        }
-        for (key, selection) in selectionSet where payload == nil || payload?.specializedFields.contains(key) == true {
-            if let nested = try models.nestedType(key, selection) {
-                addNestedType(nested)
             }
         }
         for flag in properties.flags.values {
@@ -77,30 +95,35 @@ extension SwiftStructBuilder {
         // Only wire fields belong in synthesized encoding. Membership flags also
         // depend on directives and are recomputed by the decoder.
         if encodable {
-            for marker in typePlan.markerKeys {
+            for marker in properties.markerKeys {
                 addStorageProperty(marker, type: types[.string] + "?")
             }
         }
         addProjections(projections)
-        // The enum already checked its payload. Even an empty standalone selection must decode an object.
-        let needsDecoder = (typePlan.fields.isEmpty && payload == nil) || !properties.flags.isEmpty || selectionSet.values
-            .contains {
-                guard case .field(let field, let condition) = $0 else { return false }
-                return condition != .always || needsAncestorContext(field)
-            }
-        guard needsDecoder else { return }
+        var hasAliases = false
         let keys = selectionSet.compactMap { key, selection -> String? in
             guard case .field = selection else { return nil }
+            if let storage = properties.masks[key]?.storage, storage != key {
+                hasAliases = true
+                return "\(storage) = \"\(key)\""
+            }
             return identifier(key)
-        } + Array(typePlan.markerKeys)
+        } + Array(properties.markerKeys)
+        // The enum already checked its payload. Even an empty standalone selection must decode an object.
+        let needsDecoder = (keys.isEmpty && payload == nil) || !properties.flags.isEmpty || selectionSet.values.contains {
+            guard case .field(let field, let condition) = $0 else { return false }
+            return condition != .always || needsAncestorContext(field)
+        }
+        guard needsDecoder || hasAliases else { return }
         let indent = configuration.output.indentation.string
+        let rawType = hasAliases ? types[.string] + ", " : ""
         addExtensionMember(
-            ["private enum CodingKeys: \(types[.codingKey]) {"] +
+            ["private enum CodingKeys: \(rawType)\(types[.codingKey]) {"] +
                 keys.map { indent + "case " + $0 } + ["}"],
         )
+        guard needsDecoder else { return }
         addDecodableInitializer(
             selectionSet,
-            typePlan: typePlan,
             properties: properties,
             preserveMarkers: encodable,
             configuration: configuration,
@@ -109,7 +132,6 @@ extension SwiftStructBuilder {
 
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
-        typePlan: SelectionSetTypePlan,
         properties: SelectionProperties,
         preserveMarkers: Bool,
         configuration: Configuration,
@@ -119,11 +141,11 @@ extension SwiftStructBuilder {
             if case .field(_, let condition) = $0 { return condition != .never }
             return false
         }
-        let binding = readsField || !typePlan.markerKeys.isEmpty ? "let container" : "_"
+        let binding = readsField || !properties.markerKeys.isEmpty ? "let container" : "_"
         var initializerBody = ["\(binding) = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"]
-        let decodingTypes = types.shadowing(selectionSet.keys)
+        let decodingTypes = types.shadowing(properties.names)
         if preserveMarkers {
-            for key in typePlan.markerKeys {
+            for key in properties.markerKeys {
                 initializerBody
                     .append("self.\(key) = try container.decodeIfPresent(\(decodingTypes[.string]).self, forKey: .\(key))")
             }
@@ -134,23 +156,17 @@ extension SwiftStructBuilder {
         for (condition, flag) in properties.flags {
             initializerBody.append("self.\(flag.name) = \(condition.decodingSource())")
         }
-        let propertyNames = Set(selectionSet.keys.map(identifier))
+        let propertyNames = Set(properties.names.map(identifier))
         for (responseKey, selection) in selectionSet {
             guard case .field(let field, let condition) = selection else { continue }
-            let property = identifier(responseKey)
+            let property = identifier(properties.masks[responseKey]?.storage ?? responseKey)
             if condition == .never {
                 initializerBody.append("self.\(property) = nil")
                 continue
             }
-            let nestedSelectionSet = field.type.unwrappedMap()
-            let type = field.sourceTypeName(responseKey: responseKey, types: decodingTypes)
-            let name = type.namedType
-            let isShadowed = propertyNames.contains(name)
-            // Swift treats Self.Type and Self.Protocol as metatypes even with escaped names.
-            let qualify = isShadowed && nestedSelectionSet != nil && !decodingTypes.isShadowed("Self")
-                && name != identifier("Type") && name != identifier("Protocol")
-            var typeName = type.required.formatted(qualifiedBySelf: qualify)
-            if isShadowed && !qualify {
+            let type = field.type.sourceTypeName(responseKey: responseKey, types: decodingTypes)
+            var typeName = type.required.formatted()
+            if propertyNames.contains(type.namedType) {
                 // Resolve the type outside the expression where a property can hide it.
                 var alias = "__Decoded_\(responseKey)"
                 while decodingTypes.isShadowed(alias) { alias = "_" + alias }
@@ -160,7 +176,7 @@ extension SwiftStructBuilder {
             let method = field.type.isOptional ? "decodeIfPresent" : "decode"
             var decode = "try container.\(method)(\(typeName).self, forKey: .\(property))"
             if needsAncestorContext(field) {
-                let keys = typePlan.markerKeys.isEmpty ? "[]" : "container.allKeys.map { $0.stringValue }"
+                let keys = properties.markerKeys.isEmpty ? "[]" : "container.allKeys.map { $0.stringValue }"
                 decode = "try decoder.withGraphQLAncestorKeys(\(keys)) { \(decode) }"
             }
             let selected = condition.selecting(decode, using: properties)

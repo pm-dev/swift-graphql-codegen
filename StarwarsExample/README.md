@@ -12,6 +12,12 @@ All three clients preserve source formatting by default. They opt into two diffe
   If you change the document formatting, [regenerate and deploy the manifest](server/README.md#development)
   so the server recognizes the new IDs.
 
+All three clients use [fragment masking](../README.md#named-and-inline-fragments). In
+[`HeroQuery.graphql`](client-cli/iOS/GraphQL/HeroQuery.graphql), the `jedi` fragment selects
+`lightSaberColor` and spreads `character` for `id` and `name`. The
+[view model](client-cli/iOS/StarWarsViewModel.swift) reads those fields through
+`jedi.lightSaberColor` and `jedi.fragment(.character).name`.
+
 ## Swift API Client
 
 `client-swift-api` generates GraphQL sources directly with the `GraphQLCodegen` Swift API. Its `Codegen` executable creates a

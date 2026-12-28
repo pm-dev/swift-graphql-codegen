@@ -8,8 +8,8 @@ extension Configuration.Output.Support {
     /// a mutation-only client always uses POST and has no GET encoder or method parameter.
     /// Without eligible operations, the generator omits HTTP support.
     ///
-    /// The default response decoder supplies operation variables when decoding named fragments selected
-    /// conditionally with `@include` or `@skip`.
+    /// The default decoder supplies the Boolean variables used by `@include` and `@skip`
+    /// on fields and fragments, including defaults from the operation definition.
     public struct HTTPSupport: Sendable {
         /// Call this function to create a new `HTTPSupport` instance.
         ///

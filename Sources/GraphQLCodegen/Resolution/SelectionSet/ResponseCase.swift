@@ -61,11 +61,7 @@ extension ResolvedSelectionSet {
         let names = discriminator.refinements.keys
         // Keep the case name independent of any nested types introduced by field aliases.
         var caseNames = Set<String>()
-        var typeNames = Set(compactMap { key, item -> String? in
-            guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { return nil }
-            return key.capitalizedFirst
-        })
-        typeNames.insert(SwiftTypeIdentifier.codingKeys.unescaped)
+        var typeNames = Set(SelectionSetTypePlan(selectionSet: self).names)
         let specialized = specializedKeys
         discriminator.responseCases = (names.map(Optional.some) + [nil]).map { typename in
             let match = typename.map(TypeMatch.concrete) ?? .other
@@ -130,6 +126,12 @@ extension ResolvedSelectionSet {
             guard case .field(var field, _) = item else {
                 result[key] = item.withCondition(condition)
                 continue
+            }
+            // A concrete case can make the direct and merged selections identical.
+            if field.isMasked,
+               let direct = self[directFieldPath(key)],
+               match.resolve(direct.condition, depth: depth) == condition {
+                field.isMasked = false
             }
             if depth > 0, !field.refinements.isEmpty {
                 field.responseCases = []
