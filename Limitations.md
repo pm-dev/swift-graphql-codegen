@@ -110,7 +110,7 @@ All three output groups default to `internal`. When making an API public, expose
 | An input using `GraphQLNullable` or `GraphQLHasDefault` | Support |
 
 For `@oneOf`, the selected value is required. A field of type `[String!]` needs no wrapper.
-A field of type `[String]` still uses `GraphQLNullable` for its elements.
+A field of type `[String]` uses `[GraphQLNullable<String>]` because an element can be null.
 
 ### Custom HTTP model conformances
 
