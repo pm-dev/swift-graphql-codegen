@@ -1,10 +1,10 @@
-/// Networking is generated only for operation kinds that the client can execute.
+/// The protocol hierarchy is fixed. Only generate transport code for executable operations.
 struct HTTPGenerationPlan: Sendable {
     enum EntryPoint {
         case query
-        case operation(constraint: String)
+        case operation(mutationOnly: Bool)
         case subscription(usesMethod: Bool)
-        case singleResponse(constraint: String)
+        case singleResponse
 
         var name: String {
             switch self {
@@ -19,7 +19,8 @@ struct HTTPGenerationPlan: Sendable {
             switch self {
             case .query: GraphQLAST.OperationType.query.protocolName
             case .subscription: GraphQLAST.OperationType.subscription.protocolName
-            case .operation(let name), .singleResponse(let name): name
+            case .operation(mutationOnly: true): GraphQLAST.OperationType.mutation.protocolName
+            case .operation(mutationOnly: false), .singleResponse: "GraphQLSingleResponseOperation"
             }
         }
 
@@ -80,8 +81,6 @@ struct HTTPGenerationPlan: Sendable {
     }
 
     let kinds: Set<GraphQLAST.OperationType>
-    let operationProtocol: String
-    let singleResponseProtocol: String?
     let entryPoints: [EntryPoint]
     let persistence: Persistence
     let identifierScope: (name: String, kinds: Set<GraphQLAST.OperationType>)?
@@ -90,20 +89,7 @@ struct HTTPGenerationPlan: Sendable {
     var usesGET: Bool { entryPoints.contains(where: \.usesMethod) }
     var usesRequestFactory: Bool { retry == nil && entryPoints.count > 1 }
     var includesSubscriptions: Bool { kinds.contains(.subscription) }
-
-    var refinements: [(name: String, parent: String)] {
-        guard kinds.count > 1 else { return [] }
-        var result: [(String, String)] = []
-        var singleParent = operationProtocol
-        if let singleResponseProtocol, kinds.count == 3 {
-            result.append((singleResponseProtocol, operationProtocol))
-            singleParent = singleResponseProtocol
-        }
-        for kind in [GraphQLAST.OperationType.query, .mutation, .subscription] where kinds.contains(kind) {
-            result.append((kind.protocolName, kind == .subscription ? operationProtocol : singleParent))
-        }
-        return result
-    }
+    var includesSingleResponses: Bool { kinds.contains(.query) || kinds.contains(.mutation) }
 
     var sharesSingleResponseInitializer: Bool {
         entryPoints.contains(where: \.isSharedInitializer)
@@ -136,28 +122,20 @@ struct HTTPGenerationPlan: Sendable {
         let operations = documents.operations.filter {
             $0.kind != .subscription || http.subscriptionSupport
         }
-        guard let first = operations.first else { return nil }
-        try Self.validate(
-            configuration.output.documents,
-            hasVariables: operations.contains(where: \.hasVariables),
-        )
-        let kinds = Set(operations.map(\.kind))
-        let single = kinds.subtracting([.subscription])
-        let root = kinds.count == 1 ? first.kind.protocolName : "GraphQLOperation"
-        let singleResponse: String?
-        if single == kinds {
-            singleResponse = root
-        } else if single.count == 2 {
-            singleResponse = "GraphQLSingleResponseOperation"
-        } else {
-            singleResponse = single.first?.protocolName
+        if !operations.isEmpty {
+            try Self.validate(
+                configuration.output.documents,
+                hasVariables: operations.contains(where: \.hasVariables),
+            )
         }
-
-        let getQueries = http.enableGETQueries && kinds.contains(.query)
+        let kinds = Set(operations.map(\.kind))
+        let hasQueries = kinds.contains(.query)
+        let hasMutations = kinds.contains(.mutation)
+        let getQueries = http.enableGETQueries && hasQueries
         let persistence: Persistence = switch http.persistedOperations {
         case .none: .document
         case .automatic(let generation):
-            single.isEmpty ? .document : .automatic(getQueries ? .method : .post, generation)
+            hasQueries || hasMutations ? .automatic(getQueries ? .method : .post, generation) : .document
         case .registered(false, let generation): .registeredOnly(generation)
         case .registered(true, let generation): .registeredOrDocument(generation)
         }
@@ -166,25 +144,22 @@ struct HTTPGenerationPlan: Sendable {
         if getQueries {
             entries.append(.query)
         }
-        if let singleResponse, !getQueries || kinds.contains(.mutation) {
-            let constraint = getQueries ? GraphQLAST.OperationType.mutation.protocolName : singleResponse
-            entries.append(.operation(constraint: constraint))
+        if hasMutations || (hasQueries && !getQueries) {
+            entries.append(.operation(mutationOnly: getQueries))
             if persistence.retry == .method {
-                entries.append(.singleResponse(constraint: singleResponse))
+                entries.append(.singleResponse)
             }
         }
         if kinds.contains(.subscription) {
             entries.append(.subscription(usesMethod: http.enableGETQueries))
         }
-        self.persistence = persistence
         self.identifierScope = switch persistence {
         case .document: nil
-        case .automatic: singleResponse.map { ($0, single) }
-        case .registeredOnly, .registeredOrDocument: (root, kinds)
+        case .automatic: ("GraphQLSingleResponseOperation", kinds.subtracting([.subscription]))
+        case .registeredOnly, .registeredOrDocument: ("GraphQLOperation", kinds)
         }
+        self.persistence = persistence
         self.kinds = kinds
-        self.operationProtocol = root
-        self.singleResponseProtocol = singleResponse
         self.entryPoints = entries
         // Handwritten operations can reuse any generated response, including a disabled subscription's.
         self.requiresResponseDecodingContext = documents.decodingRequirements.directiveVariables

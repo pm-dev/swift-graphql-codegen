@@ -219,9 +219,9 @@ struct ConditionalSelectionTests {
             outputRelativePath: "Support/Support.swift",
         )
 
-        #expect(!output.contains("GraphQLSubscription"))
+        #expect(!output.contains("func subscribe<"))
         #expect(output.contains("var responseDecodingContext: GraphQLResponseDecodingContext { get }"))
-        #expect(output.contains("decoder.userInfo[.graphQLResponseDecodingContext] = operation.responseDecodingContext"))
+        #expect(output.contains("decoder.userInfo[.graphQLResponseDecodingContext] = responseDecodingContext"))
     }
 
     @Test
