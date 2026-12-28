@@ -22,7 +22,7 @@ struct ConditionalSelectionTests {
             loadedSchema: schema,
             documents: DocumentsLoader(configuration: configuration, graphQLJS: js).load(),
             graphQLJS: js,
-            fragmentMasking: true,
+            fragmentMode: .masked,
             minifyDocument: false,
         ).resolve()
         let operation = try #require(resolved.operations.first)
@@ -74,7 +74,7 @@ struct ConditionalSelectionTests {
             type Droid implements Character { name: String! }
             """,
         ) {
-            if !masked { $0.output.documents.fragmentMasking = false }
+            if !masked { $0.output.documents.fragmentMode = .unmasked }
         }
         let details = try #require(output.range(of: "enum Details:"))
         let operation = output[..<details.lowerBound]
@@ -83,6 +83,28 @@ struct ConditionalSelectionTests {
         #expect(operation.contains("fileprivate let name: String") == masked)
         #expect(operation.contains("var name: String {") == !masked)
         #expect(output[details.upperBound...].contains("let name: String\n"))
+    }
+
+    @Test
+    func mergedOnlyKeepsNestedFieldsWithoutFragmentSelectionState() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer($show: Boolean!) { name ...Summary }
+            fragment Summary on Query { ...Details }
+            fragment Details on Query { id name @include(if: $show) }
+            """,
+            schema: "type Query { id: ID! name: String! }",
+        ) {
+            $0.output.documents.fragmentMode = .mergedOnly
+        }
+
+        // The direct selection always requires name, so only a separate Details model would need $show.
+        #expect(output.contains("let id: ID"))
+        #expect(output.contains("let name: String\n"))
+        #expect(!output.contains("struct Summary"))
+        #expect(!output.contains("struct Details"))
+        #expect(!output.contains("func fragment("))
+        #expect(!output.contains("responseDecodingContext"))
     }
 
     @Test

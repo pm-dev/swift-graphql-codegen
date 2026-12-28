@@ -202,7 +202,7 @@ struct ExecutableConfigurationFileTests {
                 },
                 "documents": {
                   "includeHeader": false,
-                  "fragmentMasking": false,
+                  "fragmentMode": "mergedOnly",
                   "accessLevel": "public",
                   "modelConformances": ["Sendable"]
                 },
@@ -224,7 +224,7 @@ struct ExecutableConfigurationFileTests {
         #expect(configuration.output.schema.enums.caseConversion?.from == .macro)
         #expect(configuration.output.schema.enums.caseConversion?.to == .lowerCamel)
         #expect(configuration.output.documents.header == nil)
-        #expect(!configuration.output.documents.fragmentMasking)
+        #expect(configuration.output.documents.fragmentMode == .mergedOnly)
         #expect(configuration.output.documents.accessLevel == .public)
         #expect(configuration.output.documents.modelConformances == ["Sendable"])
         #expect(configuration.output.support.HTTPSupport != nil)
