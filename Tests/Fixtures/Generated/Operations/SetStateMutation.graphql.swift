@@ -31,7 +31,7 @@ struct SetStateMutation: GraphQLMutation {
         let state: State
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let setState: GraphQLEnum<State>
     }
 }

@@ -1,5 +1,3 @@
-import OrderedCollections
-
 struct FragmentBuilder {
     let context: DocumentContext
     let configuration: Configuration
@@ -12,13 +10,7 @@ struct FragmentBuilder {
     }
 
     func buildable() throws -> SwiftTypeBuildable {
-        let options = configuration.output.documents.fragments
-        let models = ResponseModelBuilder(
-            context: context,
-            configuration: configuration,
-            immutable: options.immutable,
-            conformances: OrderedSet(options.conformances),
-        )
+        let models = ResponseModelBuilder(context: context, configuration: configuration)
         do {
             return try models.build(
                 name: typeName.source,

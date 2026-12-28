@@ -48,12 +48,12 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let count: Int?
         }
 
-        struct TypeOptions: Decodable, Sendable {
-            let immutable: Bool?
-            let conformances: [String]?
-        }
-
         struct Schema: Decodable, Sendable {
+            struct InputObjects: Decodable, Sendable {
+                let immutable: Bool?
+                let conformances: [String]?
+            }
+
             struct Scalars: Decodable, Sendable {
                 struct Scalar: Decodable, Sendable {
                     struct Module: Decodable, Sendable {
@@ -85,18 +85,19 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let importedModules: [String]?
             let scalars: Scalars?
             let enums: Enums?
-            let inputObjects: TypeOptions?
+            let inputObjects: InputObjects?
             let accessLevel: String?
         }
 
         struct Documents: Decodable, Sendable {
             struct Operations: Decodable, Sendable {
-                let immutableExtensions: Bool?
-                let immutableVariables: Bool?
+                struct Variables: Decodable, Sendable {
+                    let conformances: [String]?
+                }
+
                 let minifyDocument: Bool?
                 let conformances: [String]?
-                let variables: TypeOptions?
-                let responseData: TypeOptions?
+                let variables: Variables?
             }
 
             let directory: URL?
@@ -104,7 +105,7 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let includeHeader: Bool?
             let importedModules: [String]?
             let operations: Operations?
-            let fragments: TypeOptions?
+            let modelConformances: [String]?
             let accessLevel: String?
         }
 

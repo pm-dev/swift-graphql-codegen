@@ -10,8 +10,6 @@ struct DocumentsResolver {
     let documents: Documents
     let graphQLJS: GraphQLJS
     let minifyDocument: Bool
-    let decodeResponses: Bool
-    let decodeFragments: Bool
 
     func resolve() throws -> ResolvedDocuments {
         // All fragments can share a response object. Operations are independent
@@ -116,7 +114,6 @@ struct DocumentsResolver {
     }
 
     private func fragmentDirectiveVariableNames(in selections: ResolvedSelectionSet) -> Set<String> {
-        guard decodeResponses || decodeFragments else { return [] }
         var names: Set<String> = []
         for selection in selections.values {
             switch selection {
@@ -133,33 +130,33 @@ struct DocumentsResolver {
 
     private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {
         var usage = Usage()
-        var selectionSets: [(ResolvedSelectionSet, Bool)] = []
+        var selectionSets: [ResolvedSelectionSet] = []
         for resolvedDocument in resolvedDocuments {
             for definition in resolvedDocument.resolvedDefinitions {
                 switch definition {
                 case .operation(let resolvedOperation):
-                    selectionSets.append((resolvedOperation.resolvedSelectionSet, decodeResponses))
+                    selectionSets.append(resolvedOperation.resolvedSelectionSet)
                     if resolvedOperation.requiresResponseDecodingContext {
                         usage.decodingRequirements.directiveVariables = true
                     }
                     for variableDefinition in resolvedOperation.operation.ast.variableDefinitions ?? [] {
                         try addUsedInputTypes(variableDefinition, to: &usage.usedTypes)
                     }
-                case .fragment(let fragment): selectionSets.append((fragment.resolvedSelectionSet, decodeFragments))
+                case .fragment(let fragment): selectionSets.append(fragment.resolvedSelectionSet)
                 }
             }
         }
 
-        while let (selectionSet, decodable) = selectionSets.popLast() {
+        while let selectionSet = selectionSets.popLast() {
             for selection in selectionSet.modelSelections {
                 switch selection {
                 case .fragmentSpread(_, let condition), .membership(_, let condition):
-                    if decodable, condition.dependsOnAncestor() {
+                    if condition.dependsOnAncestor() {
                         usage.decodingRequirements.ancestorTypenames = true
                     }
                 case .field(let field, _):
                     switch field.type.leaf {
-                    case .map(let nested): selectionSets.append((nested, decodable))
+                    case .map(let nested): selectionSets.append(nested)
                     case .scalar(let name): usage.usedTypes.insert(name)
                     }
                 }

@@ -141,7 +141,6 @@ struct SwiftOutputValidator {
                 case .fragment(let fragment, _):
                     try validateSelectionSet(
                         fragment.resolvedSelectionSet,
-                        conformances: output.documents.fragments.conformances,
                         visibleNestedTypes: [:],
                         in: documentPlan.document.url,
                     )
@@ -186,7 +185,6 @@ struct SwiftOutputValidator {
         }
         try validateSelectionSet(
             operation.resolvedSelectionSet,
-            conformances: output.documents.operations.responseData.conformances,
             visibleNestedTypes: operationTypes,
             in: document.url,
         )
@@ -194,11 +192,10 @@ struct SwiftOutputValidator {
 
     private mutating func validateSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
-        conformances: [String],
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
         in documentURL: URL,
     ) throws {
-        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet, conformances: conformances)
+        let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
         for declaration in typePlan.declarations {
             switch declaration.origin {
@@ -260,7 +257,6 @@ struct SwiftOutputValidator {
             guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
             try validateSelectionSet(
                 nestedSelectionSet,
-                conformances: conformances,
                 visibleNestedTypes: typesVisibleInScope,
                 in: documentURL,
             )

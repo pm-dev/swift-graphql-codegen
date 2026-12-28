@@ -49,10 +49,10 @@ struct HeroQuery: GraphQLQuery {
         let episode: Episode
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let hero: Hero
 
-        enum Hero: Decodable, Sendable, Hashable {
+        enum Hero: Codable, Sendable, Hashable {
             case jedi(Jedi)
             case droid(Droid)
             case other(Other)
@@ -83,7 +83,7 @@ struct HeroQuery: GraphQLQuery {
                 return value.__asDroid
             }
 
-            struct Jedi: Decodable, Sendable, Hashable {
+            struct Jedi: Codable, Sendable, Hashable {
                 let id: ID
                 let name: String
                 let lightSaberColor: String
@@ -93,7 +93,7 @@ struct HeroQuery: GraphQLQuery {
                 var __asCharacter: Character { .init(id: id, name: name) }
             }
 
-            struct Droid: Decodable, Sendable, Hashable {
+            struct Droid: Codable, Sendable, Hashable {
                 let id: ID
                 let name: String
                 let primaryFunction: String?
@@ -106,37 +106,37 @@ struct HeroQuery: GraphQLQuery {
                 }
             }
 
-            struct Other: Decodable, Sendable, Hashable {
+            struct Other: Codable, Sendable, Hashable {
                 let __typename: String
             }
         }
     }
 }
 
-struct Jedi: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var lightSaberColor: String
+struct Jedi: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
+    let lightSaberColor: String
 
     var __asCharacter: Character { .init(id: id, name: name) }
 }
 
 typealias __JediFragment = Jedi
 
-struct Droid: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var primaryFunction: String?
-    var `operator`: String?
+struct Droid: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
+    let primaryFunction: String?
+    let `operator`: String?
 
     var __asCharacter: Character { .init(id: id, name: name) }
 }
 
 typealias __DroidFragment = Droid
 
-struct Character: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
+struct Character: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
 }
 
 extension HeroQuery.Data.Hero {
@@ -148,6 +148,21 @@ extension HeroQuery.Data.Hero {
         case "Jedi": self = .jedi(try .init(from: decoder))
         case "Droid": self = .droid(try .init(from: decoder))
         default: self = .other(try .init(from: decoder))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .jedi(let value):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(value.__typename, forKey: .__typename)
+            try value.encode(to: encoder)
+        case .droid(let value):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(value.__typename, forKey: .__typename)
+            try value.encode(to: encoder)
+        case .other(let value):
+            try value.encode(to: encoder)
         }
     }
 }

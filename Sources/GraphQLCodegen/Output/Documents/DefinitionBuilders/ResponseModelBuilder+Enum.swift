@@ -38,7 +38,7 @@ extension ResponseModelBuilder {
         var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
         let projection = SelectionProjectionBuilder(
             configuration: configuration,
-            preserveMarkers: configuration.output.documents.preservesMarkers(for: conformances),
+            preserveMarkers: conformances.includesEncodable,
         )
         for (key, item) in selection {
             let matching = cases.filter { $0.selection[key] != nil }
@@ -102,23 +102,20 @@ extension ResponseModelBuilder {
 
     private func addCoding(to builder: inout SwiftTypeBuilder, selection: ResolvedSelectionSet) {
         let cases = selection.responseCases
-        guard conformances.includesDecodable || conformances.includesEncodable else { return }
         builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case __typename }"])
-        if conformances.includesDecodable {
-            // The discriminator itself may be inside a skipped spread on a shared object.
-            let method = selection["__typename"]?.condition == .always ? "decode" : "decodeIfPresent"
-            let decodingTypes = types.shadowing(selection.keys)
-            var lines = [
-                "\(access)init(from decoder: \(types[.decoder])) throws {",
-                indent + "let container = try decoder.container(keyedBy: CodingKeys.self)",
-                indent + "switch try container.\(method)(\(decodingTypes[.string]).self, forKey: .__typename) {",
-            ]
-            for payload in cases {
-                let pattern = payload.typename.map { "case \"\($0)\"" } ?? "default"
-                lines.append(indent + "\(pattern): self = .\(payload.caseName)(try .init(from: decoder))")
-            }
-            builder.addExtensionMember(lines + [indent + "}", "}"])
+        // The discriminator itself may be inside a skipped spread on a shared object.
+        let method = selection["__typename"]?.condition == .always ? "decode" : "decodeIfPresent"
+        let decodingTypes = types.shadowing(selection.keys)
+        var lines = [
+            "\(access)init(from decoder: \(types[.decoder])) throws {",
+            indent + "let container = try decoder.container(keyedBy: CodingKeys.self)",
+            indent + "switch try container.\(method)(\(decodingTypes[.string]).self, forKey: .__typename) {",
+        ]
+        for payload in cases {
+            let pattern = payload.typename.map { "case \"\($0)\"" } ?? "default"
+            lines.append(indent + "\(pattern): self = .\(payload.caseName)(try .init(from: decoder))")
         }
+        builder.addExtensionMember(lines + [indent + "}", "}"])
         if conformances.includesEncodable {
             var lines = ["\(access)func encode(to encoder: \(types[.encoder])) throws {", indent + "switch self {"]
             for payload in cases {

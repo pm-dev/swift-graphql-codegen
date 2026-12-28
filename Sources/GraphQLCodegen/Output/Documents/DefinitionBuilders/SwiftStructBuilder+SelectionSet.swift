@@ -4,11 +4,10 @@ extension SwiftStructBuilder {
         payload: ResponseCase? = nil,
         using models: ResponseModelBuilder,
     ) throws {
-        let conformances = models.conformances
+        let encodable = models.conformances.includesEncodable
         let isPublic = models.isPublic
         let typePlan = SelectionSetTypePlan(
             selectionSet: selectionSet,
-            conformances: conformances,
             markerKeys: payload?.markerKeys ?? [],
         )
         var models = models
@@ -34,7 +33,6 @@ extension SwiftStructBuilder {
                     deprecation: field.deprecation,
                     isPublic: isPublic,
                     isStatic: false,
-                    immutable: models.immutable || responseKey == "__typename",
                     name: responseKey,
                     value: .unassigned(type: conditionalField.sourceTypeName(responseKey: responseKey, types: types).formatted()),
                     separated: field.description?.isEmpty == false || field.deprecation != nil,
@@ -49,7 +47,7 @@ extension SwiftStructBuilder {
                 }
                 let projection = SelectionProjectionBuilder(
                     configuration: configuration,
-                    preserveMarkers: configuration.output.documents.fragments.conformances.includesEncodable,
+                    preserveMarkers: encodable,
                 )
                 let lines = try projection.fragment(
                     named: name,
@@ -68,14 +66,13 @@ extension SwiftStructBuilder {
         }
         // Only wire fields belong in synthesized encoding. Membership flags also
         // depend on directives and are recomputed by the decoder.
-        let preserveMarkers = configuration.output.documents.preservesMarkers(for: conformances)
-        if preserveMarkers {
+        if encodable {
             for marker in typePlan.markerKeys {
                 addMembershipProperty(marker, type: types[.string] + "?")
             }
         }
         addComputedProperties(projections)
-        let hasCodingKeys = conformances.includesEncodable && typePlan.hasConditionalMembership
+        let hasCodingKeys = encodable && typePlan.hasConditionalMembership
         if hasCodingKeys {
             let indent = configuration.output.indentation.string
             let keys = selectionSet.compactMap { key, selection -> String? in
@@ -87,12 +84,11 @@ extension SwiftStructBuilder {
                     keys.map { indent + "case " + identifier($0) } + ["}"],
             )
         }
-        if conformances.includesDecodable,
-           typePlan.hasConditionalMembership || ancestorFragment(in: selectionSet) != nil {
+        if typePlan.hasConditionalMembership || ancestorFragment(in: selectionSet) != nil {
             try addDecodableInitializer(
                 selectionSet,
                 typePlan: typePlan,
-                preserveMarkers: preserveMarkers,
+                preserveMarkers: encodable,
                 hasCodingKeys: hasCodingKeys,
                 hasNonnilTypenameField: hasNonnilTypenameField || payload?.typename != nil,
                 concreteType: payload?.typename,
@@ -107,7 +103,6 @@ extension SwiftStructBuilder {
             deprecation: nil,
             isPublic: false,
             isStatic: false,
-            immutable: true,
             name: name,
             value: .unassigned(type: type),
             separated: false,

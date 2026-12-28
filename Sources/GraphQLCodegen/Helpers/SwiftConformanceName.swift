@@ -17,10 +17,6 @@ struct SwiftConformanceName {
         type == .sendable
     }
 
-    var usesCodingKeys: Bool {
-        includesEncodable || includesDecodable
-    }
-
     init(source: String) {
         let unchecked = "@unchecked "
         let name = source.trimmingPrefix(unchecked).withoutSwiftModulePrefix

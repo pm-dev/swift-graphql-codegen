@@ -23,8 +23,8 @@ struct ConditionalSelectionTests {
         #expect(output.contains("/// Display name.\nstruct Identity:"))
     }
 
-    @Test(arguments: [true, false])
-    func mutabilityFollowsTheOwnerOfStoredFields(immutable: Bool) async throws {
+    @Test
+    func responseAndFragmentFieldsAreReadOnly() async throws {
         let output = try await CodegenFixture.generate(
             document: """
             query Hero { hero { ...Details ... on Human { height } } }
@@ -36,17 +36,12 @@ struct ConditionalSelectionTests {
             type Human implements Character { name: String! height: Float! }
             type Droid implements Character { name: String! }
             """,
-        ) {
-            $0.output.documents.operations.responseData.immutable = immutable
-            $0.output.documents.fragments.immutable = !immutable
-        }
-        let response = immutable ? "let" : "var"
-        let fragment = immutable ? "var" : "let"
+        )
         let details = try #require(output.range(of: "struct Details:"))
         let operation = output[..<details.lowerBound]
-        #expect(operation.contains("\(response) height: Double\n"))
-        #expect(operation.contains("\(response) name: String\n"))
-        #expect(output[details.upperBound...].contains("\(fragment) name: String\n"))
+        #expect(operation.contains("let height: Double\n"))
+        #expect(operation.contains("let name: String\n"))
+        #expect(output[details.upperBound...].contains("let name: String\n"))
         #expect(output.contains("let __typename: String"))
         #expect(output.contains("var name: String {"))
         #expect(!output.contains("var height: Double?"))
@@ -193,33 +188,20 @@ struct ConditionalSelectionTests {
     }
 
     @Test
-    func omitsDecodingContextWhenModelsHaveNoDecoders() async throws {
+    func preservesDecodingContextWithNoAdditionalModelConformances() async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            subscription Hero($show: Boolean!) {
-              hero {
-                __typename
-                companion { id }
-                ... on Human { companion { ...Details @include(if: $show) } }
-              }
-            }
-            fragment Details on Viewer { name }
+            query Viewer($show: Boolean!) { ...Name @include(if: $show) }
+            fragment Name on Query { name }
             """,
-            schema: """
-            type Query { version: String! }
-            type Subscription { hero: Character! }
-            interface Character { companion: Viewer! }
-            type Human implements Character { companion: Viewer! }
-            type Droid implements Character { companion: Viewer! }
-            type Viewer { id: ID!, name: String! }
-            """,
+            schema: "type Query { name: String! }",
             outputRelativePath: "Support/Support.swift",
         ) {
-            $0.output.documents.operations.responseData.conformances = []
-            $0.output.documents.fragments.conformances = []
+            $0.output.support.HTTPSupport = nil
+            $0.output.documents.modelConformances = []
         }
 
-        #expect(!output.contains("GraphQLResponseDecodingContext"))
+        #expect(output.contains("GraphQLResponseDecodingContext"))
     }
 
     @Test

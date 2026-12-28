@@ -48,10 +48,10 @@ struct NodeQuery: GraphQLQuery {
         let state: State
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let node: Node
 
-        enum Node: Decodable, Sendable, Hashable {
+        enum Node: Codable, Sendable, Hashable {
             case person(Person)
             case service(Service)
             case other(Other)
@@ -82,7 +82,7 @@ struct NodeQuery: GraphQLQuery {
                 return value.__asService
             }
 
-            struct Person: Decodable, Sendable, Hashable {
+            struct Person: Codable, Sendable, Hashable {
                 let id: ID
                 let name: String
                 let email: String
@@ -92,7 +92,7 @@ struct NodeQuery: GraphQLQuery {
                 var __asEntityFields: EntityFields { .init(id: id, name: name) }
             }
 
-            struct Service: Decodable, Sendable, Hashable {
+            struct Service: Codable, Sendable, Hashable {
                 let id: ID
                 let name: String
                 let purpose: String?
@@ -103,37 +103,37 @@ struct NodeQuery: GraphQLQuery {
                 var __asService: __ServiceFragment { .init(id: id, name: name, purpose: purpose, owner: owner) }
             }
 
-            struct Other: Decodable, Sendable, Hashable {
+            struct Other: Codable, Sendable, Hashable {
                 let __typename: String
             }
         }
     }
 }
 
-struct Person: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var email: String
+struct Person: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
+    let email: String
 
     var __asEntityFields: EntityFields { .init(id: id, name: name) }
 }
 
 typealias __PersonFragment = Person
 
-struct Service: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
-    var purpose: String?
-    var owner: String?
+struct Service: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
+    let purpose: String?
+    let owner: String?
 
     var __asEntityFields: EntityFields { .init(id: id, name: name) }
 }
 
 typealias __ServiceFragment = Service
 
-struct EntityFields: Decodable, Sendable, Hashable {
-    var id: ID
-    var name: String
+struct EntityFields: Codable, Sendable, Hashable {
+    let id: ID
+    let name: String
 }
 
 extension NodeQuery.Data.Node {
@@ -145,6 +145,21 @@ extension NodeQuery.Data.Node {
         case "Person": self = .person(try .init(from: decoder))
         case "Service": self = .service(try .init(from: decoder))
         default: self = .other(try .init(from: decoder))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .person(let value):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(value.__typename, forKey: .__typename)
+            try value.encode(to: encoder)
+        case .service(let value):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(value.__typename, forKey: .__typename)
+            try value.encode(to: encoder)
+        case .other(let value):
+            try value.encode(to: encoder)
         }
     }
 }

@@ -18,7 +18,7 @@ struct StateChangedSubscription: GraphQLSubscription {
         self.extensions = extensions
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let stateChanged: GraphQLEnum<State>
     }
 }
