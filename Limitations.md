@@ -38,7 +38,9 @@ such as `__matchesNamed: __typename`. The server returns the alias when the type
 for types added after code generation. A matching type alone does not mean the fragment was selected.
 Its `@include` and `@skip` directives still apply.
 
-Regenerate persisted operation manifests when these additions change an operation document.
+These markers also let the decoder identify selected fields in `mergedOnly` mode. Changing
+[fragment mode](README.md#named-and-inline-fragments) preserves the operation document and
+its persisted identifier. Regenerate manifests when the document itself changes.
 
 ### Duplicate fragment names
 

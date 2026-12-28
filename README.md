@@ -271,6 +271,9 @@ If you use fragments only to organize GraphQL documents, choose
 under `output.documents` in JSON. This omits the fragment types, `fragment(_:)` methods
 and any selection flags used solely by those methods.
 
+If you previously set `fragmentMasking: false`, use `fragmentMode: .unmasked` in Swift or
+`"fragmentMode": "unmasked"` in JSON. Omit the option to keep the default masking behavior.
+
 Masking hides fields but keeps nested fragment projections available on the same object.
 For example, if `details` also spreads `...identity` on the hero, you can call either
 `hero.fragment(.identity)` or `details.fragment(.identity)`.
@@ -322,12 +325,14 @@ Selected non-null fields use Swift’s standard decoding errors. For a missing f
 `DecodingError.keyNotFound` carries the response key separately from the parent’s coding path.
 For an explicit `null`, `DecodingError.valueNotFound` includes the field in the coding path.
 
-When a field or fragment depends on a variable in `@include` or `@skip`, the generated operation
-provides a `responseDecodingContext` with the effective Boolean values, including defaults.
+When decoding needs an `@include` or `@skip` variable, the generated operation provides a
+`responseDecodingContext` with the effective Boolean values, including defaults. In `mergedOnly`
+mode, the decoder can ignore variables used solely for fragment projections. The operation
+still sends them to the server.
 If a required variable is missing from the context, decoding throws `DecodingError.dataCorrupted`
 with the variable name and the coding path of the model that needs it.
 The default HTTP decoder supplies this context automatically. When decoding the `data` object
-yourself, pass the context through `userInfo`.
+yourself, pass the context through `userInfo`. This example uses the default `masked` mode.
 
 ```swift
 import Foundation
@@ -340,6 +345,13 @@ let responseData = try decoder.decode(SharedNameQuery.Data.self, from: json)
 let friend = responseData.viewer.friends[0]
 assert(friend.displayName == nil)
 assert(friend.fragment(.friendName)?.displayName == "Leia")
+```
+
+With `mergedOnly`, use the same decoder and read the merged field directly. The decoder
+still needs both variables to decide whether the response must include `displayName`.
+
+```swift
+assert(friend.displayName == "Leia")
 ```
 
 A handwritten operation that reuses this response type must supply its effective directive
@@ -382,6 +394,7 @@ that includes the top-level `data`, `errors` or `extensions` keys.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
 - Operation document minification and protocol conformances for operations and their variables.
+- [Named fragment projections and field visibility](#named-and-inline-fragments) via `output.documents.fragmentMode`.
 - Shared protocol conformances for responses and named fragments via `output.documents.modelConformances`.
   Both always conform to `Decodable`. The default adds `Encodable`, `Sendable`, and `Hashable`.
   To disable encoding for models that use decode-only custom scalars, pass `["Sendable", "Hashable"]`.
