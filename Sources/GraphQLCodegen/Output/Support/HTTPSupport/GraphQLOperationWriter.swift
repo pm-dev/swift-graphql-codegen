@@ -9,7 +9,7 @@ struct GraphQLOperationWriter: SupportOutput {
     var source: String {
         var sections = protocols.map { declaration in
             let header = "\(accessLevel)protocol \(declaration.name): \(declaration.parent)"
-            var requirements = declaration.name == plan.operationProtocol ? commonRequirements : []
+            var requirements = declaration.name == "GraphQLOperation" ? commonRequirements : []
             if declaration.name == plan.identifierScope?.name {
                 requirements.append(
                     plan.retry != nil
@@ -25,15 +25,40 @@ struct GraphQLOperationWriter: SupportOutput {
             }
             """
         }
+        let configureDecoder = "(\(types[.jsonDecoder])) -> \(types[.void]) = { _ in }"
+        let decodingContext = plan.requiresResponseDecodingContext
+            ? "\n        decoder.userInfo[.graphQLResponseDecodingContext] = responseDecodingContext"
+            : ""
         sections.append("""
-        extension \(plan.operationProtocol) {
+        extension GraphQLOperation {
             \(accessLevel)var requestVariables: AnyEncodable? {
                 let value: AnyEncodable = AnyEncodable(variables)
                 return value
             }
+
+            /// Decodes the JSON for this operation’s `Data` model.
+            ///
+            /// Use the original variable values to restore conditional fields and fragments.
+            /// Clients with HTTP transport can use `GraphQLRequest.defaultDecoder` for a full response.
+            ///
+            /// - Parameters:
+            ///   - data: The JSON object under the response’s `data` key or a saved encoding of that model.
+            ///   - configureDecoder: Configures a fresh decoder before the operation supplies its decoding context.
+            \(accessLevel)func response(
+                from data: \(types.qualifiedName("Data", in: "Foundation")),
+                configureDecoder: \(configureDecoder)
+            ) throws -> Self.Data {
+                try responseDecoder(configureDecoder).decode(Self.Data.self, from: data)
+            }
+
+            fileprivate func responseDecoder(_ configure: \(configureDecoder)) -> \(types[.jsonDecoder]) {
+                let decoder = \(types[.jsonDecoder])()
+                configure(decoder)\(decodingContext)
+                return decoder
+            }
         }
 
-        extension \(plan.operationProtocol) where Variables == \(types[.never])? {
+        extension GraphQLOperation where Variables == \(types[.never])? {
             \(accessLevel)var requestVariables: AnyEncodable? { nil }
         }
         """)
@@ -50,7 +75,7 @@ struct GraphQLOperationWriter: SupportOutput {
         }
         if plan.requiresResponseDecodingContext {
             sections.append("""
-            extension \(plan.operationProtocol) {
+            extension GraphQLOperation {
                 \(accessLevel)var responseDecodingContext: GraphQLResponseDecodingContext {
                     GraphQLResponseDecodingContext(directiveVariables: [:])
                 }
@@ -61,7 +86,13 @@ struct GraphQLOperationWriter: SupportOutput {
     }
 
     private var protocols: [(name: String, parent: String)] {
-        [(plan.operationProtocol, types[.sendable])] + plan.refinements
+        [
+            ("GraphQLOperation", types[.sendable]),
+            ("GraphQLSingleResponseOperation", "GraphQLOperation"),
+            ("GraphQLQuery", "GraphQLSingleResponseOperation"),
+            ("GraphQLMutation", "GraphQLSingleResponseOperation"),
+            ("GraphQLSubscription", "GraphQLOperation"),
+        ]
     }
 
     private var commonRequirements: [String] {

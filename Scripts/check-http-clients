@@ -99,20 +99,20 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
         run(".build/debug/graphql-codegen", "--file-configuration", path, "--output-directory", directory)
         support = (directory / "Support.swift").read_text()
         stream = subscription and streaming
-        identifiers = bool(calls) and (
+        identifiers = (
             strategy in ("registered", "fallback") or strategy == "automatic" and (query or mutation))
         for symbol, required in {
             "import CryptoKit": identifiers,
-            "var requestVariables": bool(calls),
+            "var requestVariables": True,
             "let variables:": bool(calls),
-            "static var document:": bool(calls) and strategy != "registered",
+            "static var document:": strategy != "registered",
             "static var operationIdentifier:": identifiers,
             "struct GraphQLRequest<": bool(calls),
-            "protocol GraphQLOperation": sum((query, mutation, stream)) > 1,
-            "protocol GraphQLSingleResponseOperation": query and mutation and stream,
-            "protocol GraphQLQuery": query,
-            "protocol GraphQLMutation": mutation,
-            "protocol GraphQLSubscription": stream,
+            "protocol GraphQLOperation: Sendable": True,
+            "protocol GraphQLSingleResponseOperation: GraphQLOperation": True,
+            "protocol GraphQLQuery: GraphQLSingleResponseOperation": True,
+            "protocol GraphQLMutation: GraphQLSingleResponseOperation": True,
+            "protocol GraphQLSubscription: GraphQLOperation": True,
             "func request<": query or mutation,
             "func subscribe<": stream,
             "ServerSentEvent": stream,
