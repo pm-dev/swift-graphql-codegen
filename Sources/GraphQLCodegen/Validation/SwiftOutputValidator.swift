@@ -200,8 +200,9 @@ struct SwiftOutputValidator {
         for declaration in typePlan.declarations {
             switch declaration.origin {
             case .codingKeys:
-                if let conflictingSource = localTypes[declaration.name],
-                   let responseKey = conflictingSource.responseKey {
+                // Both a nested type and a property named CodingKeys interfere with Codable synthesis.
+                let responseKey = localTypes[declaration.name]?.responseKey ?? declaration.name.unescaped
+                if selectionSet[responseKey] != nil {
                     throw responseKeyGeneratedTypeConflictError(
                         responseKey: responseKey,
                         typeName: declaration.name,

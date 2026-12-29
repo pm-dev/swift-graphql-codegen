@@ -98,17 +98,19 @@ type Query {
 interface Character {
   id: ID!
   name: String!
+  friend: Character!
   result: SearchResult!
   companion: Viewer!
 }
 
-interface Pilot { name: String! callSign: String! companion: Viewer! }
+interface Pilot { friend: Character! name: String! callSign: String! companion: Viewer! }
 
 type Human implements Character & WithCompanion & Pilot {
   callSign: String!
   height: Float!
   id: ID!
   name: String!
+  friend: Character!
   result: SearchResult!
   companion: Viewer!
 }
@@ -118,6 +120,7 @@ type Droid implements Character {
   serialNumber: String!
   id: ID!
   name: String!
+  friend: Character!
   result: SearchResult!
   companion: Viewer!
 }

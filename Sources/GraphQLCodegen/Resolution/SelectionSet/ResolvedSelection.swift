@@ -29,10 +29,17 @@ enum ResolvedSelection: Sendable {
 
     func conditioned(by parent: SelectionCondition) -> Self {
         guard parent != .always else { return self }
-        let combined = condition.conditioned(by: parent)
-        // A sibling can select __typename without selecting the same concrete cases.
-        guard case .field(var field, _) = self, !field.refinements.isEmpty else { return withCondition(combined) }
-        field.refinements = field.refinements.mapValues { .all([parent, $0]) }
+        // A known child type can resolve a marker statically. Its parent spread must still be selected.
+        let combined = SelectionCondition.all([parent, condition])
+        guard case .field(var field, _) = self else { return withCondition(combined) }
+        if combined == .never {
+            // Dropping the discriminator also invalidates descendant checks on its type.
+            field.refinements = [:]
+            field.type = field.type.mappingSelectionSets { $0.mapValues { $0.conditioned(by: .never) } }
+        } else if !field.refinements.isEmpty {
+            // A sibling can select __typename without selecting the same concrete cases.
+            field.refinements = field.refinements.mapValues { .all([parent, $0]) }
+        }
         return .field(field, condition: combined)
     }
 

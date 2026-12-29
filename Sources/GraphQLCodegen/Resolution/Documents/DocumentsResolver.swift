@@ -74,14 +74,15 @@ struct DocumentsResolver {
                     let merged = try expansion.resolve(selectionSet)
                     // An unconditional sibling can satisfy the same response key without
                     // satisfying a directive inside a separately decoded fragment.
-                    var variables = fragmentDirectiveVariableNames(in: merged)
+                    var variables = directiveVariableNames(in: merged)
                     let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start, using: merged)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
                             throw Codegen.Error(description: "Unable to resolve fragment \(name)")
                         }
-                        variables.formUnion(fragmentDirectiveVariableNames(in: try expansion.resolve(name)))
+                        // The operation already lists every transitive fragment once.
+                        variables.formUnion(directiveVariableNames(in: resolved.resolvedSelectionSet))
                         return resolved.sourceText
                     }
                     // Each definition ends in a closing brace, so minified
@@ -93,7 +94,7 @@ struct DocumentsResolver {
                                 operation: operation,
                                 documentText: text,
                                 resolvedSelectionSet: merged.planningCases(),
-                                fragmentDirectiveVariableNames: variables,
+                                directiveVariableNames: variables,
                             ),
                         ),
                     )
@@ -113,16 +114,12 @@ struct DocumentsResolver {
         return resolvedDocuments
     }
 
-    private func fragmentDirectiveVariableNames(in selections: ResolvedSelectionSet) -> Set<String> {
+    private func directiveVariableNames(in selections: ResolvedSelectionSet) -> Set<String> {
         var names: Set<String> = []
         for selection in selections.values {
-            switch selection {
-            case .fragmentSpread(_, let condition), .membership(_, let condition):
-                names.formUnion(condition.directiveVariableNames)
-            case .field(let field, _):
-                if let nested = field.type.unwrappedMap() {
-                    names.formUnion(fragmentDirectiveVariableNames(in: nested))
-                }
+            names.formUnion(selection.condition.directiveVariableNames)
+            if case .field(let field, _) = selection, let nested = field.type.unwrappedMap() {
+                names.formUnion(directiveVariableNames(in: nested))
             }
         }
         return names
@@ -149,12 +146,10 @@ struct DocumentsResolver {
 
         while let selectionSet = selectionSets.popLast() {
             for selection in selectionSet.modelSelections {
-                switch selection {
-                case .fragmentSpread(_, let condition), .membership(_, let condition):
-                    if condition.dependsOnAncestor() {
-                        usage.decodingRequirements.ancestorTypenames = true
-                    }
-                case .field(let field, _):
+                if selection.condition.dependsOnAncestor() {
+                    usage.decodingRequirements.ancestorTypenames = true
+                }
+                if case .field(let field, _) = selection {
                     switch field.type.leaf {
                     case .map(let nested): selectionSets.append(nested)
                     case .scalar(let name): usage.usedTypes.insert(name)

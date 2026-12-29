@@ -23,8 +23,10 @@ extension ResolvedSelectionSet {
         var selections = Array(fallback.selection.values)
         for payload in cases.dropLast() {
             for (key, item) in payload.selection {
-                // Shared child models are already covered by the fallback.
-                if case .field = item, !payload.specializedFields.contains(key), fallback.selection[key] != nil { continue }
+                // A shared field can still depend on an ancestor in just one case.
+                if case .field = item,
+                   !payload.specializedFields.contains(key),
+                   fallback.selection[key]?.condition == item.condition { continue }
                 selections.append(item)
             }
         }
@@ -90,10 +92,11 @@ extension ResolvedSelectionSet {
     }
 
     private func dependsOnParent(at depth: Int) -> Bool {
-        values.contains { item in
-            if item.condition.dependsOnAncestor(levelsUp: depth) { return true }
+        let matches = { (levelsUp: Int) in levelsUp == depth }
+        return values.contains { item in
+            if item.condition.dependsOnAncestor(matching: matches) { return true }
             guard case .field(let field, _) = item else { return false }
-            if field.refinements.values.contains(where: { $0.dependsOnAncestor(levelsUp: depth) }) { return true }
+            if field.refinements.values.contains(where: { $0.dependsOnAncestor(matching: matches) }) { return true }
             return field.type.unwrappedMap()?.dependsOnParent(at: depth + 1) == true
         }
     }
@@ -129,17 +132,13 @@ private enum TypeMatch {
 
     func resolve(_ condition: SelectionCondition, depth: Int) -> SelectionCondition {
         switch condition {
-        case .marker(_, .some(let types), levelsUp: depth):
+        case .marker(_, let types, levelsUp: depth):
             switch self {
             case .concrete(let name): return types.contains(name) ? .always : .never
             case .other: return condition
             case .common: return .never
             }
-        case .marker(_, nil, levelsUp: depth):
-            if case .common = self { return .never }
-            return condition
-        case .typename(let name) where depth == 0,
-             .ancestorTypename(let name, levelsUp: depth):
+        case .typename(let name, levelsUp: depth):
             guard case .concrete(let typename) = self else { return .never }
             return name == typename ? .always : .never
         case .and(let parts): return .all(parts.map { resolve($0, depth: depth) })
