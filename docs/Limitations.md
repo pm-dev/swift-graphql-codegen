@@ -39,8 +39,14 @@ for types added after code generation. A matching type alone does not mean the f
 Its `@include` and `@skip` directives still apply.
 
 These markers also let the decoder identify selected fields in `mergedOnly` mode. Changing
-[fragment mode](README.md#named-and-inline-fragments) preserves the operation document and
-its persisted identifier. Regenerate manifests when the document itself changes.
+[fragment mode](Selections.md#named-and-inline-fragments) preserves the operation document and
+its persisted identifier.
+
+Upgrading codegen can change persisted identifiers even when your GraphQL files stay the same.
+Codegen now omits injected `__typename` fields inside statically skipped selections. It also
+chooses type markers before expanding named fragments, so it can keep a marker even when a
+fragment already supplies `__typename`. If you use [registered operations](../README.md#when-to-hash-operation-documents),
+regenerate the manifest and publish any changed identifiers before deploying the updated client.
 
 ### Duplicate fragment names
 
@@ -148,7 +154,7 @@ keys, including the server’s type markers. Fragment projections and selection 
 are omitted. A field returned by one selection can be present even when another selection
 of that field was skipped.
 
-[Restore saved data](README.md#restoring-saved-response-data) with the same operation and
+[Restore saved data](../README.md#restoring-saved-response-data) with the same operation and
 variable values. When decoding a fragment separately, supply the original operation’s decoding
 context if the fragment depends on directive variables.
 
