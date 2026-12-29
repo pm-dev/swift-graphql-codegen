@@ -55,6 +55,33 @@ struct ConditionalSelectionTests {
         #expect(output.contains("/// Display name.\nstruct Identity:"))
     }
 
+    @Test(arguments: [Configuration.Output.Documents.FragmentMode.masked, .unmasked, .mergedOnly])
+    func omitsStaticallySkippedSelections(mode: Configuration.Output.Documents.FragmentMode) async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer($show: Boolean!) {
+              id
+              ... @include(if: false) { hidden: name }
+              ...Details @skip(if: true)
+              ...Identity
+            }
+            fragment Details on Query { name @include(if: $show) }
+            fragment Identity on Query { id name @skip(if: true) }
+            """,
+            schema: "type Query { id: ID! name: String! }",
+        ) {
+            $0.output.documents.fragmentMode = mode
+        }
+
+        #expect(output.contains("let id: ID"))
+        #expect(!output.contains("let hidden:"))
+        #expect(!output.contains("let name:"))
+        #expect(!output.contains("func fragment(_: Details.Key)"))
+        #expect(!output.contains("struct Details:"))
+        #expect(!output.contains("responseDecodingContext"))
+        #expect(output.contains("fragment Details on Query"))
+    }
+
     @Test(arguments: [true, false])
     func masksOnlyNamedFragmentFieldsByDefault(masked: Bool) async throws {
         let output = try await CodegenFixture.generate(

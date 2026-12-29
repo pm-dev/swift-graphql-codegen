@@ -36,7 +36,7 @@ struct ResponseSelectionTests {
     }
 
     @Test
-    func skippedFragmentsReturnNilWithAndWithoutADiscriminator() throws {
+    func staticallySkippedSelectionsLeaveActiveSiblingsAndEmptyObjects() throws {
         let json = Data("""
         {
           "heroes":[{"id":"1"},{"id":"2","__typename":"Human"}],
@@ -46,10 +46,7 @@ struct ResponseSelectionTests {
         """.utf8)
         let data = try JSONDecoder().decode(SkippedCrewQuery.Data.self, from: json)
         #expect(data.heroes.map(\.id) == ["1", "2"])
-        #expect(data.heroes.allSatisfy { $0.companion == nil })
-        #expect(data.heroes.allSatisfy { $0.fragment(.crewMember) == nil })
-        #expect(data.skipped[0].fragment(.crewMember) == nil)
-        #expect(data.typed.allSatisfy { $0.fragment(.crewMember) == nil })
+        #expect(data.skipped.count == 1)
         guard case .other(let human) = data.typed[0], case .droid(let droid) = data.typed[1] else {
             Issue.record("Only the active Droid selection should create an enum case")
             return

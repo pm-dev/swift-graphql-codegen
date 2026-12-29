@@ -117,7 +117,7 @@ struct SelectionProjectionBuilder {
             // Swift accepts keywords as argument labels except for these two spellings.
             let storage = target.masks[key]?.storage ?? key
             let label = storage == "_" || storage == "inout" ? identifier(storage) : storage
-            guard condition != .never, case .field(let stored, let availability) = source.selection[key] else {
+            guard case .field(let stored, let availability) = source.selection[key] else {
                 if condition != .always {
                     arguments.append("\(label): nil")
                     continue
@@ -129,7 +129,7 @@ struct SelectionProjectionBuilder {
             if availability != .always, condition == .always, !field.type.isOptional {
                 // The selected branch decoded this non-null field with decode(_:forKey:).
                 // Only generated code can build the immutable model with its selection flag.
-                guard guardedBySelection, availability != .never else {
+                guard guardedBySelection else {
                     throw Codegen.Error(description: "Cannot guarantee required field '\(key)' in projection")
                 }
                 input += "!"

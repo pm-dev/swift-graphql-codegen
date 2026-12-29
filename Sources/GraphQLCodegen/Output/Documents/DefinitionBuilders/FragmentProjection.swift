@@ -7,8 +7,6 @@ struct FragmentProjection {
     private let type: String
     private let keyType: String
 
-    var skippedMethod: String { method(optional: true) + " { nil }" }
-
     init(name: String, selection: ResolvedSelectionSet, declaration: SwiftTypeIdentifier, types: SwiftTypeNames) {
         self.name = name
         self.selection = selection

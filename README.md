@@ -76,7 +76,7 @@ struct HeroQuery: GraphQLQuery {
 - Operations, variables, response models, and named fragments are immutable. Each response key is stored once per object.
 - For nullable inputs, `nil` omits a variable or input field and `.null` sends an explicit null.
   List positions cannot be omitted. For example, `[Int]!` accepts `[GraphQLNullable<Int>]`, such as `[.value(5), .null]`.
-- By default, each referenced named fragment generates a Swift type you can reuse across operations.
+- By default, each named fragment an operation can select generates a reusable Swift type.
 - Only schema types referenced by an operation are generated.
 
 See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs
@@ -293,6 +293,29 @@ updated value to a mutation.
 
 ### Conditional selections
 
+In all three fragment modes, codegen omits selections marked with `@skip(if: true)` or
+`@include(if: false)` from Swift models. This applies to fields, inline fragments and named spreads.
+
+```graphql
+query Viewer {
+  viewer {
+    id
+    name @skip(if: true)
+    ...Details @include(if: false)
+  }
+}
+fragment Details on Viewer { friends { id } }
+```
+
+The Swift model for `viewer` only exposes `id`. Another selection can still request
+`name`, and another spread can still use `Details`. If every spread is statically
+skipped, codegen omits the Swift fragment type. The GraphQL document still includes
+the directives and fragment definition.
+
+Codegen no longer inserts `__typename` inside a statically skipped field. If you use
+registered operations, regenerate the manifest and publish any changed operation IDs
+before deploying the updated client.
+
 A response key can be present even when a particular selection was skipped. In this query,
 either the direct selection or the fragment can request `displayName`.
 
@@ -317,8 +340,8 @@ selection requests it.
 
 See [fragment type conditions](Limitations.md#fragment-type-conditions) for the fields codegen adds to the operation document.
 
-When every selection of a field is skipped, the decoder assigns `nil` without reading the
-response value. Selected nullable fields use `decodeIfPresent`, so missing and null values
+When every selection of a field is skipped at runtime, the decoder assigns `nil` without
+reading the response value. Selected nullable fields use `decodeIfPresent`, so missing and null values
 both decode as `nil`.
 
 Selected non-null fields use Swift’s standard decoding errors. For a missing field,
