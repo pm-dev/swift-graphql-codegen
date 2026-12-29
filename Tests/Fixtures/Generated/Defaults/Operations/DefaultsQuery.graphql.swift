@@ -31,7 +31,7 @@ struct DefaultsQuery {
         list: GraphQLHasDefault<[GraphQLNullable<Int>?]> = .useDefault /* [1] */,
         extensions: [String: AnyEncodable]? = nil
     ) {
-        self.variables = Variables(
+        self.variables = .init(
             input: input,
             required: required,
             optional: optional,

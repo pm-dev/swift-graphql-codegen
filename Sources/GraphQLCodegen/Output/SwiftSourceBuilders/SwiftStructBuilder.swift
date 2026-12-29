@@ -1,20 +1,9 @@
 struct SwiftStructBuilder: SwiftTypeBuildable {
     enum PropertyValue {
-        case unassigned(type: String, initialized: Initialized?)
+        case unassigned(type: String)
+        case initialized(type: String, defaultValue: String?)
         case assigned(String, type: String?)
         case computed(String, type: String)
-
-        enum Initialized {
-            case direct(defaultValue: String?)
-            case flattened([InitializerArgument], indentation: Configuration.Output.Indentation)
-
-            struct InitializerArgument {
-                let name: String
-                let type: String
-                let description: String?
-                let defaultValue: String?
-            }
-        }
     }
 
     private(set) var builder: SwiftTypeBuilder
@@ -43,7 +32,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         deprecation: Deprecation?,
         isPublic: Bool,
         isStatic: Bool,
-        immutable: Bool,
+        immutable: Bool = true,
         name: String,
         value: PropertyValue,
         separated: Bool = true,
@@ -52,7 +41,7 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         let creator =
             switch value {
             case .computed: "var"
-            case .assigned, .unassigned: immutable ? "let" : "var"
+            case .assigned, .unassigned, .initialized: immutable ? "let" : "var"
             }
         let safeName = identifier(name)
         if let description, !description.isEmpty {
@@ -75,36 +64,25 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
             for line in declarationLine.addingDefaultValue(value) {
                 builder.addLine(line)
             }
-        case .unassigned(let type, let initialized):
+        case .unassigned(let type):
             builder.addLine("\(declarationLine): \(type)")
-            switch initialized {
-            case .direct(let defaultValue):
-                builder.addPropertyInitializerArguments("\(safeName): \(type)".addingDefaultValue(defaultValue))
-                builder.addPropertyInitializerBody(["self.\(safeName) = \(safeName)"])
-            case .flattened(let initializerArguments, let indentation):
-                for argument in initializerArguments {
-                    builder.addPropertyInitializerArguments(
-                        "\(identifier(argument.name)): \(argument.type)".addingDefaultValue(argument.defaultValue),
-                        name: argument.name,
-                        description: argument.description,
-                    )
-                }
-                let constructor = initializerArguments.contains { $0.name == type } ? ".init" : type
-                var assignmentLines = ["self.\(safeName) = \(constructor)("]
-                for (idx, argument) in initializerArguments.enumerated() {
-                    let safeArgumentName = identifier(argument.name)
-                    var ln = "\(indentation.string)\(safeArgumentName): \(safeArgumentName)"
-                    let isLast = idx == initializerArguments.count - 1
-                    if !isLast {
-                        ln.append(",")
-                    }
-                    assignmentLines.append(ln)
-                }
-                assignmentLines.append(")")
-                builder.addPropertyInitializerBody(assignmentLines)
-            case .none: break
-            }
+        case .initialized(let type, let defaultValue):
+            builder.addLine("\(declarationLine): \(type)")
+            addInitializerParameter(name: name, type: type, defaultValue: defaultValue)
+            addInitializerBody(["self.\(safeName) = \(safeName)"])
         }
+    }
+
+    mutating func addInitializerParameter(name: String, type: String, defaultValue: String?, description: String? = nil) {
+        builder.addPropertyInitializerArguments(
+            "\(identifier(name)): \(type)".addingDefaultValue(defaultValue),
+            name: name,
+            description: description,
+        )
+    }
+
+    mutating func addInitializerBody(_ lines: [String]) {
+        builder.addPropertyInitializerBody(lines)
     }
 
     mutating func addComputedProperties(_ properties: [[String]]) {

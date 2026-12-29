@@ -133,12 +133,12 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 isStatic: false,
                 immutable: configuration.output.schema.inputObjects.immutable,
                 name: inputField.name,
-                value: .unassigned(
+                value: .initialized(
                     type: inputField.type.typeName.inputTypeName(
                         using: configuration.output.typeNames,
                         hasDefaultValue: inputField.defaultValue != nil,
                     ),
-                    initialized: .direct(defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue)),
+                    defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue),
                 ),
             )
         }

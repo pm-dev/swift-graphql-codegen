@@ -304,7 +304,6 @@ when `subscriptionSupport` is disabled.
 - Input object property mutability and protocol conformances.
 - Operation document minification, extension and variable property mutability, and protocol conformances.
 - Variable, response, and named fragment model property mutability and protocol conformances.
-- Explicit memberwise initializers for generated document types.
 - Optional `URLSession` networking, GET queries, and server-sent event (SSE) subscriptions.
 - [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
