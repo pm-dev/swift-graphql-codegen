@@ -26,16 +26,29 @@ struct ConfigurationTests {
         }
     }
 
-    @Test(arguments: ["Decodable", "Sendable"])
-    func rejectsResponseDataMissingRequiredHTTPConformance(_ missingConformance: String) async {
+    @Test
+    func requiresSendableModelsForHTTP() async {
         do {
-            try await generate(responseDataConformances: ["Decodable", "Sendable"].filter { $0 != missingConformance })
-            Issue.record("Expected HTTP response data to require \(missingConformance)")
+            try await generate(modelConformances: [])
+            Issue.record("Expected HTTP support to require Sendable models")
         } catch {
             #expect(String(describing: error) == """
-            HTTP support requires output.documents.operations.responseData.conformances to include Decodable and Sendable.
+            HTTP support requires output.documents.modelConformances to include Sendable.
             """)
         }
+    }
+
+    @Test(arguments: [([], "Decodable"), (["Sendable"], "Decodable, Sendable"), (["Encodable"], "Codable")])
+    func alwaysDecodesResponsesAndFragments(_ conformances: [String], expected: String) async throws {
+        let output = try await CodegenFixture.generate(
+            document: "query Viewer { ...Summary } fragment Summary on Query { version }",
+            schema: "type Query { version: String! }",
+        ) {
+            $0.output.documents.modelConformances = conformances
+            $0.output.support.HTTPSupport = nil
+        }
+        #expect(output.contains("struct Data: \(expected) {"))
+        #expect(output.contains("struct Summary: \(expected) {"))
     }
 
     @Test(arguments: ["Encodable", "Sendable"])
@@ -55,21 +68,21 @@ struct ConfigurationTests {
         let response = codable ? "Codable" : "Decodable"
         let variables = codable ? "Codable" : "Encodable"
         try await generate(
-            responseDataConformances: ["\(prefix)\(response)", "@unchecked \(prefix)Sendable"],
+            modelConformances: ["\(prefix)\(response)", "@unchecked \(prefix)Sendable"],
             variableConformances: ["\(prefix)\(variables)", "\(prefix)Sendable"],
         )
     }
 
     @Test
     func allowsMissingOperationConformancesWithoutHTTPSupport() async throws {
-        try await generate(responseDataConformances: [], variableConformances: [], httpSupport: nil)
+        try await generate(modelConformances: [], variableConformances: [], httpSupport: nil)
     }
 
     @Test
     func skipsHTTPRequirementsForDisabledSubscriptions() async throws {
         try await generate(
             document: "subscription Watch($id: ID!) { ticks(id: $id) }",
-            responseDataConformances: [],
+            modelConformances: [],
             variableConformances: [],
         )
     }
@@ -84,7 +97,7 @@ struct ConfigurationTests {
 
     private func generate(
         document: String = "query Read($id: ID!) { value(id: $id) }",
-        responseDataConformances: [String] = ["Decodable", "Sendable"],
+        modelConformances: [String] = ["Sendable"],
         variableConformances: [String] = ["Encodable", "Sendable"],
         httpSupport: Configuration.Output.Support.HTTPSupport? = .httpSupport(),
     ) async throws {
@@ -95,7 +108,7 @@ struct ConfigurationTests {
             type Subscription { ticks(id: ID!): Int! }
             """,
         ) { configuration in
-            configuration.output.documents.operations.responseData.conformances = responseDataConformances
+            configuration.output.documents.modelConformances = modelConformances
             configuration.output.documents.operations.variables.conformances = variableConformances
             configuration.output.support.HTTPSupport = httpSupport
         }

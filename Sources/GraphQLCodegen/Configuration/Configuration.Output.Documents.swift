@@ -12,7 +12,8 @@ extension Configuration.Output {
         ///   - importedModules: A list of modules to import into generated document files.
         ///   Just include the module name, the "import" keyword will be added automatically.
         ///   - operations: Options controlling generated code for operation definitions (which exist inside documents).
-        ///   - fragments: Options controlling generated code for fragment definitions (which exist inside documents).
+        ///   - modelConformances: Additional protocols for all response and named fragment models.
+        ///   These models always conform to `Decodable`. Include `Encodable` to enable persistence.
         ///   - accessLevel: The `AccessLevel` for the generated swift code representing operation and fragment types.
         /// - Returns: A new `Documents` instance to be passed to the `Output.output` factory function.
         public static func documents(
@@ -20,7 +21,7 @@ extension Configuration.Output {
             header: String? = "// @generated",
             importedModules: [String] = [],
             operations: Operations = .operations(),
-            fragments: Fragments = .fragments(),
+            modelConformances: [String] = ["Encodable", "Sendable", "Hashable"],
             accessLevel: AccessLevel = .internal,
         ) -> Documents {
             Documents(
@@ -28,7 +29,7 @@ extension Configuration.Output {
                 header: header,
                 importedModules: importedModules,
                 operations: operations,
-                fragments: fragments,
+                modelConformances: modelConformances,
                 accessLevel: accessLevel,
             )
         }
@@ -37,7 +38,7 @@ extension Configuration.Output {
         public var header: String?
         public var importedModules: [String]
         public var operations: Operations
-        public var fragments: Fragments
+        public var modelConformances: [String]
         public var accessLevel: AccessLevel
     }
 }

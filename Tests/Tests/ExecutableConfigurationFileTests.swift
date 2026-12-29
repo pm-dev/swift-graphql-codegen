@@ -202,7 +202,8 @@ struct ExecutableConfigurationFileTests {
                 },
                 "documents": {
                   "includeHeader": false,
-                  "accessLevel": "public"
+                  "accessLevel": "public",
+                  "modelConformances": ["Sendable"]
                 },
                 "support": {
                   "directory": "Support",
@@ -223,6 +224,7 @@ struct ExecutableConfigurationFileTests {
         #expect(configuration.output.schema.enums.caseConversion?.to == .lowerCamel)
         #expect(configuration.output.documents.header == nil)
         #expect(configuration.output.documents.accessLevel == .public)
+        #expect(configuration.output.documents.modelConformances == ["Sendable"])
         #expect(configuration.output.support.HTTPSupport != nil)
         #expect(configuration.output.support.HTTPSupport?.persistedOperations == nil)
         guard case .tab = configuration.output.indentation else {

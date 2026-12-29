@@ -26,19 +26,18 @@ struct SelectionSetTypePlan {
         return name
     }
 
+    let hasConditionalMembership: Bool
     let declarations: [Declaration]
     let fields: [ResolvedField]
-    let hasConditionalMembership: Bool
     let markerKeys: OrderedSet<String>
 
-    init<S: Sequence>(
+    init(
         selectionSet: ResolvedSelectionSet,
-        conformances: S,
         markerKeys: OrderedSet<String> = [],
-    ) where S.Element == String {
+    ) {
+        var hasConditionalMembership = false
         var declarations: [Declaration] = []
         var fields: [ResolvedField] = []
-        var hasConditionalMembership = false
         var markerKeys = markerKeys
         for (responseKey, selection) in selectionSet {
             switch selection {
@@ -59,20 +58,12 @@ struct SelectionSetTypePlan {
                 }
             }
         }
-        if !fields.isEmpty || !markerKeys.isEmpty, conformances.contains(where: { conformance in
-            SwiftConformanceName(source: conformance).usesCodingKeys
-        }) {
+        if !fields.isEmpty || !markerKeys.isEmpty {
             declarations.append(Declaration(name: .codingKeys, origin: .codingKeys))
         }
+        self.hasConditionalMembership = hasConditionalMembership
         self.declarations = declarations
         self.fields = fields
-        self.hasConditionalMembership = hasConditionalMembership
         self.markerKeys = markerKeys
-    }
-}
-
-extension Configuration.Output.Documents {
-    func preservesMarkers(for conformances: OrderedSet<String>) -> Bool {
-        conformances.includesEncodable || fragments.conformances.includesEncodable
     }
 }

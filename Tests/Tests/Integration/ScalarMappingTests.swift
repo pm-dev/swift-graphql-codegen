@@ -20,10 +20,7 @@ struct ScalarMappingTests {
             type Post { title: String! }
             union Result = Human | Post
             """,
-        ) {
-            $0.output.documents.operations.responseData.conformances = ["Codable", "Sendable"]
-            $0.output.documents.fragments.conformances = ["Codable", "Sendable"]
-        }
+        )
         #expect(output.contains("decode(Swift.String.self, forKey: .__typename)"))
         #expect(output.contains("decodeIfPresent(Swift.String.self, forKey: .__matchesNamed)"))
         #expect(output.contains("throw Swift.DecodingError.dataCorrupted(Swift.DecodingError.Context("))

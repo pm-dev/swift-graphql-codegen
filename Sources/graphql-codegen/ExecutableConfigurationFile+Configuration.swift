@@ -170,42 +170,18 @@ extension ExecutableConfigurationFile {
             documents.importedModules = importedModules
         }
         if let operations = configuredDocuments.operations {
-            if let immutableExtensions = operations.immutableExtensions {
-                documents.operations.immutableExtensions = immutableExtensions
-            }
-            if let immutableVariables = operations.immutableVariables {
-                documents.operations.immutableVariables = immutableVariables
-            }
             if let minifyDocument = operations.minifyDocument {
                 documents.operations.minifyDocument = minifyDocument
             }
             if let conformances = operations.conformances {
                 documents.operations.conformances = conformances
             }
-            if let variables = operations.variables {
-                if let immutable = variables.immutable {
-                    documents.operations.variables.immutable = immutable
-                }
-                if let conformances = variables.conformances {
-                    documents.operations.variables.conformances = conformances
-                }
-            }
-            if let responseData = operations.responseData {
-                if let immutable = responseData.immutable {
-                    documents.operations.responseData.immutable = immutable
-                }
-                if let conformances = responseData.conformances {
-                    documents.operations.responseData.conformances = conformances
-                }
+            if let conformances = operations.variables?.conformances {
+                documents.operations.variables.conformances = conformances
             }
         }
-        if let fragments = configuredDocuments.fragments {
-            if let immutable = fragments.immutable {
-                documents.fragments.immutable = immutable
-            }
-            if let conformances = fragments.conformances {
-                documents.fragments.conformances = conformances
-            }
+        if let conformances = configuredDocuments.modelConformances {
+            documents.modelConformances = conformances
         }
         if let accessLevel = configuredDocuments.accessLevel {
             documents.accessLevel = try Self.option(accessLevel, name: "access level")

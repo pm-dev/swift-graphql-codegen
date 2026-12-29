@@ -61,10 +61,10 @@ struct HeroQuery: GraphQLQuery {
         let episode: Episode
     }
 
-    struct Data: Decodable, Sendable, Hashable {
+    struct Data: Codable, Sendable, Hashable {
         let hero: Hero
 
-        struct Hero: Decodable, Sendable, Hashable {
+        struct Hero: Codable, Sendable, Hashable {
             let id: ID
             let name: String
         }
@@ -249,29 +249,10 @@ and `primaryFunction` on the Droid payload. Only concrete types distinguished
 by the selection get a case. Other implementations, including future ones, share `.other`.
 Selections that never distinguish a concrete type keep a struct.
 
-Stored fields use the mutability setting of the model that owns them, including fields from
-inline fragments. Operation responses default to immutable storage (`responseData.immutable`).
-Named fragments default to mutable storage (`fragments.immutable`). Computed properties,
-type discriminators and internal membership flags are always read-only.
+Operations, variables, responses, and named fragments have read-only stored properties. To edit a value,
+copy it into local state and pass the updated value to a mutation.
 
-For example, a fragment projection gives you an independent value to edit.
-
-```swift
-var draft = hero.__asDetails
-draft.name = "Leia"
-```
-
-With mutable operation responses, edit the stored fields on a concrete payload and assign
-the case back. Reading `hero.__asDetails` again reflects the edit.
-
-```swift
-if case .human(var human) = hero {
-    human.name = "Leia"
-    hero = .human(human)
-}
-```
-
-The same rule applies to nested selections. If all characters select `companion { id }`
+For nested selections, if all characters select `companion { id }`
 and only humans select `companion { name }`, `hero.companion` exposes just `id`.
 The Human payload exposes both `id` and `name` on its companion.
 
@@ -302,8 +283,10 @@ when `subscriptionSupport` is disabled.
 - Choose Swift `Int` (default) or `Int32` for GraphQL’s `Int` scalar.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
-- Operation document minification, extension and variable property mutability, and protocol conformances.
-- Variable, response, and named fragment model property mutability and protocol conformances.
+- Operation document minification and protocol conformances for operations and their variables.
+- Shared protocol conformances for responses and named fragments via `output.documents.modelConformances`.
+  Both always conform to `Decodable`. The default adds `Encodable`, `Sendable`, and `Hashable`.
+  To disable encoding for models that use decode-only custom scalars, pass `["Sendable", "Hashable"]`.
 - Optional `URLSession` networking, GET queries, and server-sent event (SSE) subscriptions.
 - [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
   [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
