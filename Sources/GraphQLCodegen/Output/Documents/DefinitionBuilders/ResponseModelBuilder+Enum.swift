@@ -35,65 +35,69 @@ extension ResponseModelBuilder {
             try model.addSelectionSet(payload.selection, payload: payload, using: self)
             builder.addNestedType(model.builder)
         }
-        var propertyNames = Set(cases.lazy.flatMap { $0.selection.keys })
         let projection = SelectionProjectionBuilder(
             configuration: configuration,
             preserveMarkers: conformances.includesEncodable,
         )
         for (key, item) in selection {
-            let matching = cases.filter { $0.selection[key] != nil }
-            let property: String
-            let type: String
+            let member: String
             let target: ResolvedField?
             switch item {
             case .membership: continue
             case .fragmentSpread(let name, _):
-                guard !matching.isEmpty else { continue }
-                property = try SelectionSetTypePlan.reserveFragmentProperty(for: name, in: &propertyNames)
-                type = types.fragmentType(name) + (cases.contains { $0.selection[key]?.condition != .always } ? "?" : "")
-                target = nil
+                let fragment = try context.fragment(named: name)
                 builder.addEmptyLine()
+                let matching = cases.filter { $0.selection[key] != nil }
+                if matching.isEmpty {
+                    builder.addLine(access + fragment.skippedMethod)
+                    continue
+                }
+                let optional = cases.contains { $0.selection[key]?.condition != .always }
+                builder.addLine("\(access)\(fragment.method(optional: optional)) {")
+                member = "fragment(.\(fragment.keyCase))"
+                if matching.count == 1, let payload = matching.first {
+                    builder.addLine(indent + "guard case .\(payload.caseName)(let value) = self else { return nil }")
+                    builder.addLine(indent + "return value.\(member)")
+                    builder.addLine("}")
+                    continue
+                }
+                target = nil
             case .field(let original, _):
                 guard let shared = common[key], case .field(let field, let condition) = shared else { continue }
                 if let nested = try nestedType(key, shared) {
                     builder.addNestedType(nested)
                 }
-                property = identifier(key)
+                member = identifier(key)
                 let selected = condition == .always ? field : field.asOptional()
-                type = selected.sourceTypeName(responseKey: key, types: types).formatted()
+                let type = selected.sourceTypeName(responseKey: key, types: types).formatted()
                 target = field
                 builder.addEmptyLine()
                 if let description = field.description, !description.isEmpty { builder.addComment(description) }
                 if let deprecation = field.deprecation { builder.addDeprecation(deprecation.reason) }
                 if original.hasDeprecatedFields { builder.addLine(SwiftTypeBuilder.ignoreDeprecations) }
+                builder.addLine("\(access)var \(member): \(type) {")
             }
-            builder.addLine("\(access)var \(property): \(type) {")
-            if matching.count == 1, let payload = matching.first {
-                builder.addLine(indent + "guard case .\(payload.caseName)(let value) = self else { return nil }")
-                builder.addLine(indent + "return value.\(property)")
-            } else {
-                builder.addLine(indent + "switch self {")
-                for payload in cases {
-                    let pattern = indent + "case .\(payload.caseName)"
-                    guard let stored = payload.selection[key] else {
-                        builder.addLine(pattern + ": nil")
-                        continue
-                    }
-                    if let target, payload.specializedFields.contains(key), case .field(let field, let condition) = stored {
-                        let expression = try projection.commonField(
-                            key,
-                            target: target,
-                            source: field,
-                            optional: condition != .always,
-                        )
-                        builder.addLine(pattern + "(let value):")
-                        for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }
-                    } else {
-                        builder.addLine(pattern + "(let value): value.\(property)")
-                    }
+            builder.addLine(indent + "switch self {")
+            for payload in cases {
+                let pattern = indent + "case .\(payload.caseName)"
+                guard let stored = payload.selection[key] else {
+                    builder.addLine(pattern + ": nil")
+                    continue
                 }
-                builder.addLine(indent + "}")
+                if let target, payload.specializedFields.contains(key), case .field(let field, let condition) = stored {
+                    let expression = try projection.commonField(
+                        key,
+                        target: target,
+                        source: field,
+                        optional: condition != .always,
+                    )
+                    builder.addLine(pattern + projection.payloadBinding("value", in: expression) + ":")
+                    for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }
+                } else {
+                    builder.addLine(pattern + "(let value): value.\(member)")
+                }
             }
+            builder.addLine(indent + "}")
             builder.addLine("}")
         }
         addCoding(to: &builder, selection: selection)
@@ -107,10 +111,8 @@ extension ResponseModelBuilder {
         let keys = (["__typename"] + Set(condition.markerKeys()).sorted()).joined(separator: ", ")
         builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case \(keys) }"])
         let decodingTypes = types.shadowing(selection.keys)
-        var lines = [
-            "\(access)init(from decoder: \(types[.decoder])) throws {",
-            indent + "let container = try decoder.container(keyedBy: CodingKeys.self)",
-        ]
+        var lines = ["\(access)init(from decoder: \(types[.decoder])) throws {"]
+        lines.append(indent + "let container = try decoder.container(keyedBy: CodingKeys.self)")
         lines += SelectionCondition.decodeDirectiveVariables(condition.directiveVariableNames).map { indent + $0 }
         let decode = "try container.decode(\(decodingTypes[.string]).self, forKey: .__typename)"
         lines.append(indent + "switch \(condition.selecting(decode)) {")
@@ -118,7 +120,8 @@ extension ResponseModelBuilder {
             let pattern = payload.typename.map { "case \"\($0)\"" } ?? "default"
             lines.append(indent + "\(pattern): self = .\(payload.caseName)(try .init(from: decoder))")
         }
-        builder.addExtensionMember(lines + [indent + "}", "}"])
+        lines.append(indent + "}")
+        builder.addExtensionMember(lines + ["}"])
         if conformances.includesEncodable {
             var lines = ["\(access)func encode(to encoder: \(types[.encoder])) throws {", indent + "switch self {"]
             for payload in cases {

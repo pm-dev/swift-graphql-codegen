@@ -1,7 +1,7 @@
 struct ResolvedDocuments {
     struct DecodingRequirements: Sendable {
         var directiveVariables = false
-        var ancestorTypenames = false
+        var ancestorMarkers = false
     }
 
     let documents: [ResolvedDocument]

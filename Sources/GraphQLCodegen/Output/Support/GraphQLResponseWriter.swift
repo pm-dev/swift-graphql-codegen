@@ -4,14 +4,14 @@ struct GraphQLResponseWriter: SupportOutput {
 
     var topLevelTypeNames: [SwiftTypeIdentifier] {
         var typeNames = [SwiftTypeIdentifier(swiftName: "GraphQLResponse")]
-        if decodingRequirements.directiveVariables || decodingRequirements.ancestorTypenames {
+        if decodingRequirements.directiveVariables {
             typeNames.append(SwiftTypeIdentifier(swiftName: "GraphQLResponseDecodingContext"))
         }
         return typeNames
     }
 
     var source: String {
-        directiveContext() + ancestorTypenames() + """
+        directiveContext() + ancestorMarkers() + """
         \(accessLevel)enum GraphQLResponse<Data>: \(types[.decodable]), \(types[.sendable]) where Data: \(types[.decodable]), Data: \(types[.sendable]) {
             \(accessLevel)struct ExecutionResult: \(types[.sendable]) {
                 \(accessLevel)enum Outcome: \(types[.sendable]) {
@@ -117,34 +117,23 @@ struct GraphQLResponseWriter: SupportOutput {
         """
     }
 
-    private func ancestorTypenames() -> String {
-        guard decodingRequirements.ancestorTypenames else { return "" }
-        let declaration = decodingRequirements.directiveVariables ? "extension" : "\(accessLevel)enum"
+    private func ancestorMarkers() -> String {
+        guard decodingRequirements.ancestorMarkers else { return "" }
         return """
-        \(declaration) GraphQLResponseDecodingContext {
-            private typealias Ancestor = (typename: \(types[.string])?, keys: [\(types[.string])])
-            private static let ancestors = \(types[.taskLocal])<[Ancestor]>(wrappedValue: [])
+        private let graphQLAncestorKeys = \(types[.taskLocal])<[[\(types[.string])]]>(wrappedValue: [])
 
-            \(accessLevel)static func withAncestorTypename<Value>(
-                _ typename: \(types[.string])?,
-                keys: [\(types[.string])] = [],
+        extension \(types[.decoder]) {
+            \(accessLevel)func withGraphQLAncestorKeys<Value>(
+                _ keys: [\(types[.string])],
                 _ decode: () throws -> Value
             ) rethrows -> Value {
-                try ancestors.withValue(ancestors.get() + [(typename, keys)], operation: decode)
+                try graphQLAncestorKeys.withValue(graphQLAncestorKeys.get() + [keys], operation: decode)
             }
 
-            private static func ancestor(levelsUp: \(types[.int])) -> Ancestor? {
-                let stack = ancestors.get()
+            \(accessLevel)func graphQLAncestorContains(_ key: \(types[.string]), levelsUp: \(types[.int])) -> \(types[.bool]) {
+                let stack = graphQLAncestorKeys.get()
                 let index = stack.count - levelsUp
-                return stack.indices.contains(index) ? stack[index] : nil
-            }
-
-            \(accessLevel)static func ancestorTypename(levelsUp: \(types[.int])) -> \(types[.string])? {
-                ancestor(levelsUp: levelsUp)?.typename
-            }
-
-            \(accessLevel)static func ancestorContains(_ key: \(types[.string]), levelsUp: \(types[.int])) -> \(types[.bool]) {
-                ancestor(levelsUp: levelsUp)?.keys.contains(key) == true
+                return stack.indices.contains(index) && stack[index].contains(key)
             }
         }
 

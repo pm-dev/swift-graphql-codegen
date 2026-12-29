@@ -35,11 +35,9 @@ For inline and named fragments that depend on interface or union membership, cod
 added after code generation.
 Regenerate persisted operation manifests when these additions change an operation document.
 
-### Duplicate fragment names or properties
+### Duplicate fragment names
 
 Define each fragment once across all files. Other operations can spread the same definition.
-
-The read-only projection `__asDetails` for `...details` shares its fields with the response. Rename conflicting aliases.
 
 ## Swift types
 

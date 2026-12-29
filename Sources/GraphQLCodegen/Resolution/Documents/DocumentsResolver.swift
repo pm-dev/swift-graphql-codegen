@@ -147,7 +147,7 @@ struct DocumentsResolver {
         while let selectionSet = selectionSets.popLast() {
             for selection in selectionSet.modelSelections {
                 if selection.condition.dependsOnAncestor() {
-                    usage.decodingRequirements.ancestorTypenames = true
+                    usage.decodingRequirements.ancestorMarkers = true
                 }
                 if case .field(let field, _) = selection {
                     switch field.type.leaf {

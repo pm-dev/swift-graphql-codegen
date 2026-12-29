@@ -5,28 +5,26 @@ extension SelectionCondition {
         }
     }
 
-    var decodingSource: String {
+    func decodingSource(using properties: SelectionProperties? = nil) -> String {
+        if let flag = properties?.flags[self] { return flag.name }
         switch self {
         case .always: return "true"
         case .never: return "false"
         case .marker(let key, _, 0): return "container.contains(.\(key))"
         case .marker(let key, _, let depth):
-            return "GraphQLResponseDecodingContext.ancestorContains(\"\(key)\", levelsUp: \(depth))"
-        case .typename(let typename, 0):
-            return "__typename == \(SwiftSource(value: typename).singleLineStringLiteral)"
-        case .typename(let typename, let levelsUp):
-            return "GraphQLResponseDecodingContext.ancestorTypename(levelsUp: \(levelsUp)) == " +
-                SwiftSource(value: typename).singleLineStringLiteral
+            return "decoder.graphQLAncestorContains(\"\(key)\", levelsUp: \(depth))"
+        case .typename:
+            preconditionFailure("Concrete type conditions must be resolved by response case planning")
         case .include(let variable): return "__directive_\(variable)"
         case .skip(let variable): return "!__directive_\(variable)"
         case .and(let conditions):
-            return "(" + conditions.map(\.decodingSource).joined(separator: " && ") + ")"
+            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " && ") + ")"
         case .or(let conditions):
-            return "(" + conditions.map(\.decodingSource).joined(separator: " || ") + ")"
+            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " || ") + ")"
         }
     }
 
-    func selecting(_ expression: String) -> String {
-        self == .always ? expression : "\(decodingSource) ? \(expression) : nil"
+    func selecting(_ expression: String, using properties: SelectionProperties? = nil) -> String {
+        self == .always ? expression : "\(decodingSource(using: properties)) ? \(expression) : nil"
     }
 }

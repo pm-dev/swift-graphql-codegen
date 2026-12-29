@@ -69,10 +69,14 @@ extension ResolvedSelectionSet {
         let specialized = specializedKeys
         discriminator.responseCases = (names.map(Optional.some) + [nil]).map { typename in
             let match = typename.map(TypeMatch.concrete) ?? .other
-            let fields = planned.specializing(match, depth: 0)
+            var fields = planned.specializing(match, depth: 0)
+            if typename != nil {
+                // Concrete payloads compute __typename even when the enum's discriminator was conditional.
+                fields["__typename"] = .field(discriminator, condition: .always)
+            }
             let preferred = typename?.capitalizedFirst ?? "Other"
             let caseName = SwiftTypeNames.availableAlias(
-                preferred.prefix(1).lowercased() + preferred.dropFirst(),
+                preferred.lowercasedFirst,
                 avoiding: caseNames.contains,
             )
             let typeName = SwiftTypeNames.availableAlias(preferred, avoiding: typeNames.contains)
@@ -102,10 +106,31 @@ extension ResolvedSelectionSet {
     }
 
     private func specializing(_ match: TypeMatch, depth: Int) -> Self {
-        compactMapValues { item in
+        var result = Self()
+        for (key, item) in self {
+            // A concrete payload proves the discriminator and any projection
+            // selected under exactly the same condition were both requested.
+            if depth == 0,
+               case .concrete = match,
+               case .membership("__typename", _) = item,
+               item.condition == self["__typename"]?.condition {
+                result[key] = item.withCondition(.always)
+                continue
+            }
             let condition = match.resolve(item.condition, depth: depth)
-            guard condition != .never else { return nil }
-            guard case .field(var field, _) = item else { return item.withCondition(condition) }
+            guard condition != .never else { continue }
+            // A payload can supply a child that the common projection skipped.
+            // Preserve its original condition before flags are coalesced by value.
+            if depth > 0, item.condition.dependsOnAncestor(matching: { $0 == depth }) {
+                let common = TypeMatch.common.resolve(item.condition, depth: depth)
+                if common != .never, common != .always, common != condition {
+                    result["\(key).\(depth)"] = .membership(field: nil, condition: common)
+                }
+            }
+            guard case .field(var field, _) = item else {
+                result[key] = item.withCondition(condition)
+                continue
+            }
             if depth > 0, !field.refinements.isEmpty {
                 field.responseCases = []
                 field.refinements = field.refinements.compactMapValues {
@@ -120,8 +145,9 @@ extension ResolvedSelectionSet {
                 }
                 return nested.specializing(match, depth: depth + 1)
             }
-            return .field(field, condition: condition)
+            result[key] = .field(field, condition: condition)
         }
+        return result
     }
 }
 
