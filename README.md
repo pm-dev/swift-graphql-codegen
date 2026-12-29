@@ -74,6 +74,8 @@ struct HeroQuery: GraphQLQuery {
 
 - Construct operations and inputs with their initializers. Decode response models from JSON.
 - Operations, variables, response models, and named fragments are immutable. Each response key is stored once per object.
+- For nullable inputs, `nil` omits a variable or input field and `.null` sends an explicit null.
+  List positions cannot be omitted. For example, `[Int]!` accepts `[GraphQLNullable<Int>]`, such as `[.value(5), .null]`.
 - Every referenced named fragment generates a separate Swift type so you can extend and reuse it across operations.
 - Only schema types referenced by an operation are generated.
 
@@ -330,22 +332,32 @@ assert(friend.displayName == nil)
 assert(friend.fragment(.friendName)?.displayName == "Leia")
 ```
 
-If a handwritten operation reuses such a response type, supply its effective directive values
-in `responseDecodingContext`. This also works for response types generated from subscriptions
-when `subscriptionSupport` is disabled.
+A handwritten operation that reuses this response type must supply its effective directive
+values in `responseDecodingContext`. You can also use the manual decoding approach above
+for subscriptions when `subscriptionSupport` is disabled.
 
 ### Restoring saved response data
 
 For operations with generated HTTP support, `response(from:)` decodes the JSON for the
-operation’s `Data` model using the operation’s effective directive variables. When response
-models conform to `Encodable`, restore saved data with the same operation and variables.
+operation’s `Data` model. To save the model, keep `Encodable` in `output.documents.modelConformances`
+(the default). Continuing the [example above](#conditional-selections), encode the decoded
+`SharedNameQuery.Data` value and restore it with the same operation and variables.
 
 ```swift
 let bytes = try Foundation.JSONEncoder().encode(responseData)
 let restored = try query.response(from: bytes)
+let restoredFriend = restored.viewer.friends[0]
+assert(restoredFriend.displayName == nil)
+assert(restoredFriend.fragment(.friendName)?.displayName == "Leia")
 ```
 
-Use `GraphQLRequest.defaultDecoder` for a full GraphQL response envelope.
+The saved JSON contains `displayName` once. It cannot tell you which selection requested
+the field. The operation supplies that information again from its directive variables and
+defaults. Each call creates a fresh decoder. To customize it, use a trailing closure such as
+`try query.response(from: bytes) { $0.dateDecodingStrategy = .iso8601 }`.
+
+Use `GraphQLRequest<SharedNameQuery>.defaultDecoder` to decode a full GraphQL response
+that includes the top-level `data`, `errors` or `extensions` keys.
 
 ## Configuration
 

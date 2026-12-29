@@ -28,10 +28,9 @@ struct ResponseSelectionTests {
     @Test(arguments: [true, false])
     func nestedFragmentsShareTheConditionalDiscriminator(show: Bool) throws {
         let hero = show ? #"{"__typename":"Human","height":1.7}"# : "{}"
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = ProjectionQuery(show: show).responseDecodingContext
+        let query = ProjectionQuery(show: show)
         let json = Data(#"{"heroes":[\#(hero)]}"#.utf8)
-        let summary = try decoder.decode(ProjectionQuery.Data.self, from: json).heroes[0].fragment(.heroSummary)
+        let summary = try query.response(from: json).heroes[0].fragment(.heroSummary)
         #expect(summary.fragment(.heroKind).__typename == (show ? "Human" : nil))
         #expect((summary.fragment(.characterMeasurements) != nil) == show)
     }
@@ -81,7 +80,9 @@ struct ResponseSelectionTests {
         let json = show
             ? Data(#"{"heroes":[{"id":"1","result":{"__typename":"Post","title":"Hello"}}]}"#.utf8)
             : Data(#"{"heroes":[{"id":"1"}]}"#.utf8)
-        let data = try ConditionalResultQuery(show: show).response(from: json)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalResultQuery(show: show).responseDecodingContext
+        let data = try decoder.decode(ConditionalResultQuery.Data.self, from: json)
         if show {
             guard case .post(let post) = data.heroes[0].fragment(.resultDetails)?.result else {
                 Issue.record("Expected a post")
@@ -167,9 +168,7 @@ struct ResponseSelectionTests {
     func commonCompanionKeepsItsOwnSpreadConditions(show: Bool) throws {
         let companion = show ? #"{"name":"Leia","id":"1"}"# : #"{"name":"Leia"}"#
         let json = Data(#"{"heroes":[{"__typename":"Human","companion":\#(companion)}]}"#.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = SharedCompanionQuery(show: show).responseDecodingContext
-        let hero = try decoder.decode(SharedCompanionQuery.Data.self, from: json).heroes[0]
+        let hero = try SharedCompanionQuery(show: show).response(from: json).heroes[0]
         let shared = hero.fragment(.sharedCharacter)
         #expect(shared.companion.fragment(.identity)?.id == (show ? "1" : nil))
         #expect(shared.companion.fragment(.display)?.name == (show ? "Leia" : nil))
@@ -184,9 +183,7 @@ struct ResponseSelectionTests {
     func commonCompanionOmitsParentSelectedOnlyByHuman(show: Bool) throws {
         let parent = show ? #"{"id":"1","name":"Leia"}"# : #"{"id":"1"}"#
         let json = Data(#"{"heroes":[{"__typename":"Human","companion":{"parent":\#(parent)}}]}"#.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = SharedParentQuery(show: show).responseDecodingContext
-        let hero = try decoder.decode(SharedParentQuery.Data.self, from: json).heroes[0]
+        let hero = try SharedParentQuery(show: show).response(from: json).heroes[0]
         #expect(hero.companion.fragment(.parentDetails).parent?.name == (show ? "Leia" : nil))
     }
 
@@ -194,9 +191,7 @@ struct ResponseSelectionTests {
     func commonResultUsesItsOwnDiscriminatorCondition(show: Bool) throws {
         let result = show ? #"{"__typename":"Post","title":"Hello"}"# : #"{"__typename":"Post"}"#
         let json = Data(#"{"heroes":[{"__typename":"Human","result":\#(result)}]}"#.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = SharedResultQuery(show: show).responseDecodingContext
-        let hero = try decoder.decode(SharedResultQuery.Data.self, from: json).heroes[0]
+        let hero = try SharedResultQuery(show: show).response(from: json).heroes[0]
         #expect(hero.result.__typename == (show ? "Post" : nil))
     }
 
@@ -358,51 +353,55 @@ struct ResponseSelectionTests {
 
     @Test
     func checksOnlyNonNullContactsInSelectedFragments() throws {
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalNamesQuery(show: true).responseDecodingContext
+        let query = ConditionalNamesQuery(show: true)
         let json = Data(#"{"viewer":{"parent":null,"contacts":[null,{"id":"1","name":"Leia"}]}}"#.utf8)
-        let viewer = try decoder.decode(ConditionalNamesQuery.Data.self, from: json).viewer
+        let viewer = try query.response(from: json).viewer
         let contacts = try #require(viewer.fragment(.names)?.contacts)
         #expect(contacts.map { $0?.name } == [nil, "Leia"])
     }
 
     @Test
     func requiresEverySelectedFriendName() {
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
+        let query = FriendListQuery(show: true)
         for friend in [#"{"id":"2"}"#, #"{"id":"2","displayName":null}"#] {
             let json = Data("""
             {"viewer":{"friends":[{"id":"1","displayName":"Leia"},\(friend)]}}
             """.utf8)
-            #expect(throws: DecodingError.self) { try decoder.decode(FriendListQuery.Data.self, from: json) }
+            #expect(throws: DecodingError.self) { try query.response(from: json) }
         }
     }
 
     @Test
     func projectsOnlyTheFriendsSelectedByTheFragment() throws {
-        let decoder = JSONDecoder()
         let ids = Data(#"{"viewer":{"friends":[{"id":"1"},{"id":"2"}]}}"#.utf8)
-        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: false).responseDecodingContext
-        let hidden = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        let hidden = try FriendListQuery(show: false).response(from: ids)
         #expect(hidden.viewer.fragment(.friendNames) == nil)
 
         let skipped = FriendListQuery(show: true, list: .value(false))
-        decoder.userInfo[.graphQLResponseDecodingContext] = skipped.responseDecodingContext
-        let partial = try decoder.decode(FriendListQuery.Data.self, from: ids)
+        let partial = try skipped.response(from: ids)
         let fragment = try #require(partial.viewer.fragment(.friendNames))
         #expect(fragment.friends == nil)
         #expect(partial.viewer.friends.map(\.id) == ["1", "2"])
 
-        let empty = Data(#"{"viewer":{"friends":[]}}"#.utf8)
-        let excluded = try decoder.decode(FriendListQuery.Data.self, from: empty)
-        #expect(try #require(excluded.viewer.fragment(.friendNames)).friends == nil)
-
-        let names = Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
-        decoder.userInfo[.graphQLResponseDecodingContext] = FriendListQuery(show: true).responseDecodingContext
-        let included = try decoder.decode(FriendListQuery.Data.self, from: empty)
-        #expect(included.viewer.fragment(.friendNames)?.friends?.isEmpty == true)
-        let full = try decoder.decode(FriendListQuery.Data.self, from: names)
+        let included = FriendListQuery(show: true)
+        let names = Data(#"{"viewer":{"friends":[{"id":"1","display_name":"Leia"}]}}"#.utf8)
+        let full = try included.response(from: names) { $0.keyDecodingStrategy = .convertFromSnakeCase }
         #expect(full.viewer.fragment(.friendNames)?.friends?.first?.displayName == "Leia")
+    }
+
+    @Test
+    func restoresSelectionsForTheSameCachedEmptyList() throws {
+        let empty = Data(#"{"viewer":{"friends":[]}}"#.utf8)
+        let query = FriendListQuery(show: true)
+        let selected = try query.response(from: empty)
+        let cached = try JSONEncoder().encode(selected)
+        #expect(cached == empty)
+        #expect(try query.response(from: cached).viewer.fragment(.friendNames)?.friends?.isEmpty == true)
+
+        let skipped = try FriendListQuery(show: false).response(from: cached)
+        #expect(skipped.viewer.fragment(.friendNames) == nil)
+        let partial = try FriendListQuery(show: true, list: .value(false)).response(from: cached)
+        #expect(try #require(partial.viewer.fragment(.friendNames)).friends == nil)
     }
 
     @Test
@@ -450,9 +449,7 @@ struct ResponseSelectionTests {
           {"__matchesPilot":"Human","friend":{"__typename":"Droid"}}
         ]}
         """.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = PilotFriendsQuery(show: false).responseDecodingContext
-        let data = try decoder.decode(PilotFriendsQuery.Data.self, from: json)
+        let data = try PilotFriendsQuery(show: false).response(from: json)
         #expect(data.heroes.map { $0.friend.name } == ["Leia", nil, nil])
     }
 
@@ -635,17 +632,16 @@ struct ResponseSelectionTests {
 
     @Test(arguments: [true, false], [true, false])
     func directFieldAndNamedFragmentRespectTheirOwnDirectives(show: Bool, hide: Bool) throws {
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = SharedNameQuery(show: show, hide: hide).responseDecodingContext
+        let query = SharedNameQuery(show: show, hide: hide)
         let payload = show || !hide ? #"{"id":"1","displayName":"Leia"}"# : #"{"id":"1"}"#
         let json = Data(#"{"viewer":{"friends":[\#(payload)]}}"#.utf8)
-        let response = try decoder.decode(SharedNameQuery.Data.self, from: json)
+        let response = try query.response(from: json)
         let friend = response.viewer.friends[0]
         #expect(friend.displayName == (hide ? nil : "Leia"))
         #expect(friend.fragment(.friendName)?.displayName == (show ? "Leia" : nil))
 
         let encoded = try JSONEncoder().encode(response)
-        #expect(try decoder.decode(SharedNameQuery.Data.self, from: encoded) == response)
+        #expect(try query.response(from: encoded) == response)
     }
 
     @Test(arguments: [true, false], [true, false])
@@ -758,13 +754,11 @@ struct ResponseSelectionTests {
 
     @Test(arguments: [true, false], [true, false])
     func projectsNestedConditionalFragmentsAcrossFiles(show: Bool, list: Bool) throws {
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = CrossFileNamesQuery(show: show, list: .value(list))
-            .responseDecodingContext
+        let query = CrossFileNamesQuery(show: show, list: .value(list))
         let friend = show && list ? #"{"id":"2","displayName":"Leia"}"# : #"{"id":"2"}"#
         let bytes = Data(#"{"viewer":{"id":"1","friends":[\#(friend)]}}"#.utf8)
-        let data = try decoder.decode(CrossFileNamesQuery.Data.self, from: bytes)
-        let restored = try decoder.decode(CrossFileNamesQuery.Data.self, from: JSONEncoder().encode(data))
+        let data = try query.response(from: bytes)
+        let restored = try query.response(from: JSONEncoder().encode(data))
         let names = restored.viewer.fragment(.sharedNames).fragment(.friendNames)
         #expect((names != nil) == show)
         #expect(names?.friends?.map(\.displayName) == (show && list ? ["Leia"] : nil))
