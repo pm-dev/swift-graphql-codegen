@@ -105,10 +105,15 @@ struct DocumentGenerationTests {
     @Test
     func rendersNestedDefaultsWithoutOpeningSwiftComments() async throws {
         let output = try await CodegenFixture.generate(
-            document: #"query Viewer($input: Input = {values: ["a\"b\n/*/"]}) { value(input: $input) }"#,
+            document: #"""
+            query Viewer($input: Input = {values: ["a\"b\n/*/", """
+                first
+                second
+                """, null]}) { value(input: $input) }
+            """#,
             schema: "input Input { values: [String] } type Query { value(input: Input): Int }",
         )
-        #expect(output.contains(#"/* {values: ["a\"b\n/ * /"]} */"#))
+        #expect(output.contains(#"/* { values: ["a\"b\n/ * /", "first\nsecond", null] } */"#))
     }
 
     @Test

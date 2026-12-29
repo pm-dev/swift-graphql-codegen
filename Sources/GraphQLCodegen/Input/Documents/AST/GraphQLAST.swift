@@ -1,7 +1,7 @@
-// periphery:ignore:all - Retain the complete document projection for future codegen features.
+// periphery:ignore:all - Retain the document projection for future codegen features.
 import Foundation
 
-/// Mirrors the executable-document AST produced by the bundled graphql-js parser.
+/// The executable-document AST projected by the bundled GraphQL.js bridge.
 ///
 /// Keep this boundary model aligned with the executable definitions in:
 /// https://github.com/graphql/graphql-js/blob/17.x.x/src/language/ast.ts
@@ -65,8 +65,9 @@ enum GraphQLAST {
         let description: StringValue?
         let variable: Variable
         let type: TypeNode
-        let defaultValue: ConstValue?
-        let directives: [ConstDirective]?
+        /// The printed GraphQL literal, including "null", or nil when the variable has no default.
+        let defaultValue: String?
+        let directives: [Directive]?
     }
 
     struct Variable: Decodable {
@@ -125,12 +126,6 @@ enum GraphQLAST {
         let loc: Location
         let name: Name
         let value: Value
-    }
-
-    struct ConstArgument: Decodable {
-        let loc: Location
-        let name: Name
-        let value: ConstValue
     }
 
     struct FragmentSpread: Decodable {
@@ -194,58 +189,6 @@ enum GraphQLAST {
         }
     }
 
-    enum ConstValue: Decodable, Sendable {
-        case int(IntValue)
-        case float(FloatValue)
-        case string(StringValue)
-        case boolean(BooleanValue)
-        case null(NullValue)
-        case `enum`(EnumValue)
-        case list(ConstListValue)
-        case object(ConstObjectValue)
-
-        private enum Kind: String, Decodable {
-            case IntValue
-            case FloatValue
-            case StringValue
-            case BooleanValue
-            case NullValue
-            case EnumValue
-            case ListValue
-            case ObjectValue
-        }
-
-        var description: String {
-            switch self {
-            case .int(let intValue): return "\(intValue.value)"
-            case .float(let floatValue): return "\(floatValue.value)"
-            case .string(let stringValue): return SwiftSource(value: stringValue.value).singleLineStringLiteral
-            case .boolean(let booleanValue): return "\(booleanValue.value)"
-            case .null: return "null"
-            case .enum(let enumValue): return "\(enumValue.value)"
-            case .list(let list):
-                return "[" + list.values.map(\.description).joined(separator: ", ") + "]"
-            case .object(let object):
-                let fields = object.fields.map { "\($0.name.value): \($0.value.description)" }
-                return "{" + fields.joined(separator: ", ") + "}"
-            }
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
-            case .IntValue: self = try .int(container.decode(IntValue.self))
-            case .FloatValue: self = try .float(container.decode(FloatValue.self))
-            case .StringValue: self = try .string(container.decode(StringValue.self))
-            case .BooleanValue: self = try .boolean(container.decode(BooleanValue.self))
-            case .NullValue: self = try .null(container.decode(NullValue.self))
-            case .EnumValue: self = try .enum(container.decode(EnumValue.self))
-            case .ListValue: self = try .list(container.decode(ConstListValue.self))
-            case .ObjectValue: self = try .object(container.decode(ConstObjectValue.self))
-            }
-        }
-    }
-
     struct IntValue: Decodable {
         let loc: Location
         let value: String
@@ -280,19 +223,9 @@ enum GraphQLAST {
         let values: [Value]
     }
 
-    struct ConstListValue: Decodable {
-        let loc: Location
-        let values: [ConstValue]
-    }
-
     struct ObjectValue: Decodable {
         let loc: Location
         let fields: [ObjectField]
-    }
-
-    struct ConstObjectValue: Decodable {
-        let loc: Location
-        let fields: [ConstObjectField]
     }
 
     struct ObjectField: Decodable {
@@ -301,22 +234,10 @@ enum GraphQLAST {
         let value: Value
     }
 
-    struct ConstObjectField: Decodable {
-        let loc: Location
-        let name: Name
-        let value: ConstValue
-    }
-
     struct Directive: Decodable, Sendable {
         let loc: Location
         let name: Name
         let arguments: [Argument]?
-    }
-
-    struct ConstDirective: Decodable {
-        let loc: Location
-        let name: Name
-        let arguments: [ConstArgument]?
     }
 
     indirect enum TypeNode: Decodable, Sendable {

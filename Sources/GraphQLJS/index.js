@@ -2,6 +2,8 @@ import {
   Kind,
   Source,
   parse,
+  print,
+  visit,
   validate,
   validateSchema,
   buildClientSchema,
@@ -22,8 +24,28 @@ function execute(operation) {
   }
 }
 
+function printDefaultValue(value) {
+  // Swift renders defaults in single-line comments. Preserve newlines as escapes.
+  const literal = visit(value, {
+    StringValue(node) {
+      if (node.block) return { ...node, block: false };
+    },
+  });
+  return print(literal);
+}
+
 export function parseGraphQL(query) {
-  return execute(() => JSON.stringify(parse(query)));
+  return execute(() => {
+    const document = parse(query);
+    for (const definition of document.definitions) {
+      for (const variable of definition.variableDefinitions ?? []) {
+        if (variable.defaultValue) {
+          variable.defaultValue = printDefaultValue(variable.defaultValue);
+        }
+      }
+    }
+    return JSON.stringify(document);
+  });
 }
 
 function validationSource({ file, text, rewritten, insertions = [] }) {

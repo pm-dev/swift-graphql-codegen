@@ -132,11 +132,11 @@ struct OperationBuilder {
 
             assignments.append("values[\(key)] = switch \(value) {")
             if case .optional = variable.type.typeName {
-                assignments.append("case .none: \(defaultValue.description)")
+                assignments.append("case .none: \(defaultValue)")
                 assignments.append("case .some(.null): nil")
                 assignments.append("case .some(.value(let value)): value")
             } else {
-                assignments.append("case .useDefault: \(defaultValue.description)")
+                assignments.append("case .useDefault: \(defaultValue)")
                 assignments.append("case .value(let value): value")
             }
             assignments.append("}")
@@ -197,7 +197,7 @@ struct OperationBuilder {
             operationStruct.addInitializerParameter(
                 name: name,
                 type: type,
-                defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue?.description),
+                defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue),
                 description: description,
             )
             let label = identifier(name)
