@@ -58,7 +58,7 @@ struct GraphQLHasDefaultTests {
             input: .value(DefaultsInput()),
             required: .value(3),
             optional: .null,
-            list: .value([.value(5), nil]),
+            list: .value([.value(5), .null]),
         ).variables
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -66,6 +66,8 @@ struct GraphQLHasDefaultTests {
         let data = try encoder.encode(variables)
         let json = try #require(String(data: data, encoding: .utf8))
 
+        let decoded = try JSONDecoder().decode(DefaultsQuery.Variables.self, from: data)
+        #expect(decoded.list == variables.list)
         #expect(json == #"{"input":{},"list":[5,null],"optional":null,"required":3}"#)
     }
 }
