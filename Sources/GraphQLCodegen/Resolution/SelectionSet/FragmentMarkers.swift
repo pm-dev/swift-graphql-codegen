@@ -2,34 +2,40 @@ import Foundation
 
 /// Sibling spreads can share a marker. Separate paths to the same response object need distinct markers.
 final class FragmentMarkers {
-    private(set) var allocated = Set<String>()
+    private typealias Insertion = (offset: Int, text: String)
 
     private let scope: String
     private let reserved: Set<String>
-    private var insertions: [(offset: Int, text: String)] = []
+    private var markers: [String: Insertion] = [:]
+    private var discriminators: [Insertion] = []
+
+    var allocated: some Sequence<String> { markers.keys }
 
     init(fragmentName: String? = nil, reserving reserved: Set<String>) {
         self.reserved = reserved
         self.scope = fragmentName.map { "_\($0)" } ?? ""
     }
 
-    func add(before spread: GraphQLAST.FragmentSpread, on type: String) -> String {
+    func add(before offset: Int, on type: String) -> String {
         let base = "__matches\(type.capitalizedFirst)\(scope)"
         var key = base
         var suffix = 2
-        while reserved.contains(key) || !allocated.insert(key).inserted {
+        while reserved.contains(key) || markers[key] != nil {
             key = "\(base)_\(suffix)"
             suffix += 1
         }
-        insertions.append((spread.loc.start, "... on \(type) { \(key): __typename } "))
+        markers[key] = (offset, "... on \(type) { \(key): __typename } ")
         return key
     }
 
     func selectTypename(in selectionSet: GraphQLAST.SelectionSet) {
-        insertions.append((selectionSet.loc.start + 1, " __typename "))
+        discriminators.append((selectionSet.loc.start + 1, " __typename "))
     }
 
-    func applying(to source: Substring, startingAt start: Int) -> String {
+    func applying(to source: Substring, startingAt start: Int, using selections: ResolvedSelectionSet) -> String {
+        // Nested refinements and merged siblings can make an allocated marker redundant.
+        let used = markers.isEmpty ? [] : Set(selections.values.flatMap { $0.markerKeys(levelsUp: nil) })
+        let insertions = used.compactMap { markers[$0] } + discriminators
         guard !insertions.isEmpty else { return String(source) }
         // Discriminators are added after visiting their children. GraphQL.js offsets count UTF-16 units.
         var result = ""

@@ -19,10 +19,6 @@ struct SelectionMergeConditions {
         var children = first.mapValues { $0.conditioned(by: left) }
         try children.merge(second.mapValues { $0.conditioned(by: right) }) { lhs, rhs in
             let child = try lhs.merging(with: rhs)
-            // A separate fragment can contribute the parent even when all these directives are false.
-            if case .fragmentSpread = child, child.condition.dependsOnDirectiveVariables {
-                return child
-            }
             return child.condition == parent ? child.withCondition(.always) : child
         }
         return children

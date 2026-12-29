@@ -1,6 +1,6 @@
 func membershipKey(_ fragment: String) -> String {
     guard fragment.contains(".") else { return "__has" + fragment.capitalizedFirst }
-    return "__path" + fragment.split(separator: ".").map { "\($0.count)_\($0)" }.joined()
+    return "__path" + fragment.split(separator: ".", omittingEmptySubsequences: false).map { "\($0.count)_\($0)" }.joined()
 }
 
 /// Project merged fields into a named fragment or the common view of a response enum.
@@ -109,10 +109,10 @@ struct SelectionProjectionBuilder {
         var arguments: [String] = []
         var isThrowing = false
         for (key, selection) in target {
+            let path = fragmentScope.map { $0 + "." + key } ?? key
             switch selection {
             case .fragmentSpread(let name, let condition), .membership(let name, let condition):
                 guard condition != .always else { continue }
-                let path = fragmentScope.map { $0 + "." + name } ?? key
                 let membership = switch source[path]?.condition {
                 case .always: "true"
                 case nil: "false"
@@ -122,7 +122,7 @@ struct SelectionProjectionBuilder {
             case .field(let field, let condition):
                 // Swift accepts keywords as argument labels except for these two spellings.
                 let label = key == "_" || key == "inout" ? identifier(key) : key
-                guard case .field(let stored, let availability) = source[key] else {
+                guard condition != .never, case .field(let stored, let availability) = source[key] else {
                     if condition != .always {
                         arguments.append("\(label): nil")
                         continue
@@ -141,7 +141,16 @@ struct SelectionProjectionBuilder {
                 let type = availability == .always || condition == .always ? field.type : field.asOptional().type
                 let value = try project(type, from: stored.type, value: output, depth: depth + 1)
                 isThrowing = isThrowing || value.isThrowing
-                arguments.append("\(label): \(value.source)")
+                var argument = value.source
+                if fragmentScope != nil, condition != .always {
+                    // A sibling may supply the value even when this fragment skipped it.
+                    switch source[path]?.condition {
+                    case .always: break
+                    case .never, nil: argument = "nil"
+                    default: argument = "\(prefix)\(membershipKey(path)) ? \(argument) : nil"
+                    }
+                }
+                arguments.append("\(label): \(argument)")
             }
         }
         if preserveMarkers {

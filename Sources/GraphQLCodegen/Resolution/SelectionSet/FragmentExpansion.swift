@@ -47,15 +47,14 @@ extension ResolvedSelectionSet {
     fileprivate func scoped(to fragment: String) -> Self {
         var result = self
         for (key, item) in self {
-            switch item {
-            case .field(var field, let condition):
+            if case .field(var field, let condition) = item {
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
-            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                guard condition != .always else { continue }
-                let path = fragment + "." + name
-                result[path] = .membership(path, condition: condition)
             }
+            // Spread keys already include "..." and cannot collide with field aliases.
+            guard item.condition != .always, item.condition != .never else { continue }
+            let path = fragment + "." + key
+            result[path] = .membership(path, condition: item.condition)
         }
         return result
     }
