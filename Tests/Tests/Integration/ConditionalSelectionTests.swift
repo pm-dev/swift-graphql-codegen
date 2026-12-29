@@ -112,20 +112,23 @@ struct ConditionalSelectionTests {
         #expect(output[details.upperBound...].contains("let name: String\n"))
     }
 
-    @Test
-    func mergedOnlyKeepsNestedFieldsWithoutFragmentSelectionState() async throws {
+    @Test(arguments: [Configuration.Output.Documents.FragmentMode.masked, .unmasked, .mergedOnly])
+    func decodingContextFollowsFragmentMode(mode: Configuration.Output.Documents.FragmentMode) async throws {
         let output = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { name ...Summary }
-            fragment Summary on Query { ...Details }
-            fragment Details on Query { id name @include(if: $show) }
+            query Viewer($showID: Boolean!, $showName: Boolean!) { name ...Summary }
+            fragment Summary on Query { id @include(if: $showID) ...Details }
+            fragment Details on Query { id name @include(if: $showName) }
             """,
             schema: "type Query { id: ID! name: String! }",
         ) {
-            $0.output.documents.fragmentMode = .mergedOnly
+            $0.output.documents.fragmentMode = mode
         }
 
-        // The direct selection always requires name, so only a separate Details model would need $show.
+        // Only masked Summary needs $showID. Details needs $showName whenever it has a Swift model.
+        #expect(output.contains(#""showID": variables.showID"#) == (mode == .masked))
+        #expect(output.contains(#""showName": variables.showName"#) == (mode != .mergedOnly))
+        guard mode == .mergedOnly else { return }
         #expect(output.contains("let id: ID"))
         #expect(output.contains("let name: String\n"))
         #expect(!output.contains("struct Summary"))

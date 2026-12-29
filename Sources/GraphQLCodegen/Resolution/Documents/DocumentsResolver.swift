@@ -115,7 +115,7 @@ struct DocumentsResolver {
                                 operation: operation,
                                 documentText: text,
                                 resolvedSelectionSet: merged.planningCases(),
-                                directiveVariableNames: directiveVariableNames(in: merged, fragments: resolvedFragments),
+                                directiveVariableNames: merged.directiveVariableNames,
                             ),
                         ),
                     )
@@ -137,31 +137,6 @@ struct DocumentsResolver {
             }
             return ResolvedDocument(document: document.document, resolvedDefinitions: definitions)
         }
-    }
-
-    private func directiveVariableNames(
-        in selections: ResolvedSelectionSet,
-        fragments: [String: ResolvedFragment],
-    ) -> Set<String> {
-        var names: Set<String> = []
-        var visited: Set<String> = []
-        func collect(_ selections: ResolvedSelectionSet) {
-            for selection in selections.values {
-                names.formUnion(selection.condition.directiveVariableNames)
-                switch selection {
-                case .field(let field, _):
-                    if let nested = field.type.unwrappedMap() { collect(nested) }
-                case .fragmentSpread(let name, _):
-                    // A standalone fragment can need a directive that a merged field no longer uses.
-                    if visited.insert(name).inserted, let fragment = fragments[name] {
-                        collect(fragment.resolvedSelectionSet)
-                    }
-                case .membership: break
-                }
-            }
-        }
-        collect(selections)
-        return names
     }
 
     private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {
