@@ -19,7 +19,7 @@ struct URLSessionWriter: SupportOutput {
 
     private var responseErrors: String {
         var cases: [String] = []
-        if plan.singleResponseProtocol != nil {
+        if plan.includesSingleResponses {
             cases.append("case invalidContentType(\(types[.string])?)")
             cases.append("case badResponse(\(types[.httpURLResponse]), \(types[.data]))")
         }
@@ -30,14 +30,15 @@ struct URLSessionWriter: SupportOutput {
     }
 
     private var singleResponse: String {
-        guard let singleResponse = plan.singleResponseProtocol else { return "" }
+        guard plan.includesSingleResponses else { return "" }
         return """
 
             /// Executes a single-response GraphQL operation.
             /// - Parameters:
             ///   - request: The request containing the `URLRequest` to be performed.
-            ///   - decoder: The function used to decode response data for the operation.
-            \(accessLevel)func request<Operation: \(singleResponse)>(
+            ///   - decoder: Decodes the full GraphQL response. Custom decoders must supply the
+            ///     operation’s decoding context when its selections depend on directive variables.
+            \(accessLevel)func request<Operation: GraphQLSingleResponseOperation>(
                 _ request: GraphQLRequest<Operation>,
                 decoder: (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
             ) async throws -> GraphQLResponse<Operation.Data>.ExecutionResult {

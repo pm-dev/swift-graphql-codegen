@@ -45,18 +45,20 @@ struct SupportWriter {
             }
             preamble.append("import Foundation")
 
-            let payload = RequestPayloadWriter(plan: plan, configuration: configuration)
-            outputs.append(payload)
             outputs.append(GraphQLOperationWriter(configuration: configuration, plan: plan))
-            outputs.append(HTTPBodyEncoderWriter(configuration: configuration))
-            outputs.append(URLSessionWriter(plan: plan, configuration: configuration))
-            if plan.usesGET {
-                outputs.append(URLQueryEncoderWriter(configuration: configuration, fields: payload.fields))
+            if !plan.kinds.isEmpty {
+                let payload = RequestPayloadWriter(plan: plan, configuration: configuration)
+                outputs.append(payload)
+                outputs.append(HTTPBodyEncoderWriter(configuration: configuration))
+                outputs.append(URLSessionWriter(plan: plan, configuration: configuration))
+                if plan.usesGET {
+                    outputs.append(URLQueryEncoderWriter(configuration: configuration, fields: payload.fields))
+                }
+                if plan.includesSubscriptions {
+                    outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))
+                }
+                outputs.append(GraphQLRequestWriter(plan: plan, configuration: configuration))
             }
-            if plan.includesSubscriptions {
-                outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))
-            }
-            outputs.append(GraphQLRequestWriter(plan: plan, configuration: configuration))
         }
         self.destinationPath = configuration.output.support.directory
         self.preamble = preamble

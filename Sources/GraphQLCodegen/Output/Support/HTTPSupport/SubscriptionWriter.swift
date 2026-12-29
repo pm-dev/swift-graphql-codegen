@@ -29,7 +29,8 @@ struct SubscriptionWriter: SupportOutput {
             /// - Parameters:
             ///   - request: The request containing the `URLRequest` to be performed. The `URLRequest` must have
             ///   `text/event-stream` set in the "accept" header.
-            ///   - decoder: The function used to decode response data for the subscription.
+            ///   - decoder: Decodes each GraphQL response in the stream. Custom decoders must supply the
+            ///     subscription’s decoding context when its selections depend on directive variables.
             ///   - maximumEventByteCount: The largest combined payload allowed across an event's `data` fields.
             ///   - maximumLineByteCount: The largest SSE line allowed, excluding its terminator. The default provides
             ///   framing headroom beyond `maximumEventByteCount` for a payload sent on one `data` line.

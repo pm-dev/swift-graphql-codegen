@@ -4,9 +4,9 @@ extension Configuration.Output.Support {
     /// This support ensures requests conform to the GraphQL over HTTP spec:
     /// https://graphql.github.io/graphql-over-http/draft/#sec-GraphQL-over-HTTP
     ///
-    /// Only operations that can run over HTTP contribute to the generated API. For example,
-    /// a mutation-only client always uses POST and has no GET encoder or method parameter.
-    /// Without eligible operations, the generator omits HTTP support.
+    /// HTTP support always declares the same operation protocol hierarchy. Only operations
+    /// that can run over HTTP contribute transport helpers. For example, a mutation-only
+    /// client uses POST and has no GET encoder or method parameter.
     ///
     /// The default decoder supplies the Boolean variables used by `@include` and `@skip`
     /// on fields and fragments, including defaults from the operation definition.

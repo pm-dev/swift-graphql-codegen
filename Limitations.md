@@ -120,6 +120,11 @@ Subscriptions count only when `subscriptionSupport` is enabled.
 - Response data always conforms to `Decodable`. Include `Sendable` in `output.documents.modelConformances` for HTTP.
 - If any of these operations declares variables, its variables type needs `Encodable` and `Sendable`.
 
+With HTTP support enabled, `GraphQLQuery` and `GraphQLMutation` always refine
+`GraphQLSingleResponseOperation`. Both `GraphQLSingleResponseOperation` and `GraphQLSubscription`
+refine `GraphQLOperation`. Adding or removing an operation does not change this hierarchy.
+Transport helpers are generated only for the operations the client can execute.
+
 The generated protocols also accept handwritten operations. Supply `operationName` and `variables`
 even when every generated operation is anonymous or has no variables. For an anonymous operation,
 use `static let operationName: String? = nil`. For an operation without variables, use
@@ -134,10 +139,16 @@ With codegen hashing, supply the identifier yourself. Formatting or minification
 
 If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP requirements.
 
-### Encoding named fragments
+### Encoding responses and named fragments
 
-Generated models encode the merged fields directly. Fragment projections are read-only.
-When a spread depends on operation variables, decode with the same directive values to restore its membership.
+With `Encodable` enabled, generated models encode merged fields under their GraphQL response
+keys, including the server’s type markers. Fragment projections and selection flags
+are omitted. A field returned by one selection can be present even when another selection
+of that field was skipped.
+
+[Restore saved data](README.md#restoring-saved-response-data) with the same operation and
+variable values. When decoding a fragment separately, supply the original operation’s decoding
+context if the fragment depends on directive variables.
 
 ## Files and schema sources
 
