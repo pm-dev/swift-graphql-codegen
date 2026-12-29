@@ -20,7 +20,7 @@ struct OperationBuilder {
         configuration.output.documents.accessLevel == .public
     }
 
-    func buildable() throws -> SwiftTypeBuildable {
+    func buildable() throws -> SwiftTypeBuilder {
         var operationStruct = makeOperationStruct()
         addOperationNameProperty(to: &operationStruct)
         if httpPlan?.includesDocument != false {
@@ -33,7 +33,6 @@ struct OperationBuilder {
             operationStruct.addProperty(
                 description: nil,
                 deprecation: nil,
-                isPublic: isPublic,
                 isStatic: true,
                 name: "operationIdentifier",
                 value: .assigned(identifier, type: nil),
@@ -43,7 +42,7 @@ struct OperationBuilder {
         addResponseDecodingContextProperty(to: &operationStruct)
         addExtensionsProperty(to: &operationStruct)
         try addDataStruct(to: &operationStruct)
-        return operationStruct
+        return operationStruct.builder
     }
 
     private func makeOperationStruct() -> SwiftStructBuilder {
@@ -69,7 +68,6 @@ struct OperationBuilder {
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
-            isPublic: isPublic,
             isStatic: true,
             name: "operationName",
             value: .assigned(
@@ -83,7 +81,6 @@ struct OperationBuilder {
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
-            isPublic: isPublic,
             isStatic: true,
             name: "document",
             value: .assigned(
@@ -97,7 +94,6 @@ struct OperationBuilder {
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
-            isPublic: isPublic,
             isStatic: false,
             name: "extensions",
             value: .initialized(type: "[\(types[.string]): AnyEncodable]?", defaultValue: "nil"),
@@ -112,7 +108,6 @@ struct OperationBuilder {
         operationStruct.addProperty(
             description: "Effective Boolean variables used to decode conditional selections.",
             deprecation: nil,
-            isPublic: isPublic,
             isStatic: false,
             name: "responseDecodingContext",
             value: .computed(
@@ -161,7 +156,6 @@ struct OperationBuilder {
             operationStruct.addProperty(
                 description: nil,
                 deprecation: nil,
-                isPublic: isPublic,
                 isStatic: false,
                 name: "variables",
                 value: .assigned(
@@ -175,7 +169,6 @@ struct OperationBuilder {
         operationStruct.addProperty(
             description: nil,
             deprecation: nil,
-            isPublic: isPublic,
             isStatic: false,
             name: "variables",
             value: .unassigned(type: variablesType),
@@ -196,7 +189,6 @@ struct OperationBuilder {
             variablesStruct.addProperty(
                 description: description,
                 deprecation: nil,
-                isPublic: isPublic,
                 isStatic: false,
                 name: name,
                 value: .unassigned(type: type),
@@ -217,7 +209,7 @@ struct OperationBuilder {
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {
-        let models = ResponseModelBuilder(context: context, configuration: configuration)
+        let models = ResponseModelBuilder(context: context, configuration: configuration, file: document.url)
         do {
             let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
             operationStruct.addNestedType(data)

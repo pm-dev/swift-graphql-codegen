@@ -42,19 +42,41 @@ struct FragmentExpansion {
 }
 
 extension ResolvedSelectionSet {
+    /// A conditional field already carries its own absence unless a sibling can supply it.
+    func needsSelectionFlag(_ item: ResolvedSelection) -> Bool {
+        guard item.condition != .always, item.condition != .never else { return false }
+        switch item {
+        case .field: return false
+        case .membership(let key?, let condition): return self[key]?.condition != condition
+        case .fragmentSpread, .membership: return true
+        }
+    }
+
     /// Keep the original membership for each conditional projection even when
     /// another path supplies the very same fields unconditionally.
     fileprivate func scoped(to fragment: String) -> Self {
         var result = self
+        var scopedFlags = Set<SelectionCondition>()
         for (key, item) in self {
-            if case .field(var field, let condition) = item {
+            let fieldKey: String?
+            switch item {
+            case .field(var field, let condition):
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
+                guard condition != .always, condition != .never else { continue }
+                fieldKey = key
+            case .membership(.some, _):
+                // A payload can specialize a field's availability independently of other flags.
+                guard needsSelectionFlag(item) else { continue }
+                fieldKey = nil
+            case .membership(nil, _), .fragmentSpread:
+                // Only the first use supplies the shared flag to the enclosing projection.
+                guard needsSelectionFlag(item), scopedFlags.insert(item.condition).inserted else { continue }
+                fieldKey = nil
             }
             // Spread keys already include "..." and cannot collide with field aliases.
-            guard item.condition != .always, item.condition != .never else { continue }
             let path = fragment + "." + key
-            result[path] = .membership(path, condition: item.condition)
+            result[path] = .membership(field: fieldKey, condition: item.condition)
         }
         return result
     }

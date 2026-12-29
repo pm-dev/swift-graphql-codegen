@@ -1,4 +1,6 @@
-struct SwiftStructBuilder: SwiftTypeBuildable {
+import Foundation
+
+struct SwiftStructBuilder {
     enum PropertyValue {
         case unassigned(type: String)
         case initialized(type: String, defaultValue: String?)
@@ -30,7 +32,6 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
     mutating func addProperty(
         description: String?,
         deprecation: Deprecation?,
-        isPublic: Bool,
         isStatic: Bool,
         immutable: Bool = true,
         name: String,
@@ -50,7 +51,8 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         if let deprecation {
             builder.addDeprecation(deprecation.reason)
         }
-        var declarationLine = "\(isPublic ? "public " : "")\(isStatic ? "static " : "")\(creator) \(safeName)"
+        let access = builder.isPublic ? "public " : ""
+        var declarationLine = "\(access)\(isStatic ? "static " : "")\(creator) \(safeName)"
         switch value {
         case .computed(let value, type: let type):
             if value.contains("\n") {
@@ -88,6 +90,11 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         builder.addPropertyInitializerBody(lines)
     }
 
+    mutating func addStorageProperty(_ name: String, type: String, isFileprivate: Bool = false) {
+        let access = isFileprivate ? "fileprivate " : ""
+        builder.addLine("\(access)let \(identifier(name)): \(type)")
+    }
+
     mutating func addComputedProperties(_ properties: [[String]]) {
         guard !properties.isEmpty else { return }
         builder.addEmptyLine()
@@ -105,12 +112,8 @@ struct SwiftStructBuilder: SwiftTypeBuildable {
         builder.addNestedType(type)
     }
 
-    func extensions(prefix: String, configuration: Configuration) -> [String] {
-        builder.extensions(prefix: prefix, configuration: configuration)
-    }
-
-    mutating func addExtensionMember(_ lines: [String]) {
-        builder.addExtensionMember(lines)
+    mutating func addExtensionMember(_ lines: [String], in destination: URL? = nil) {
+        builder.addExtensionMember(lines, in: destination)
     }
 
     mutating func addDecoder(_ body: [String], decoderType: String, indentation: String) {

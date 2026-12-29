@@ -603,4 +603,16 @@ struct ResponseSelectionTests {
 
         #expect(oldValue == "legacy")
     }
+
+    @Test(arguments: [true, false])
+    func projectsNestedConditionalFragmentsAcrossFiles(show: Bool) throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = CrossFileNamesQuery(show: show).responseDecodingContext
+        let bytes = Data(#"{"viewer":{"id":"1","friends":[{"id":"2","displayName":"Leia"}]}}"#.utf8)
+        let data = try decoder.decode(CrossFileNamesQuery.Data.self, from: bytes)
+        let restored = try decoder.decode(CrossFileNamesQuery.Data.self, from: JSONEncoder().encode(data))
+        let names = restored.viewer.__asSharedNames.__asFriendNames
+        #expect(names?.friends?.first?.displayName == (show ? "Leia" : nil))
+        #expect(restored == data)
+    }
 }

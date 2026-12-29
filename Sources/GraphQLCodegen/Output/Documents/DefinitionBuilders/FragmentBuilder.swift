@@ -9,8 +9,8 @@ struct FragmentBuilder {
         resolvedFragment.fragment
     }
 
-    func buildable() throws -> SwiftTypeBuildable {
-        let models = ResponseModelBuilder(context: context, configuration: configuration)
+    func buildable() throws -> SwiftTypeBuilder {
+        let models = ResponseModelBuilder(context: context, configuration: configuration, file: document.url)
         do {
             return try models.build(
                 name: typeName.source,

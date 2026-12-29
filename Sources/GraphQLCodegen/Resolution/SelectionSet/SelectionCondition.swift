@@ -31,7 +31,7 @@ indirect enum SelectionCondition: Hashable, Sendable {
     }
 
     static func any(_ conditions: [SelectionCondition]) -> SelectionCondition {
-        var effectiveConditions = [SelectionCondition]()
+        var effectiveConditions = OrderedSet<SelectionCondition>()
         for condition in conditions {
             switch condition {
             case .never: continue
@@ -43,7 +43,7 @@ indirect enum SelectionCondition: Hashable, Sendable {
         switch effectiveConditions.count {
         case 0: return .never
         case 1: return effectiveConditions[0]
-        default: return .or(effectiveConditions)
+        default: return .or(effectiveConditions.elements)
         }
     }
 

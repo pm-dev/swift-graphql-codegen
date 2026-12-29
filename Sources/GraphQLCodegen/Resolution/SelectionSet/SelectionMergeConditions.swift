@@ -5,7 +5,7 @@ struct SelectionMergeConditions {
     let rhs: SelectionCondition
 
     var merged: SelectionCondition {
-        lhs == rhs ? lhs : .any([lhs, rhs])
+        .any([lhs, rhs])
     }
 
     func merge(_ first: ResolvedSelectionSet, _ second: ResolvedSelectionSet) throws -> ResolvedSelectionSet {

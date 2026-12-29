@@ -129,7 +129,6 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             builder.addProperty(
                 description: inputField.description,
                 deprecation: inputField.deprecation,
-                isPublic: isPublic,
                 isStatic: false,
                 immutable: configuration.output.schema.inputObjects.immutable,
                 name: inputField.name,

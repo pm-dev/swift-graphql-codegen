@@ -1,8 +1,3 @@
-func membershipKey(_ fragment: String) -> String {
-    guard fragment.contains(".") else { return "__has" + fragment.capitalizedFirst }
-    return "__path" + fragment.split(separator: ".", omittingEmptySubsequences: false).map { "\($0.count)_\($0)" }.joined()
-}
-
 /// Project merged fields into a named fragment or the common view of a response enum.
 struct SelectionProjectionBuilder {
     private struct Expression {
@@ -17,28 +12,33 @@ struct SelectionProjectionBuilder {
     let configuration: Configuration
     let preserveMarkers: Bool
 
+    let external: Bool
+
     private var fragmentScope: String?
 
     private var indent: String { configuration.output.indentation.string }
 
-    init(configuration: Configuration, preserveMarkers: Bool) {
+    init(configuration: Configuration, preserveMarkers: Bool, external: Bool = false) {
         self.configuration = configuration
         self.preserveMarkers = preserveMarkers
+        self.external = external
     }
 
     func fragment(
         named name: String,
-        condition: SelectionCondition,
+        flag: String?,
         target: ResolvedSelectionSet,
         source: ResolvedSelectionSet,
         sourceCase: ResponseCase?,
     ) throws -> [String] {
-        let optional = condition != .always
+        let optional = flag != nil
         let access = configuration.output.documents.accessLevel == .public ? "public " : ""
         let type = configuration.output.typeNames.fragmentType(name)
         let key = SelectionSetTypePlan.fragmentPropertyName(for: name)
         var lines = ["\(access)var \(key): \(type)\(optional ? "?" : "") {"]
-        if optional { lines.append(indent + "guard \(membershipKey(name)) else { return nil }") }
+        if let flag {
+            lines.append(indent + "guard \(flag) else { return nil }")
+        }
         var scoped = self
         scoped.fragmentScope = name
         let value = try scoped.projectPayload(
@@ -106,52 +106,56 @@ struct SelectionProjectionBuilder {
         sourceCase: ResponseCase?,
     ) throws -> Expression {
         let space = String(repeating: indent, count: depth)
+        lazy var properties = SelectionProperties(source)
+        let targetProperties = SelectionProperties(target)
         var arguments: [String] = []
         var isThrowing = false
         for (key, selection) in target {
-            let path = fragmentScope.map { $0 + "." + key } ?? key
-            switch selection {
-            case .fragmentSpread(let name, let condition), .membership(let name, let condition):
-                guard condition != .always else { continue }
-                let membership = switch source[path]?.condition {
-                case .always: "true"
-                case nil: "false"
-                default: prefix + membershipKey(fragmentScope == nil ? name : path)
+            guard case .field(let field, let condition) = selection else { continue }
+            // Swift accepts keywords as argument labels except for these two spellings.
+            let label = key == "_" || key == "inout" ? identifier(key) : key
+            guard condition != .never, case .field(let stored, let availability) = source[key] else {
+                if condition != .always {
+                    arguments.append("\(label): nil")
+                    continue
                 }
-                arguments.append("\(membershipKey(name)): \(membership)")
-            case .field(let field, let condition):
-                // Swift accepts keywords as argument labels except for these two spellings.
-                let label = key == "_" || key == "inout" ? identifier(key) : key
-                guard condition != .never, case .field(let stored, let availability) = source[key] else {
-                    if condition != .always {
-                        arguments.append("\(label): nil")
-                        continue
-                    }
-                    throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
-                }
-                let property = identifier(key)
-                let input = prefix + property
-                let output: String
-                if availability != .always, condition == .always, !field.type.isOptional {
-                    isThrowing = true
-                    output = "required(\(input))"
-                } else {
-                    output = input
-                }
-                let type = availability == .always || condition == .always ? field.type : field.asOptional().type
-                let value = try project(type, from: stored.type, value: output, depth: depth + 1)
-                isThrowing = isThrowing || value.isThrowing
-                var argument = value.source
-                if fragmentScope != nil, condition != .always {
-                    // A sibling may supply the value even when this fragment skipped it.
-                    switch source[path]?.condition {
-                    case .always: break
-                    case .never, nil: argument = "nil"
-                    default: argument = "\(prefix)\(membershipKey(path)) ? \(argument) : nil"
-                    }
-                }
-                arguments.append("\(label): \(argument)")
+                throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
             }
+            let property = identifier(key)
+            let input = prefix + property
+            let output: String
+            if availability != .always, condition == .always, !field.type.isOptional {
+                isThrowing = true
+                output = "required(\(input))"
+            } else {
+                output = input
+            }
+            let type = availability == .always || condition == .always ? field.type : field.asOptional().type
+            let value = try project(type, from: stored.type, value: output, depth: depth + 1)
+            isThrowing = isThrowing || value.isThrowing
+            var argument = value.source
+            if let fragmentScope, condition != .always {
+                let path = fragmentScope + "." + key
+                // A sibling may supply the value even when this fragment skipped it.
+                guard let membership = source[path], membership.condition != .never else {
+                    arguments.append("\(label): nil")
+                    continue
+                }
+                if source.needsSelectionFlag(membership) {
+                    let flag = properties.flagName(for: membership.condition, external: external)
+                    argument = "\(prefix)\(flag) ? \(argument) : nil"
+                }
+            }
+            arguments.append("\(label): \(argument)")
+        }
+        for flag in targetProperties.flags.values {
+            let path = fragmentScope.map { $0 + "." + flag.key } ?? flag.key
+            let value = switch source[path]?.condition {
+            case .always: "true"
+            case .never, nil: "false"
+            case let selected?: prefix + properties.flagName(for: selected, external: external)
+            }
+            arguments.append("\(flag.name): \(value)")
         }
         if preserveMarkers {
             let plan = SelectionSetTypePlan(

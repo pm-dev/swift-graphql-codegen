@@ -256,3 +256,9 @@ query Crew {
 }
 
 fragment PilotDetails on Pilot { name callSign companion { ...CompanionDetails } }
+
+query CrossFileNames($show: Boolean!, $list: Boolean! = true) {
+  viewer {
+    ...SharedNames
+  }
+}

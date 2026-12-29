@@ -1,3 +1,5 @@
+import Foundation
+
 struct SwiftTypeBuilder: SwiftTypeBuildable {
     private struct Initializer {
         struct ParameterDocumentation {
@@ -20,6 +22,7 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
     private let name: String
     private var extensionMembers: [String] = []
     private var contents: [String] = []
+    private var externalExtensions: [(destination: URL, members: [String])] = []
     private var nestedTypes: [SwiftTypeBuilder] = []
 
     var deprecationSuppression: String? {
@@ -52,24 +55,26 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         nestedTypes.append(builder)
     }
 
-    mutating func addExtensionMember(_ lines: [String]) {
+    mutating func addExtensionMember(_ lines: [String], in destination: URL? = nil) {
+        if let destination {
+            externalExtensions.append((destination, lines))
+            return
+        }
         if !extensionMembers.isEmpty { extensionMembers.append("") }
         extensionMembers += lines
     }
 
-    func extensions(prefix: String, configuration: Configuration) -> [String] {
+    func forEachExtension(prefix: String, _ visit: SwiftExtensionVisitor) {
         let path = prefix + name
-        let indent = configuration.output.indentation.string
-        var lines: [String] = []
         if !extensionMembers.isEmpty {
-            lines.append("extension \(path) {")
-            lines += extensionMembers.map { $0.isEmpty ? "" : indent + $0 }
-            lines += ["}", ""]
+            visit(path, nil, extensionMembers)
+        }
+        for (destination, members) in externalExtensions {
+            visit(path, destination, members)
         }
         for nested in nestedTypes {
-            lines += nested.extensions(prefix: path + ".", configuration: configuration)
+            nested.forEachExtension(prefix: path + ".", visit)
         }
-        return lines
     }
 
     mutating func addPropertyInitializerArguments(

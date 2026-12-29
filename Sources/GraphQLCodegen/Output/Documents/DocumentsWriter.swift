@@ -36,27 +36,29 @@ struct DocumentsWriter {
             document: Document,
             httpPlan: HTTPGenerationPlan?,
         ) throws {
+            let type: SwiftTypeBuilder
             switch self {
             case .operation(let operation, let declaration):
-                try file.addType(OperationBuilder(
+                type = try OperationBuilder(
                     context: context,
                     httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
                     configuration: configuration,
                     document: document,
                     resolvedOperation: operation,
                     typeName: declaration.name,
-                ).buildable())
+                ).buildable()
             case .fragment(let fragment, let declaration):
-                try file.addType(FragmentBuilder(
+                type = try FragmentBuilder(
                     context: context,
                     configuration: configuration,
                     document: document,
                     resolvedFragment: fragment,
                     typeName: declaration.name,
-                ).buildable())
-                if let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
-                    file.addType(FragmentAlias(name: alias, fragment: declaration.name))
-                }
+                ).buildable()
+            }
+            file.addType(type)
+            if case .fragment = self, let alias = configuration.output.typeNames.fragmentAliases[declaration.name] {
+                file.addType(FragmentAlias(name: alias, fragment: declaration.name))
             }
         }
     }
@@ -79,7 +81,7 @@ struct DocumentsWriter {
         }
     }
 
-    private typealias GeneratedDocument = (index: Int, source: Result<String, Error>)
+    private typealias GeneratedDocument = (index: Int, source: Result<SwiftFileWriter.Source, Error>)
 
     private struct FragmentAlias: SwiftTypeBuildable {
         let name: String
@@ -131,13 +133,30 @@ struct DocumentsWriter {
             fileOutput.createDirectory(at: url)
         }
 
+        // Only documents defining a restricted fragment can receive extensions from later batches.
+        let destinations = Set(context.projectionFiles.values)
+        var deferred: [(DocumentPlan, String)] = []
+        var extensions: [URL: String] = [:]
         let batchSize = ProcessInfo.processInfo.activeProcessorCount
         for start in stride(from: 0, to: documentPlans.count, by: batchSize) {
             let batch = documentPlans[start...].prefix(batchSize)
             // Surface generation and staging errors in document order.
             for (index, source) in await generateBatch(batch, configuration: configuration) {
-                try source.get().write(to: documentPlans[index].outputURL, using: fileOutput)
+                let document = documentPlans[index]
+                let (body, externalExtensions) = try source.get()
+                for (destination, block) in externalExtensions {
+                    extensions[destination, default: ""] += "\n" + block
+                }
+                if destinations.contains(document.document.url) {
+                    deferred.append((document, body))
+                } else {
+                    try body.write(to: document.outputURL, using: fileOutput)
+                }
             }
+        }
+        for (document, body) in deferred {
+            let source = body + (extensions[document.document.url] ?? "")
+            try source.write(to: document.outputURL, using: fileOutput)
         }
     }
 
@@ -156,7 +175,7 @@ struct DocumentsWriter {
         return generated.sorted { $0.index < $1.index }
     }
 
-    private func generate(_ plannedDocument: DocumentPlan, configuration: Configuration) throws -> String {
+    private func generate(_ plannedDocument: DocumentPlan, configuration: Configuration) throws -> SwiftFileWriter.Source {
         var file = SwiftFileWriter(
             header: configuration.output.documents.header,
             importedModules: configuration.output.documents.importedModules,
