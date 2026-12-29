@@ -197,38 +197,31 @@ struct SwiftOutputValidator {
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
-        for declaration in typePlan.declarations {
-            switch declaration.origin {
-            case .codingKeys:
-                // Both a nested type and a property named CodingKeys interfere with Codable synthesis.
-                let responseKey = localTypes[declaration.name]?.responseKey ?? declaration.name.unescaped
-                if selectionSet[responseKey] != nil {
-                    throw responseKeyGeneratedTypeConflictError(
-                        responseKey: responseKey,
-                        typeName: declaration.name,
-                        documentURL: documentURL,
-                    )
-                }
-                localTypes[declaration.name] = NestedTypeSource(
-                    description: "Generated CodingKeys type",
-                    responseKey: nil,
-                )
-            case .responseKey(let responseKey):
-                if let conflictingSource = localTypes[declaration.name],
-                   let conflictingResponseKey = conflictingSource.responseKey {
-                    throw conflictingFieldsError(
-                        responseKey: responseKey,
-                        conflictingResponseKey: conflictingResponseKey,
-                        typeName: declaration.name,
-                        documentURL: documentURL,
-                    )
-                }
-                localTypes[declaration.name] = NestedTypeSource(
-                    description: "Response key: \(responseKey)",
-                    responseKey: responseKey,
+        for nested in typePlan.nestedTypes {
+            if let conflictingKey = localTypes[nested.name]?.responseKey {
+                throw conflictingFieldsError(
+                    responseKey: nested.responseKey,
+                    conflictingResponseKey: conflictingKey,
+                    typeName: nested.name,
+                    documentURL: documentURL,
                 )
             }
+            localTypes[nested.name] = NestedTypeSource(
+                description: "Response key: \(nested.responseKey)",
+                responseKey: nested.responseKey,
+            )
         }
+        // Both a nested type and a property named CodingKeys interfere with Codable synthesis.
+        let codingKeys = SwiftTypeIdentifier.codingKeys
+        let key = localTypes[codingKeys]?.responseKey ?? codingKeys.unescaped
+        if selectionSet[key] != nil {
+            throw responseKeyGeneratedTypeConflictError(
+                responseKey: key,
+                typeName: codingKeys,
+                documentURL: documentURL,
+            )
+        }
+        localTypes[codingKeys] = NestedTypeSource(description: "Generated CodingKeys type", responseKey: nil)
         for payload in selectionSet.responseCases {
             let name = SwiftTypeIdentifier(capitalizing: payload.typeName)
             localTypes[name] = NestedTypeSource(description: "Response case: \(payload.typeName)", responseKey: nil)
@@ -253,10 +246,9 @@ struct SwiftOutputValidator {
                 }
             }
         }
-        for field in typePlan.fields {
-            guard let nestedSelectionSet = field.type.unwrappedMap() else { continue }
+        for nested in typePlan.nestedTypes {
             try validateSelectionSet(
-                nestedSelectionSet,
+                nested.selection,
                 visibleNestedTypes: typesVisibleInScope,
                 in: documentURL,
             )

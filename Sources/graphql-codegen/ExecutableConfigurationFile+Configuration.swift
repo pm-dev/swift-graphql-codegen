@@ -183,6 +183,9 @@ extension ExecutableConfigurationFile {
         if let conformances = configuredDocuments.modelConformances {
             documents.modelConformances = conformances
         }
+        if let fragmentMasking = configuredDocuments.fragmentMasking {
+            documents.fragmentMasking = fragmentMasking
+        }
         if let accessLevel = configuredDocuments.accessLevel {
             documents.accessLevel = try Self.option(accessLevel, name: "access level")
         }

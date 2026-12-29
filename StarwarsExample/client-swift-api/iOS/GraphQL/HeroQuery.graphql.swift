@@ -84,9 +84,9 @@ struct HeroQuery: GraphQLQuery {
             }
 
             struct Jedi: Codable, Sendable, Hashable {
-                let id: ID
-                let name: String
-                let lightSaberColor: String
+                fileprivate let id: ID
+                fileprivate let name: String
+                fileprivate let lightSaberColor: String
 
                 var __typename: String { "Jedi" }
                 func fragment(_: __JediFragment.Key) -> __JediFragment {
@@ -96,10 +96,10 @@ struct HeroQuery: GraphQLQuery {
             }
 
             struct Droid: Codable, Sendable, Hashable {
-                let id: ID
-                let name: String
-                let primaryFunction: String?
-                let `operator`: String?
+                fileprivate let id: ID
+                fileprivate let name: String
+                fileprivate let primaryFunction: String?
+                fileprivate let `operator`: String?
 
                 var __typename: String { "Droid" }
                 func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
@@ -116,8 +116,8 @@ struct HeroQuery: GraphQLQuery {
 }
 
 struct Jedi: Codable, Sendable, Hashable {
-    let id: ID
-    let name: String
+    fileprivate let id: ID
+    fileprivate let name: String
     let lightSaberColor: String
 
     func fragment(_: Character.Key) -> Character { .init(id: id, name: name) }
@@ -128,8 +128,8 @@ struct Jedi: Codable, Sendable, Hashable {
 typealias __JediFragment = Jedi
 
 struct Droid: Codable, Sendable, Hashable {
-    let id: ID
-    let name: String
+    fileprivate let id: ID
+    fileprivate let name: String
     let primaryFunction: String?
     let `operator`: String?
 

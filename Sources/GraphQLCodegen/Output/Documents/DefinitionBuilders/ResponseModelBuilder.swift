@@ -33,11 +33,11 @@ struct ResponseModelBuilder {
         let cases = selection.responseCases
         if !cases.isEmpty {
             let plan = SelectionSetTypePlan(selectionSet: selection)
-            let nestedNames = cases.map(\.typeName) + plan.declarations.map(\.name.unescaped)
+            let nestedNames = cases.map(\.typeName) + plan.names
             var scoped = self
             scoped.configuration.output.typeNames.nested.formUnion(nestedNames)
             let shadowsEnum = nestedNames.contains { identifier($0) == name }
-            let needsAlias = shadowsEnum && plan.fields.contains { $0.type.unwrappedMap() != nil }
+            let needsAlias = shadowsEnum && !plan.nestedTypes.isEmpty
             return try scoped.buildEnum(name: name, description: description, selection: selection, needsAlias: needsAlias)
         }
         var model = makeStruct(name: name, description: description)
@@ -52,10 +52,5 @@ struct ResponseModelBuilder {
             name: name,
             conformances: conformances.map(configuration.output.typeNames.conformance),
         )
-    }
-
-    func nestedType(_ responseKey: String, _ selection: ResolvedSelection) throws -> SwiftTypeBuilder? {
-        guard case .field(let field, _) = selection, let map = field.type.unwrappedMap() else { return nil }
-        return try build(name: SwiftTypeIdentifier(capitalizing: responseKey).source, selection: map)
     }
 }

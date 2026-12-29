@@ -104,7 +104,7 @@ struct ResponseSelectionTests {
             Issue.record("Expected an execution result")
             return
         }
-        guard case .human(let human) = result.data?.fragment(.roster)?.heroes.first else {
+        guard case .human(let human) = result.data?.fragment(.roster)?.heroes.first?.fragment(.crewMember) else {
             Issue.record("Expected a human")
             return
         }
@@ -214,12 +214,12 @@ struct ResponseSelectionTests {
             Issue.record("Expected a human")
             return
         }
-        let contact: String = try #require(human.companion.contacts?[1]).name
+        let contact: String = try #require(human.fragment(.humanDetails).companion.contacts?[1]).name
         #expect(contact == "Han")
         #expect(data.heroes[0].companion.parent?.id == "4")
         #expect(data.heroes[1].companion.contacts?[0]?.id == "5")
         #expect(human.fragment(.humanDetails).companion.contacts?.map { $0?.name } == [nil, "Han"])
-        let name: String = human.companion.name
+        let name: String = human.fragment(.humanDetails).companion.name
         #expect(name == "Leia")
         #expect(data.heroes.map { $0.companion.id } == ["1", "2"])
         #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: JSONEncoder().encode(data)) == data)
@@ -297,7 +297,7 @@ struct ResponseSelectionTests {
             return
         }
         let pilot: PilotDetails = human.fragment(.pilotDetails)
-        let companion: String = human.companion.name
+        let companion: String = pilot.companion.fragment(.companionDetails).name
         #expect(companion == "Leia")
         #expect(data.heroes.map { $0.companion.id } == ["4", "5", "6", "8"])
         #expect(human.companion.pilotName == "Leia")
@@ -306,16 +306,16 @@ struct ResponseSelectionTests {
             Issue.record("Expected both unknown types to use the fallback case")
             return
         }
-        #expect(alien.fragment(.pilotDetails)?.companion.name == "Han")
+        #expect(alien.fragment(.pilotDetails)?.companion.fragment(.companionDetails).name == "Han")
         #expect(wookiee.fragment(.pilotDetails) == nil)
         #expect(alien.companion.fragment(.companionDetails)?.name == "Han")
         #expect(wookiee.companion.fragment(.companionDetails) == nil)
         #expect(pilot.name == "Luke")
-        #expect(pilot.name == member.name)
+        #expect(pilot.name == member.fragment(.crewMember).name)
         #expect(pilot.name == human.fragment(.characterDetails).name)
         #expect(droid.__typename == "Droid")
         #expect(data.heroes.map { $0.fragment(.pilotDetails)?.callSign } == ["Red Five", nil, "Falcon", nil])
-        #expect(data.fragment(.roster).heroes.map { $0.name } == ["Luke", "R2", "Chewie", "Tarfful"])
+        #expect(data.fragment(.roster).heroes.map { $0.fragment(.crewMember).name } == ["Luke", "R2", "Chewie", "Tarfful"])
         #expect(try JSONDecoder().decode(CrewQuery.Data.self, from: JSONEncoder().encode(data)) == data)
     }
 
@@ -594,10 +594,10 @@ struct ResponseSelectionTests {
             return
         }
         #expect(hidden.data?.fragment(.basicViewer).viewer.id == "1")
-        #expect(hidden.data?.viewer.fragment(.companionDetails) == nil)
-        #expect(hidden.data?.other.fragment(.companionDetails) == nil)
-        #expect(visible.data?.viewer.fragment(.companionDetails)?.name == "Leia")
-        #expect(visible.data?.other.fragment(.companionDetails)?.name == "Leia")
+        #expect(hidden.data?.viewer == nil)
+        #expect(hidden.data?.other == nil)
+        #expect(visible.data?.viewer?.fragment(.companionDetails)?.name == "Leia")
+        #expect(visible.data?.other?.fragment(.companionDetails)?.name == "Leia")
     }
 
     @Test
@@ -633,6 +633,21 @@ struct ResponseSelectionTests {
                 #expect(context.codingPath.last?.stringValue == key)
             }
         }
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func directFieldAndNamedFragmentRespectTheirOwnDirectives(show: Bool, hide: Bool) throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.graphQLResponseDecodingContext] = SharedNameQuery(show: show, hide: hide).responseDecodingContext
+        let payload = show || !hide ? #"{"id":"1","displayName":"Leia"}"# : #"{"id":"1"}"#
+        let json = Data(#"{"viewer":{"friends":[\#(payload)]}}"#.utf8)
+        let response = try decoder.decode(SharedNameQuery.Data.self, from: json)
+        let friend = response.viewer.friends[0]
+        #expect(friend.displayName == (hide ? nil : "Leia"))
+        #expect(friend.fragment(.friendName)?.displayName == (show ? "Leia" : nil))
+
+        let encoded = try JSONEncoder().encode(response)
+        #expect(try decoder.decode(SharedNameQuery.Data.self, from: encoded) == response)
     }
 
     @Test(arguments: [true, false], [true, false])
@@ -738,7 +753,7 @@ struct ResponseSelectionTests {
         let json = #"{"container":"legacy","value":"DEADBEEF-0000-4000-8000-000000000000"}"#
         let response = try JSONDecoder().decode(ValueQuery.Data.self, from: Data(json.utf8))
         @diagnose(DeprecatedDeclaration, as: ignored)
-        let oldValue = response.container
+        let oldValue = response.fragment(.legacyValue).container
 
         #expect(oldValue == "legacy")
     }

@@ -55,17 +55,21 @@ final class StarWarsViewModel {
             }
 
             switch hero {
-            case .jedi(let jedi):
+            case .jedi(let payload):
+                let jedi = payload.fragment(.jedi)
+                let character = jedi.fragment(.character)
                 heroStatus = .succeeded(
-                    "Name: \(jedi.name)\n"
-                        + "ID: \(jedi.id)\n"
+                    "Name: \(character.name)\n"
+                        + "ID: \(character.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Lightsaber: \(jedi.lightSaberColor)",
                 )
-            case .droid(let droid):
+            case .droid(let payload):
+                let droid = payload.fragment(.droid)
+                let character = droid.fragment(.character)
                 heroStatus = .succeeded(
-                    "Name: \(droid.name)\n"
-                        + "ID: \(droid.id)\n"
+                    "Name: \(character.name)\n"
+                        + "ID: \(character.id)\n"
                         + "Type: \(hero.__typename)\n"
                         + "Primary function: \(droid.primaryFunction ?? "Unknown")\n"
                         + "Operator: \(droid.operator ?? "Unknown")",

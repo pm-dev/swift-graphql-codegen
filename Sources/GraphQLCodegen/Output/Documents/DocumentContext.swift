@@ -41,7 +41,7 @@ extension ResolvedSelectionSet {
         }
         return values.contains { selection in
             if case .field(let field, _) = selection {
-                return field.type.unwrappedMap()?.requiresFileprivateConstruction == true
+                return field.isMasked || field.type.unwrappedMap()?.requiresFileprivateConstruction == true
             }
             return needsSelectionFlag(selection)
         }

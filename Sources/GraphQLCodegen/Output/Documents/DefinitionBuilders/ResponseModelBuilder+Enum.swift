@@ -27,12 +27,7 @@ extension ResponseModelBuilder {
         for payload in cases {
             builder.addLine("case \(payload.caseName)(\(identifier(payload.typeName)))")
             var model = makeStruct(name: payload.typeName)
-            for (key, item) in payload.selection where !payload.specializedFields.contains(key) {
-                guard case .field(let field, _) = item, field.type.unwrappedMap() != nil else { continue }
-                let type = SwiftTypeIdentifier(capitalizing: key)
-                model.addTypealias(type.source, for: "\(parent).\(type.source)")
-            }
-            try model.addSelectionSet(payload.selection, payload: payload, using: self)
+            try model.addSelectionSet(payload.selection, payload: (parent, payload), using: self)
             builder.addNestedType(model.builder)
         }
         let projection = SelectionProjectionBuilder(
@@ -41,7 +36,7 @@ extension ResponseModelBuilder {
         )
         for (key, item) in selection {
             let member: String
-            let target: ResolvedField?
+            let target: ResolvedFieldType?
             switch item {
             case .membership: continue
             case .fragmentSpread(let name, _):
@@ -63,14 +58,16 @@ extension ResponseModelBuilder {
                 }
                 target = nil
             case .field(let original, _):
-                guard let shared = common[key], case .field(let field, let condition) = shared else { continue }
-                if let nested = try nestedType(key, shared) {
-                    builder.addNestedType(nested)
+                guard case .field(let field, let condition) = common[key] else { continue }
+                if let nested = field.type.unwrappedMap() {
+                    builder.addNestedType(try build(name: SwiftTypeIdentifier(capitalizing: key).source, selection: nested))
                 }
+                let direct = common[directFieldPath(key)]?.condition
+                guard !field.isMasked || direct != nil else { continue }
                 member = identifier(key)
-                let selected = condition == .always ? field : field.asOptional()
+                let selected = field.type.optional(if: (direct ?? condition) != .always)
                 let type = selected.sourceTypeName(responseKey: key, types: types).formatted()
-                target = field
+                target = field.type
                 builder.addEmptyLine()
                 if let description = field.description, !description.isEmpty { builder.addComment(description) }
                 if let deprecation = field.deprecation { builder.addDeprecation(deprecation.reason) }
@@ -85,11 +82,11 @@ extension ResponseModelBuilder {
                     continue
                 }
                 if let target, payload.specializedFields.contains(key), case .field(let field, let condition) = stored {
+                    let selected = payload.selection[directFieldPath(key)]?.condition ?? condition
                     let expression = try projection.commonField(
                         key,
-                        target: target,
-                        source: field,
-                        optional: condition != .always,
+                        target: target.optional(if: selected != .always),
+                        source: field.type,
                     )
                     builder.addLine(pattern + projection.payloadBinding("value", in: expression) + ":")
                     for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }

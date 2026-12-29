@@ -81,6 +81,7 @@ public struct Codegen: Sendable {
             schema: loadedSchema.schema,
             documents: documents,
             graphQLJS: graphQLJS,
+            fragmentMasking: configuration.output.documents.fragmentMasking,
             minifyDocument: configuration.output.documents.operations.minifyDocument,
         ).resolve()
         return PreparedInput(

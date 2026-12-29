@@ -8,6 +8,15 @@ indirect enum ResolvedFieldType: Sendable {
         case incompatibleFieldTypes(ResolvedFieldType, ResolvedFieldType)
     }
 
+    var isOptional: Bool {
+        if case .optional = self { return true }
+        return false
+    }
+
+    func optional(if needed: Bool) -> Self {
+        needed && !isOptional ? .optional(innerType: self) : self
+    }
+
     func merging(
         with other: ResolvedFieldType,
         conditions: SelectionMergeConditions,

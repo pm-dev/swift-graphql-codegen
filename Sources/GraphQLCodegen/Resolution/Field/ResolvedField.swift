@@ -4,6 +4,9 @@ struct ResolvedField {
     /// Only a discriminator carries the concrete types distinguished by this selection.
     var refinements: OrderedDictionary<String, SelectionCondition> = [:]
     var responseCases: [ResponseCase] = []
+
+    var isMasked = false
+    var projectedBy: Set<String> = []
     var type: ResolvedFieldType
     let coordinatesByDeprecationReason: OrderedDictionary<String, OrderedSet<String>>
     let description: String?
@@ -39,27 +42,11 @@ struct ResolvedField {
         }
         return try ResolvedField(
             refinements: refinements.merging(other.refinements) { .any([$0, $1]) },
+            projectedBy: projectedBy.union(other.projectedBy),
             type: type.merging(with: other.type, conditions: conditions),
             coordinatesByDeprecationReason: mergedReasons,
             description: descriptions.joined(separator: "\n"),
         )
-    }
-
-    func asOptional() -> ResolvedField {
-        switch type {
-        case .optional:
-            self
-        case .list, .map, .scalar:
-            ResolvedField(
-                type: .optional(innerType: type),
-                coordinatesByDeprecationReason: coordinatesByDeprecationReason,
-                description: description,
-            )
-        }
-    }
-
-    func sourceTypeName(responseKey: String, types: SwiftTypeNames) -> SourceTypeName {
-        type.sourceTypeName(responseKey: responseKey, types: types)
     }
 }
 
