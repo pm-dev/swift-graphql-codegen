@@ -86,10 +86,12 @@ struct FragmentMarkerTests {
                 query Search {
                   result { __matchesNamed: __typename # 🌙
                     ...Label }
+                  overlap: result { __typename ...Kind }
                 }
                 query Viewer { user { ...Label } }
                 """,
                 "Label.graphql": "fragment Label on Named { name }",
+                "Kind.graphql": "fragment Kind on Named { __typename }",
             ],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

@@ -92,13 +92,14 @@ struct DocumentsResolver {
                         documents: documents,
                         markers: markers,
                     ).resolve()
-                    let merged = try expansion.resolve(selectionSet)
-                    var variables = directiveVariableNames(in: merged)
+                    // Keep the persisted document independent of Swift fragment projections.
                     let source = FragmentMarkers.applying(
-                        markers.insertions(for: merged),
+                        markers.insertions(for: selectionSet),
                         to: operation.sourceText,
                         startingAt: operation.ast.loc.start,
                     )
+                    let merged = try expansion.resolve(selectionSet)
+                    var variables = directiveVariableNames(in: merged)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
