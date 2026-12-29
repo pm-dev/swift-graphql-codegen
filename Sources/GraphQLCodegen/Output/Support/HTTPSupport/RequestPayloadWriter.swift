@@ -96,7 +96,7 @@ struct RequestPayloadWriter: SupportOutput {
             }
             """)
         }
-        let constraint = plan.identifierScope?.name ?? plan.operationProtocol
+        let constraint = plan.identifierScope?.name ?? "GraphQLOperation"
         var source = """
         \(prefix)init<Operation: \(constraint)>(\(parameters)) {
         \(assignments.joined(separator: "\n").indented())

@@ -81,9 +81,7 @@ struct ResponseSelectionTests {
         let json = show
             ? Data(#"{"heroes":[{"id":"1","result":{"__typename":"Post","title":"Hello"}}]}"#.utf8)
             : Data(#"{"heroes":[{"id":"1"}]}"#.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = ConditionalResultQuery(show: show).responseDecodingContext
-        let data = try decoder.decode(ConditionalResultQuery.Data.self, from: json)
+        let data = try ConditionalResultQuery(show: show).response(from: json)
         if show {
             guard case .post(let post) = data.heroes[0].fragment(.resultDetails)?.result else {
                 Issue.record("Expected a post")

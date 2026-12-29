@@ -265,6 +265,67 @@ public enum JSONValue: Decodable, Sendable {
     }
 }
 
+public protocol GraphQLOperation: Sendable {
+    associatedtype Data: Decodable, Sendable
+    static var operationName: String? { get }
+    static var document: String { get }
+    associatedtype Variables: Encodable, Sendable
+    var variables: Variables { get }
+    var requestVariables: AnyEncodable? { get }
+    var extensions: [String: AnyEncodable]? { get }
+}
+
+public protocol GraphQLSingleResponseOperation: GraphQLOperation {
+    /// Lowercase SHA-256 hex digest of the exact UTF-8 bytes of the operation document.
+    static var operationIdentifier: String { get }
+}
+
+public protocol GraphQLQuery: GraphQLSingleResponseOperation {}
+
+public protocol GraphQLMutation: GraphQLSingleResponseOperation {}
+
+public protocol GraphQLSubscription: GraphQLOperation {}
+
+extension GraphQLOperation {
+    public var requestVariables: AnyEncodable? {
+        let value: AnyEncodable = AnyEncodable(variables)
+        return value
+    }
+
+    /// Decodes the JSON for this operation’s `Data` model.
+    ///
+    /// Use the original variable values to restore conditional fields and fragments.
+    /// Clients with HTTP transport can use `GraphQLRequest.defaultDecoder` for a full response.
+    ///
+    /// - Parameters:
+    ///   - data: The JSON object under the response’s `data` key or a saved encoding of that model.
+    ///   - configureDecoder: Configures a fresh decoder before the operation supplies its decoding context.
+    public func response(
+        from data: Foundation.Data,
+        configureDecoder: (JSONDecoder) -> Void = { _ in }
+    ) throws -> Self.Data {
+        try responseDecoder(configureDecoder).decode(Self.Data.self, from: data)
+    }
+
+    fileprivate func responseDecoder(_ configure: (JSONDecoder) -> Void = { _ in }) -> JSONDecoder {
+        let decoder = JSONDecoder()
+        configure(decoder)
+        return decoder
+    }
+}
+
+extension GraphQLOperation where Variables == Never? {
+    public var requestVariables: AnyEncodable? { nil }
+}
+
+extension GraphQLSingleResponseOperation {
+    public static func computeOperationIdentifier(for document: String) -> String {
+        CryptoKit.SHA256.hash(data: Array(document.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+}
+
 /// The GraphQL fields to send, with persistence already applied.
 public struct GraphQLRequestPayload: Encodable {
     public let operationName: String?
@@ -299,46 +360,6 @@ public struct GraphQLRequestPayload: Encodable {
     }
 }
 
-public protocol GraphQLOperation: Sendable {
-    associatedtype Data: Decodable, Sendable
-    static var operationName: String? { get }
-    static var document: String { get }
-    associatedtype Variables: Encodable, Sendable
-    var variables: Variables { get }
-    var requestVariables: AnyEncodable? { get }
-    var extensions: [String: AnyEncodable]? { get }
-}
-
-public protocol GraphQLSingleResponseOperation: GraphQLOperation {
-    /// Lowercase SHA-256 hex digest of the exact UTF-8 bytes of the operation document.
-    static var operationIdentifier: String { get }
-}
-
-public protocol GraphQLQuery: GraphQLSingleResponseOperation {}
-
-public protocol GraphQLMutation: GraphQLSingleResponseOperation {}
-
-public protocol GraphQLSubscription: GraphQLOperation {}
-
-extension GraphQLOperation {
-    public var requestVariables: AnyEncodable? {
-        let value: AnyEncodable = AnyEncodable(variables)
-        return value
-    }
-}
-
-extension GraphQLOperation where Variables == Never? {
-    public var requestVariables: AnyEncodable? { nil }
-}
-
-extension GraphQLSingleResponseOperation {
-    public static func computeOperationIdentifier(for document: String) -> String {
-        CryptoKit.SHA256.hash(data: Array(document.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
-    }
-}
-
 public protocol HTTPBodyEncoder {
     var contentType: String { get }
     func encode(_ payload: GraphQLRequestPayload) throws -> Data
@@ -368,7 +389,8 @@ extension URLSession {
     /// Executes a single-response GraphQL operation.
     /// - Parameters:
     ///   - request: The request containing the `URLRequest` to be performed.
-    ///   - decoder: The function used to decode response data for the operation.
+    ///   - decoder: Decodes the full GraphQL response. Custom decoders must supply the
+    ///     operation’s decoding context when its selections depend on directive variables.
     public func request<Operation: GraphQLSingleResponseOperation>(
         _ request: GraphQLRequest<Operation>,
         decoder: (Operation, Data) throws -> GraphQLResponse<Operation.Data> = GraphQLRequest<Operation>.defaultDecoder
@@ -489,7 +511,8 @@ extension URLSession {
     /// - Parameters:
     ///   - request: The request containing the `URLRequest` to be performed. The `URLRequest` must have
     ///   `text/event-stream` set in the "accept" header.
-    ///   - decoder: The function used to decode response data for the subscription.
+    ///   - decoder: Decodes each GraphQL response in the stream. Custom decoders must supply the
+    ///     subscription’s decoding context when its selections depend on directive variables.
     ///   - maximumEventByteCount: The largest combined payload allowed across an event's `data` fields.
     ///   - maximumLineByteCount: The largest SSE line allowed, excluding its terminator. The default provides
     ///   framing headroom beyond `maximumEventByteCount` for a payload sent on one `data` line.
@@ -846,8 +869,11 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         }
     }
 
-    /// The decoding function used by default for an operation and its GraphQL response.
+    /// Decodes a full GraphQL response, including any errors and extensions.
+    /// For the `data` object alone, use the operation’s `response(from:configureDecoder:)`.
     public static var defaultDecoder: @Sendable (Operation, Data) throws -> GraphQLResponse<Operation.Data> {
-        { _, data in try JSONDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data) }
+        { operation, data in
+            try operation.responseDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data)
+        }
     }
 }

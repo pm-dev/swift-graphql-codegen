@@ -39,16 +39,23 @@ struct GraphQLRequestWriter: SupportOutput {
             }
         }
         members.append(contentsOf: plan.entryPoints.map(initializer))
-        if let retry = plan.retry, let constraint = plan.singleResponseProtocol {
-            members.append(retryRequest(retry, constraint: constraint))
+        if let retry = plan.retry {
+            members.append(retryRequest(retry))
             members.append(encoder)
         } else if plan.usesRequestFactory {
             members.append(requestFactory)
         }
         return """
-        \(accessLevel)struct GraphQLRequest<Operation: \(plan.operationProtocol)> {
+        \(accessLevel)struct GraphQLRequest<Operation: GraphQLOperation> {
         \(members.joined(separator: "\n\n").indented())
-        \(defaultDecoderDeclaration())
+
+            /// Decodes a full GraphQL response, including any errors and extensions.
+            /// For the `data` object alone, use the operation’s `response(from:configureDecoder:)`.
+            \(accessLevel)static var defaultDecoder: @Sendable (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> {
+                { operation, data in
+                    try operation.responseDecoder().decode(GraphQLResponse<Operation.Data>.self, from: data)
+                }
+            }
         }
         """
     }
@@ -143,15 +150,11 @@ struct GraphQLRequestWriter: SupportOutput {
         """
     }
 
-    private func constraintClause(_ name: String) -> String {
-        name == plan.operationProtocol ? "" : " where Operation: \(name)"
-    }
-
-    private func retryRequest(_ retry: HTTPGenerationPlan.Retry, constraint: String) -> String {
+    private func retryRequest(_ retry: HTTPGenerationPlan.Retry) -> String {
         let resetURL = retry == .method ? "\n    request.url = retry.endpoint" : ""
         let encoder = retry == .method ? "retry.method" : postArgument("retry")
         return """
-        func persistedOperationRetry() throws -> \(types[.urlRequest])?\(constraintClause(constraint)) {
+        func persistedOperationRetry() throws -> \(types[.urlRequest])? where Operation: GraphQLSingleResponseOperation {
             guard let retry else { return nil }
             let payload = GraphQLRequestPayload(operation, mode: .hashAndDocument)
             var request = urlRequest\(resetURL)
@@ -194,7 +197,7 @@ struct GraphQLRequestWriter: SupportOutput {
         return """
         \(access)init(
         \(parameters.joined(separator: ",\n").indented())
-        ) throws\(constraintClause(entry.constraint)) {
+        ) throws where Operation: \(entry.constraint) {
         \(initializerBody(for: entry).indented())
         }
         """
@@ -249,29 +252,5 @@ struct GraphQLRequestWriter: SupportOutput {
             body.append("self.urlRequest = request")
         }
         return body.joined(separator: "\n")
-    }
-
-    private func defaultDecoderDeclaration() -> String {
-        let decoderBody =
-            if plan.requiresResponseDecodingContext {
-                """
-                        { operation, data in
-                            let decoder = \(types[.jsonDecoder])()
-                            decoder.userInfo[.graphQLResponseDecodingContext] = operation.responseDecodingContext
-                            return try decoder.decode(GraphQLResponse<Operation.Data>.self, from: data)
-                        }
-                """
-            } else {
-                """
-                        { _, data in try \(types[.jsonDecoder])().decode(GraphQLResponse<Operation.Data>.self, from: data) }
-                """
-            }
-        return """
-
-            /// The decoding function used by default for an operation and its GraphQL response.
-            \(accessLevel)static var defaultDecoder: @Sendable (Operation, \(types[.data])) throws -> GraphQLResponse<Operation.Data> {
-        \(decoderBody)
-            }
-        """
     }
 }

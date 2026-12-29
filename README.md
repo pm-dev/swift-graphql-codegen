@@ -334,6 +334,19 @@ If a handwritten operation reuses such a response type, supply its effective dir
 in `responseDecodingContext`. This also works for response types generated from subscriptions
 when `subscriptionSupport` is disabled.
 
+### Restoring saved response data
+
+For operations with generated HTTP support, `response(from:)` decodes the JSON for the
+operation’s `Data` model using the operation’s effective directive variables. When response
+models conform to `Encodable`, restore saved data with the same operation and variables.
+
+```swift
+let bytes = try Foundation.JSONEncoder().encode(responseData)
+let restored = try query.response(from: bytes)
+```
+
+Use `GraphQLRequest.defaultDecoder` for a full GraphQL response envelope.
+
 ## Configuration
 
 [Configuration](Sources/GraphQLCodegen/Configuration/Configuration.swift) supports:
