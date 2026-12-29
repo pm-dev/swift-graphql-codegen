@@ -19,7 +19,7 @@ struct ConditionalSelectionTests {
         let js = try GraphQLJS()
         let schema = try await SchemaLoader(configuration: configuration, graphQLJS: js, urlSession: .shared).load()
         let resolved = try DocumentsResolver(
-            schema: schema.schema,
+            loadedSchema: schema,
             documents: DocumentsLoader(configuration: configuration, graphQLJS: js).load(),
             graphQLJS: js,
             fragmentMasking: true,

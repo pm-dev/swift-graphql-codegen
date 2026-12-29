@@ -31,7 +31,7 @@ struct DocumentsValidator {
     let documents: Documents
     let graphQLJS: GraphQLJS
 
-    func validate() throws {
+    func validate(insertions: [URL: [FragmentMarkers.Insertion]] = [:]) throws {
         let operationsByDocument = documents.documents.map { document in
             document.definitions.compactMap { definition -> Document.Operation? in
                 guard case .operation(let operation) = definition else { return nil }
@@ -41,14 +41,17 @@ struct DocumentsValidator {
         let operations = operationsByDocument.flatMap { $0 }
         guard !operations.isEmpty else { return }
 
+        let sources = Dictionary(uniqueKeysWithValues: documents.documents.map { document in
+            (document.url.path, ValidationSource(document: document, insertions: insertions[document.url] ?? []))
+        })
         let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
-        let issues = try graphQLJS.validateDocuments([batch], documents: documents.documents, schemaJSON: schemaJSON)
+        let issues = try graphQLJS.validateDocuments([batch], sources: sources, schemaJSON: schemaJSON)
         if issues[0].isEmpty { return }
 
         // Separate requests can be valid individually even when the batch fails.
         let validationErrors = try graphQLJS.validateDocuments(
             operations.map { [$0.location] + $0.fragments.map(\.location) },
-            documents: documents.documents,
+            sources: sources,
             schemaJSON: schemaJSON,
         )
 
@@ -63,7 +66,7 @@ struct DocumentsValidator {
                     operationErrors.append(
                         OperationError(
                             operationName: operation.ast.name?.value,
-                            errors: errors.map(\.description),
+                            errors: errors.map { $0.originalIssue(in: sources).description },
                         ),
                     )
                 }

@@ -5,6 +5,28 @@ import Testing
 
 struct FragmentMarkerTests {
     @Test
+    func countsGeneratedTypenameTowardFragmentReuse() async {
+        // Doubling each spread puts the original query just below GraphQL.js's 50,000-unit
+        // limit. Inserting __typename in F0 adds 8,191 repeated selections.
+        let fragments = (1 ... 13).map { "fragment F\($0) on Result { ...F\($0 - 1) ...F\($0 - 1) }" }
+        await expectCodegenError(containing: ["Maximum fragment reuse exceeded", "Viewer.graphql:1:1"]) {
+            try await CodegenFixture.generate(
+                document: """
+                query Search { result { ...F13 } }
+                fragment F0 on Result { ... on User { id name age } }
+                \(fragments.joined(separator: "\n"))
+                """,
+                schema: """
+                type Query { result: Result! }
+                union Result = User | Post
+                type User { id: ID! name: String! age: Int! }
+                type Post { id: ID! }
+                """,
+            )
+        }
+    }
+
+    @Test
     func omitsMembershipStorageForImpossiblePayloads() async throws {
         let output = try await CodegenFixture.generate(
             document: """

@@ -1,3 +1,4 @@
+import Foundation
 import OrderedCollections
 
 struct DocumentsResolver {
@@ -6,17 +7,31 @@ struct DocumentsResolver {
         var usedTypes: Set<String> = []
     }
 
-    let schema: Schema
+    let loadedSchema: LoadedSchema
     let documents: Documents
     let graphQLJS: GraphQLJS
     let fragmentMasking: Bool
     let minifyDocument: Bool
 
+    private var schema: Schema { loadedSchema.schema }
+
     func resolve() throws -> ResolvedDocuments {
         // All fragments can share a response object. Operations are independent
         // and can reuse aliases allocated by other operations.
         var reserved = documents.responseAliases
-        let resolvedFragments = try resolveFragments(reserving: &reserved)
+        let validator = DocumentsValidator(schemaJSON: loadedSchema.schemaJSON, documents: documents, graphQLJS: graphQLJS)
+        var insertions: [URL: [FragmentMarkers.Insertion]] = [:]
+        let resolvedFragments: [String: ResolvedFragment]
+        do {
+            resolvedFragments = try resolveFragments(reserving: &reserved, insertions: &insertions)
+        } catch {
+            // Prefer GraphQL diagnostics if invalid fields or types prevented rewriting.
+            try validator.validate()
+            throw error
+        }
+        // Only named fragment bodies contribute to reuse. Validate their wire selections
+        // before expanding any spreads, which requires an acyclic graph.
+        try validator.validate(insertions: insertions)
         let resolvedDocuments = try resolveDocuments(resolvedFragments: resolvedFragments, reserving: reserved)
         let usage = try usage(in: resolvedDocuments)
         return try ResolvedDocuments(
@@ -31,7 +46,10 @@ struct DocumentsResolver {
         minifyDocument ? try graphQLJS.canonicalize(source) : source
     }
 
-    private func resolveFragments(reserving reserved: inout Set<String>) throws -> [String: ResolvedFragment] {
+    private func resolveFragments(
+        reserving reserved: inout Set<String>,
+        insertions: inout [URL: [FragmentMarkers.Insertion]],
+    ) throws -> [String: ResolvedFragment] {
         var resolvedFragments: [String: ResolvedFragment] = [:]
         for (name, fragment) in documents.referencedFragments.sorted(by: { $0.key < $1.key }) {
             let markers = FragmentMarkers(fragmentName: name, reserving: reserved)
@@ -43,7 +61,9 @@ struct DocumentsResolver {
                 markers: markers,
             ).resolve()
             reserved.formUnion(markers.allocated)
-            let source = markers.applying(to: fragment.sourceText, startingAt: fragment.ast.loc.start, using: selectionSet)
+            let edits = markers.insertions(for: selectionSet)
+            insertions[fragment.file, default: []].append(contentsOf: edits)
+            let source = FragmentMarkers.applying(edits, to: fragment.sourceText, startingAt: fragment.ast.loc.start)
             resolvedFragments[name] = try ResolvedFragment(
                 fragment: fragment,
                 sourceText: documentSource(source),
@@ -76,7 +96,11 @@ struct DocumentsResolver {
                     // An unconditional sibling can satisfy the same response key without
                     // satisfying a directive inside a separately decoded fragment.
                     var variables = directiveVariableNames(in: merged)
-                    let source = markers.applying(to: operation.sourceText, startingAt: operation.ast.loc.start, using: merged)
+                    let source = FragmentMarkers.applying(
+                        markers.insertions(for: merged),
+                        to: operation.sourceText,
+                        startingAt: operation.ast.loc.start,
+                    )
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {

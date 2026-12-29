@@ -2,7 +2,24 @@ import Foundation
 
 /// Sibling spreads can share a marker. Separate paths to the same response object need distinct markers.
 final class FragmentMarkers {
-    private typealias Insertion = (offset: Int, text: String)
+    typealias Insertion = (offset: Int, text: String)
+
+    static func applying(_ insertions: [Insertion], to source: Substring, startingAt start: Int) -> String {
+        guard !insertions.isEmpty else { return String(source) }
+        // Discriminators are added after visiting their children. GraphQL.js offsets count UTF-16 units.
+        var result = ""
+        var remaining = source
+        var position = start
+        for (offset, text) in insertions.sorted(by: { $0.offset < $1.offset }) {
+            let index = String.Index(utf16Offset: offset - position, in: remaining)
+            result += remaining[..<index]
+            result += text
+            remaining = remaining[index...]
+            position = offset
+        }
+        result += remaining
+        return result
+    }
 
     private let scope: String
     private let reserved: Set<String>
@@ -32,23 +49,9 @@ final class FragmentMarkers {
         discriminators.append((selectionSet.loc.start + 1, " __typename "))
     }
 
-    func applying(to source: Substring, startingAt start: Int, using selections: ResolvedSelectionSet) -> String {
+    func insertions(for selections: ResolvedSelectionSet) -> [Insertion] {
         // Nested refinements and merged siblings can make an allocated marker redundant.
         let used = markers.isEmpty ? [] : Set(selections.values.flatMap { $0.markerKeys(levelsUp: nil) })
-        let insertions = used.compactMap { markers[$0] } + discriminators
-        guard !insertions.isEmpty else { return String(source) }
-        // Discriminators are added after visiting their children. GraphQL.js offsets count UTF-16 units.
-        var result = ""
-        var remaining = source
-        var position = start
-        for (offset, text) in insertions.sorted(by: { $0.offset < $1.offset }) {
-            let index = String.Index(utf16Offset: offset - position, in: remaining)
-            result += remaining[..<index]
-            result += text
-            remaining = remaining[index...]
-            position = offset
-        }
-        result += remaining
-        return result
+        return used.compactMap { markers[$0] } + discriminators
     }
 }

@@ -101,13 +101,17 @@ struct GraphQLJS {
 
     func validateDocuments(
         _ groups: [[Document.DefinitionLocation]],
-        documents: [Document],
+        sources: [String: ValidationSource],
         schemaJSON: String,
     ) throws -> [[GraphQLIssue]] {
         let references = groups.map { group in
-            group.map { ["file": $0.file.path, "start": $0.start] as [String: Any] }
+            group.map { location in
+                let file = location.file.path
+                let start = sources[file]?.rewrittenOffset(location.start) ?? location.start
+                return ["file": file, "start": start] as [String: Any]
+            }
         }
-        let sources = documents.map { ["file": $0.url.path, "text": $0.sourceText] }
+        let sources = sources.map { ["file": $0.key, "text": $0.value.text] }
         let result = try stringResult(function: "validateDocuments", arguments: [references, schemaJSON, sources])
         return try JSONDecoder().decode([[GraphQLIssue]].self, from: Data(result.utf8))
     }
