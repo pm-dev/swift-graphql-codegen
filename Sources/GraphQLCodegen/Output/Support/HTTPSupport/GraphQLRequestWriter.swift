@@ -32,11 +32,16 @@ struct GraphQLRequestWriter: SupportOutput {
                     case enabled(retryWith: Method? = nil)
 
                     fileprivate func retryMethod(for method: Method) -> Method? {
-                        switch (self, method) {
-                        case (.disabled, _): nil
-                        case (.enabled(let retry?), _): retry
-                        case (.enabled(nil), .get(let encoder as DefaultURLQueryEncoder)): .post(encoder.bodyEncoder)
-                        case (.enabled(nil), _): method
+                        switch self {
+                        case .disabled:
+                            return nil
+                        case .enabled(let retry?):
+                            return retry
+                        case .enabled(nil):
+                            if case .get(let encoder as DefaultURLQueryEncoder) = method {
+                                return .post(encoder.bodyEncoder)
+                            }
+                            return method
                         }
                     }
                 }
