@@ -23,8 +23,8 @@ empty selection sets, executable-document descriptions, schema coordinates, and 
 - Response models that use Swift structs and enums to represent the fields you select
 - Exhaustive switching over concrete types selected on interfaces and unions
 - GraphQL enums and `@oneOf` input objects represented as Swift enums
-- Reusable [named fragments](#named-and-inline-fragments) with read-only projections
-- Conditional selections with `@include` and `@skip`
+- Reusable [named fragments](docs/Selections.md#named-and-inline-fragments) with read-only projections
+- [Conditional selections](docs/Selections.md#conditional-selections) with `@include` and `@skip`
 - Native `Codable` generation and `Sendable` defaults
 - No runtime package dependency in client applications
 
@@ -79,7 +79,7 @@ struct HeroQuery: GraphQLQuery {
 - By default, each named fragment an operation can select generates a reusable Swift type.
 - Only schema types referenced by an operation are generated.
 
-See [Code generation requirements and limitations](Limitations.md) for valid GraphQL that needs
+See [Code generation requirements and limitations](docs/Limitations.md) for valid GraphQL that needs
 a different name, selection or Swift configuration before it can be generated.
 
 The [Star Wars example](StarwarsExample) demonstrates the generator. The
@@ -195,7 +195,7 @@ Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/gra
 }
 ```
 
-Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](Limitations.md#schema-sources).
+Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](docs/Limitations.md#schema-sources).
 
 ### 3. Standalone CLI
 
@@ -216,177 +216,18 @@ Foundation or another external module keep their typealiases.
 
 Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
 The standalone CLI also supports remote introspection endpoints and custom request headers.
-See [schema source requirements](Limitations.md#schema-sources).
+See [schema source requirements](docs/Limitations.md#schema-sources).
 
 By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
 deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
-deprecated cases in declaration order. See [excluding deprecated values](Limitations.md#every-enum-value-is-deprecated).
-
-### Named and inline fragments
-
-Each response key has one stored value, even when several fragments select it.
-Call `hero.fragment(.details)` to project the named spread `...details` from those values.
-The generated keys let code completion suggest the fragments available on `hero`.
-
-```graphql
-query Hero {
-  hero {
-    ...details
-    ... on Human { height }
-    ... on Droid { primaryFunction }
-  }
-}
-fragment details on Character { id name }
-```
-
-```swift
-let details = hero.fragment(.details)
-print(details.id, details.name)
-switch hero {
-case .human(let human): print(human.height)
-case .droid(let droid): print(droid.primaryFunction)
-case .other(let other): print(other.__typename)
-}
-```
-
-A directive on `hero` can make `hero` optional. Once you have a hero, an unconditional
-`...details` spread still returns `Details` directly. The projection is optional when
-directives or type conditions can exclude the fragment while the object is present.
-If several paths spread the same fragment, the projection returns `nil` only when none match.
-Projecting a list of objects can visit every element. Save the result in a local
-constant when you use it more than once.
-
-Use `output.documents.fragmentMode` to choose how Swift exposes named fragments.
-For the query above, all three modes send the same GraphQL document and use the same
-persisted operation identifier.
-
-| Mode | Read the name with | Generates a reusable `Details` type |
-| --- | --- | --- |
-| `masked` (default) | `hero.fragment(.details).name` | Yes |
-| `unmasked` | `hero.name` or `hero.fragment(.details).name` | Yes |
-| `mergedOnly` | `hero.name` | No |
-
-If you use fragments only to organize GraphQL documents, choose
-`.documents(fragmentMode: .mergedOnly)` in Swift or set `"fragmentMode": "mergedOnly"`
-under `output.documents` in JSON. This omits the fragment types, `fragment(_:)` methods
-and any selection flags used solely by those methods.
-
-If you previously set `fragmentMasking: false`, use `fragmentMode: .unmasked` in Swift or
-`"fragmentMode": "unmasked"` in JSON. Omit the option to keep the default masking behavior.
-
-Masking hides fields but keeps nested fragment projections available on the same object.
-For example, if `details` also spreads `...identity` on the hero, you can call either
-`hero.fragment(.identity)` or `details.fragment(.identity)`.
-
-Inline fragments always expose their fields directly. Read `height` on the Human payload
-and `primaryFunction` on the Droid payload. Only concrete types distinguished
-by the selection get a case. Other implementations, including future ones, share `.other`.
-Selections that never distinguish a concrete type keep a struct.
-
-For nested selections, if all characters select `companion { id }` and an inline fragment
-adds `... on Human { companion { name } }`, `hero.companion` exposes just `id`.
-The Human payload exposes both `id` and `name` on its companion.
-
-Response models and named fragments have no public memberwise initializers. Decode a sample
-response to create a test fixture. To edit a value, copy it into local state and pass the
-updated value to a mutation.
-
-### Conditional selections
-
-In all three fragment modes, codegen omits selections marked with `@skip(if: true)` or
-`@include(if: false)` from Swift models. This applies to fields, inline fragments and named spreads.
-
-```graphql
-query Viewer {
-  viewer {
-    id
-    name @skip(if: true)
-    ...Details @include(if: false)
-  }
-}
-fragment Details on Viewer { friends { id } }
-```
-
-The Swift model for `viewer` only exposes `id`. Another selection can still request
-`name`, and another spread can still use `Details`. If every spread is statically
-skipped, codegen omits the Swift fragment type. The GraphQL document still includes
-the directives and fragment definition.
-
-Codegen no longer inserts `__typename` inside a statically skipped field. If you use
-registered operations, regenerate the manifest and publish any changed operation IDs
-before deploying the updated client.
-
-A response key can be present even when a particular selection was skipped. In this query,
-either the direct selection or the fragment can request `displayName`.
-
-```graphql
-query SharedName($show: Boolean!, $hide: Boolean!) {
-  viewer {
-    friends {
-      id
-      displayName: name @skip(if: $hide)
-      ...FriendName @include(if: $show)
-    }
-  }
-}
-
-fragment FriendName on Viewer { displayName: name }
-```
-
-When both variables are `true`, the direct selection is skipped and the fragment is selected.
-In the default `masked` mode, `friend.displayName` is `nil` and the fragment exposes the name.
-In `unmasked` and `mergedOnly` modes, `friend.displayName` returns the name whenever either
-selection requests it.
-
-See [fragment type conditions](Limitations.md#fragment-type-conditions) for the fields codegen adds to the operation document.
-
-When every selection of a field is skipped at runtime, the decoder assigns `nil` without
-reading the response value. Selected nullable fields use `decodeIfPresent`, so missing and null values
-both decode as `nil`.
-
-Selected non-null fields use Swift’s standard decoding errors. For a missing field,
-`DecodingError.keyNotFound` carries the response key separately from the parent’s coding path.
-For an explicit `null`, `DecodingError.valueNotFound` includes the field in the coding path.
-
-When decoding needs an `@include` or `@skip` variable, the generated operation provides a
-`responseDecodingContext` with the effective Boolean values, including defaults. In `mergedOnly`
-mode, the decoder can ignore variables used solely for fragment projections. The operation
-still sends them to the server.
-If a required variable is missing from the context, decoding throws `DecodingError.dataCorrupted`
-with the variable name and the coding path of the model that needs it.
-The default HTTP decoder supplies this context automatically. When decoding the `data` object
-yourself, pass the context through `userInfo`. This example uses the default `masked` mode.
-
-```swift
-import Foundation
-
-let query = SharedNameQuery(show: true, hide: true)
-let json = Foundation.Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
-let decoder = Foundation.JSONDecoder()
-decoder.userInfo[.graphQLResponseDecodingContext] = query.responseDecodingContext
-let responseData = try decoder.decode(SharedNameQuery.Data.self, from: json)
-let friend = responseData.viewer.friends[0]
-assert(friend.displayName == nil)
-assert(friend.fragment(.friendName)?.displayName == "Leia")
-```
-
-With `mergedOnly`, use the same decoder and read the merged field directly. The decoder
-still needs both variables to decide whether the response must include `displayName`.
-
-```swift
-assert(friend.displayName == "Leia")
-```
-
-A handwritten operation that reuses this response type must supply its effective directive
-values in `responseDecodingContext`. You can also use the manual decoding approach above
-for subscriptions when `subscriptionSupport` is disabled.
+deprecated cases in declaration order. See [excluding deprecated values](docs/Limitations.md#every-enum-value-is-deprecated).
 
 ### Restoring saved response data
 
 For operations with generated HTTP support, `response(from:)` decodes the JSON for the
 operation’s `Data` model. To save the model, keep `Encodable` in `output.documents.modelConformances`
-(the default). Continuing the [example above](#conditional-selections), encode the decoded
-`SharedNameQuery.Data` value and restore it with the same operation and variables.
+(the default). In the [conditional selections example](docs/Selections.md#decoding-conditional-fields),
+`responseData` is a decoded `SharedNameQuery.Data` value. Restore it with the same operation and variables.
 
 ```swift
 let bytes = try Foundation.JSONEncoder().encode(responseData)
@@ -417,7 +258,7 @@ that includes the top-level `data`, `errors` or `extensions` keys.
 - Enum protocol conformances and case conversion.
 - Input object property mutability and protocol conformances.
 - Operation document minification and protocol conformances for operations and their variables.
-- [Named fragment projections and field visibility](#named-and-inline-fragments) via `output.documents.fragmentMode`.
+- [Named fragment projections and field visibility](docs/Selections.md#named-and-inline-fragments) via `output.documents.fragmentMode`.
 - Shared protocol conformances for responses and named fragments via `output.documents.modelConformances`.
   Both always conform to `Decodable`. The default adds `Encodable`, `Sendable`, and `Hashable`.
   To disable encoding for models that use decode-only custom scalars, pass `["Sendable", "Hashable"]`.
@@ -470,7 +311,8 @@ Swift, regenerate it after merging document changes so the embedded hash stays i
 
 Registered-only requests always omit the `query` field. Enabling `allowUnregisteredOperations`
 is what lets a caller opt into sending the document. For registered operations, regenerate and
-publish the manifest whenever the document bytes change, including changes to minification.
+publish the manifest whenever the document bytes change. This includes changes to minification
+and the [type markers inserted by codegen](docs/Limitations.md#fragment-type-conditions).
 Runtime hashing avoids conflicts in generated Swift, but a checked-in manifest can still conflict.
 
 For example, to omit the document from a registered-only client, use
@@ -484,14 +326,14 @@ For example, to omit the document from a registered-only client, use
 ```
 
 For APQ, use `.automatic(operationIdentifierGeneration: .codegen)` or set the same JSON option
-with `"strategy": "automatic"`. See [handwritten operation requirements](Limitations.md#custom-http-model-conformances).
+with `"strategy": "automatic"`. See [handwritten operation requirements](docs/Limitations.md#custom-http-model-conformances).
 
 ### Document output ownership
 
 Every document directory must be readable. Generation stops if discovery fails. A successful run
 removes obsolete `.graphql.swift` files recursively from the document output directory, or from
 the document directories when generating beside definitions. Reserve that suffix for this generator.
-See [document naming requirements](Limitations.md#document-filenames) for shared output directories.
+See [document naming requirements](docs/Limitations.md#document-filenames) for shared output directories.
 
 ## Contributing
 

@@ -12,7 +12,7 @@ All three clients preserve source formatting by default. They opt into two diffe
   If you change the document formatting, [regenerate and deploy the manifest](server/README.md#development)
   so the server recognizes the new IDs.
 
-All three clients use [fragment masking](../README.md#named-and-inline-fragments). In
+All three clients use [fragment masking](../docs/Selections.md#named-and-inline-fragments). In
 [`HeroQuery.graphql`](client-cli/iOS/GraphQL/HeroQuery.graphql), the `jedi` fragment selects
 `lightSaberColor` and spreads `character` for `id` and `name`. The
 [view model](client-cli/iOS/StarWarsViewModel.swift) reads those fields through
