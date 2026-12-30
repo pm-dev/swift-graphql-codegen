@@ -41,18 +41,21 @@ struct DocumentsValidator {
         let operations = operationsByDocument.flatMap { $0 }
         guard !operations.isEmpty else { return }
 
-        let sources = Dictionary(uniqueKeysWithValues: documents.documents.map { document in
-            (document.url.path, ValidationSource(document: document, insertions: insertions[document.url] ?? []))
-        })
+        func validateGroups(_ groups: [[Document.DefinitionLocation]]) throws -> [[GraphQLIssue]] {
+            try graphQLJS.validateDocuments(
+                groups,
+                documents: documents.documents,
+                insertions: insertions,
+                schemaJSON: schemaJSON,
+            )
+        }
+
         let batch = operations.map(\.location) + documents.referencedFragments.values.map(\.location)
-        let issues = try graphQLJS.validateDocuments([batch], sources: sources, schemaJSON: schemaJSON)
-        if issues[0].isEmpty { return }
+        if try validateGroups([batch])[0].isEmpty { return }
 
         // Separate requests can be valid individually even when the batch fails.
-        let validationErrors = try graphQLJS.validateDocuments(
+        let validationErrors = try validateGroups(
             operations.map { [$0.location] + $0.fragments.map(\.location) },
-            sources: sources,
-            schemaJSON: schemaJSON,
         )
 
         var documentErrors: [DocumentError] = []
@@ -66,7 +69,7 @@ struct DocumentsValidator {
                     operationErrors.append(
                         OperationError(
                             operationName: operation.ast.name?.value,
-                            errors: errors.map { $0.originalIssue(in: sources).description },
+                            errors: errors.map(\.description),
                         ),
                     )
                 }

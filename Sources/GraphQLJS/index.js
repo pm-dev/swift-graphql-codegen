@@ -7,6 +7,7 @@ import {
   buildClientSchema,
   buildSchema,
   getIntrospectionQuery,
+  getLocation,
   GraphQLError,
   introspectionFromSchema,
   NoDeprecatedCustomRule,
@@ -25,28 +26,39 @@ export function parseGraphQL(query) {
   return execute(() => JSON.stringify(parse(query)));
 }
 
-function validationIssue(error) {
-  // GraphQLError.toJSON omits the source of each location.
-  const locations = error.locations?.map((location, index) => ({
-    ...location,
-    file: error.nodes[index].loc.source.name,
-  }));
-  return { message: error.message, locations };
+function validationSource({ file, text, rewritten, insertions = [] }) {
+  const original = new Source(text, file);
+  const document = parse(rewritten == null ? original : new Source(rewritten, file));
+  // Each offset is relative to the original source. Map generated selections
+  // to the point where they were inserted.
+  insertions.sort((a, b) => a.offset - b.offset);
+  function originalOffset(position) {
+    for (const { offset, length } of insertions) {
+      if (position <= offset) break;
+      position = Math.max(offset, position - length);
+    }
+    return position;
+  }
+
+  const definitions = new Map();
+  for (const definition of document.definitions) {
+    definitions.set(originalOffset(definition.loc.start), definition);
+  }
+  return {
+    definitions,
+    location: (start) => ({ file, ...getLocation(original, originalOffset(start)) }),
+  };
 }
 
 export function validateDocuments(groups, JSONSchemaString, sources) {
   return execute(() => {
     const schema = buildClientSchema(JSON.parse(JSONSchemaString));
-    const byFile = new Map();
-    for (const { file, text } of sources) {
-      const document = parse(new Source(text, file));
-      const definitions = new Map();
-      for (const definition of document.definitions) {
-        definitions.set(definition.loc.start, definition);
-      }
-      byFile.set(file, definitions);
+    const byFile = new Map(sources.map((source) => [source.file, validationSource(source)]));
+    const parsedDefinition = ({ file, start }) => byFile.get(file).definitions.get(start);
+    function validationIssue(error) {
+      const locations = error.nodes?.map(({ loc }) => byFile.get(loc.source.name).location(loc.start));
+      return { message: error.message, locations };
     }
-    const parsedDefinition = ({ file, start }) => byFile.get(file).get(start);
     return JSON.stringify(
       groups.map((group) => {
         const document = {

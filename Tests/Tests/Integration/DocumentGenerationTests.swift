@@ -220,11 +220,11 @@ struct DocumentGenerationTests {
             """,
             documents: [
                 "Queries.graphql": """
-                query First($show: Boolean!) { result { ...Details } }
-                query Second { result { ...Details } }
+                query First($show: Boolean!) { result { ...Both } }
+                query Second { result { ...Both } }
                 """,
                 "Details.graphql": """
-                # Shared by both operations.
+                fragment Both on Result { ...Details ... on Post { id } } # 🌙\r
                 fragment Details on Result { ... on User { name @include(if: $show) } }
                 """,
             ],
