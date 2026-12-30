@@ -4,6 +4,32 @@ import Testing
 @testable import graphql_codegen
 
 struct ExecutableConfigurationFileTests {
+    @Test(
+        arguments: [
+            (#"{"fragmentMod":"unmasked"}"#, "fragmentMod"),
+            (#"{"operations":{"responseData":{}}}"#, "operations.responseData"),
+            (#"{"operations":{"variables":{"immutable":false}}}"#, "operations.variables.immutable"),
+        ],
+    )
+    func rejectsUnknownDocumentOptions(documents: String, path: String) {
+        let json = """
+        {
+          "input": { "schemaSource": "schema.graphqls", "documentDirectories": [] },
+          "output": { "schema": {}, "support": {}, "documents": \(documents) }
+        }
+        """
+        let error = #expect(throws: ExecutableConfigurationFile.ConfigurationError.self) {
+            try ExecutableConfigurationFile(json: Data(json.utf8))
+        }
+        #expect(error?.description == "Unknown configuration option: output.documents.\(path)")
+    }
+
+    @Test
+    func ignoresNullOptionsWhenCheckingKeys() throws {
+        let configuration = try configuration(httpSupport: #"{"enabled":null,"unknown":null,"enableGETQueries":true}"#)
+        #expect(configuration.output.support.HTTPSupport?.enableGETQueries == true)
+    }
+
     @Test
     func rejectsMissingRequiredExecutableConfiguration() throws {
         let decoder = JSONDecoder()
@@ -336,10 +362,7 @@ struct ExecutableConfigurationFileTests {
         from json: String,
         outputDirectory: URL? = nil,
     ) throws -> Configuration {
-        let configurationFile = try JSONDecoder().decode(
-            ExecutableConfigurationFile.self,
-            from: Data(json.utf8),
-        )
+        let configurationFile = try ExecutableConfigurationFile(json: Data(json.utf8))
         return try configurationFile.configuration(
             relativeTo: URL(fileURLWithPath: "/tmp/GraphQLProject"),
             outputDirectory: outputDirectory,

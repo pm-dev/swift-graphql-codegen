@@ -29,17 +29,17 @@ import Foundation
 /// HTTP requests include the full document by default. Set `httpSupport.persistedOperations.strategy`
 /// to `"automatic"` for servers that support automatic persisted queries or `"registered"` for registered operations.
 /// Set `httpSupport.enabled` to `false` to disable HTTP support.
-struct ExecutableConfigurationFile: Decodable, Sendable {
-    struct Input: Decodable, Sendable {
+struct ExecutableConfigurationFile: Codable, Sendable {
+    struct Input: Codable, Sendable {
         let schemaSource: URL
         let schemaHeaders: [String: String]?
         let documentDirectories: [URL]
         let deprecationPolicy: String?
     }
 
-    struct Output: Decodable, Sendable {
-        struct Indentation: Decodable, Sendable {
-            enum Style: String, Decodable, Sendable {
+    struct Output: Codable, Sendable {
+        struct Indentation: Codable, Sendable {
+            enum Style: String, Codable, Sendable {
                 case spaces
                 case tab
             }
@@ -48,15 +48,15 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let count: Int?
         }
 
-        struct Schema: Decodable, Sendable {
-            struct InputObjects: Decodable, Sendable {
+        struct Schema: Codable, Sendable {
+            struct InputObjects: Codable, Sendable {
                 let immutable: Bool?
                 let conformances: [String]?
             }
 
-            struct Scalars: Decodable, Sendable {
-                struct Scalar: Decodable, Sendable {
-                    struct Module: Decodable, Sendable {
+            struct Scalars: Codable, Sendable {
+                struct Scalar: Codable, Sendable {
+                    struct Module: Codable, Sendable {
                         let name: String
                         let prefix: Bool?
                     }
@@ -69,8 +69,8 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
                 let scalarMapping: [String: Scalar]?
             }
 
-            struct Enums: Decodable, Sendable {
-                struct CaseConversion: Decodable, Sendable {
+            struct Enums: Codable, Sendable {
+                struct CaseConversion: Codable, Sendable {
                     let from: String
                     let to: String
                 }
@@ -89,9 +89,9 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let accessLevel: String?
         }
 
-        struct Documents: Decodable, Sendable {
-            struct Operations: Decodable, Sendable {
-                struct Variables: Decodable, Sendable {
+        struct Documents: Codable, Sendable {
+            struct Operations: Codable, Sendable {
+                struct Variables: Codable, Sendable {
                     let conformances: [String]?
                 }
 
@@ -110,10 +110,10 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let accessLevel: String?
         }
 
-        struct Support: Decodable, Sendable {
-            struct HTTPSupport: Decodable, Sendable {
-                struct PersistedOperations: Decodable, Sendable {
-                    enum Strategy: String, Decodable, Sendable {
+        struct Support: Codable, Sendable {
+            struct HTTPSupport: Codable, Sendable {
+                struct PersistedOperations: Codable, Sendable {
+                    enum Strategy: String, Codable, Sendable {
                         case automatic
                         case registered
                         case disabled
@@ -153,7 +153,29 @@ extension ExecutableConfigurationFile {
     }
 
     static func at(_ url: URL) throws -> Self {
-        try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+        try Self(json: Data(contentsOf: url))
+    }
+
+    private static func validateKeys(in input: Any, against encoded: Any, path: [String]) throws {
+        guard let input = input as? [String: Any], let encoded = encoded as? [String: Any] else { return }
+        for (key, value) in input.sorted(by: { $0.key < $1.key }) where !(value is NSNull) {
+            let keyPath = path + [key]
+            guard let knownValue = encoded[key] else {
+                throw ConfigurationError(description: "Unknown configuration option: \(keyPath.joined(separator: "."))")
+            }
+            try validateKeys(in: value, against: knownValue, path: keyPath)
+        }
+    }
+
+    init(json: Data) throws {
+        self = try JSONDecoder().decode(Self.self, from: json)
+        // Synthesized Codable drops unknown keys on decode and omits nil properties on encode.
+        let encoded = try JSONEncoder().encode(self)
+        try Self.validateKeys(
+            in: JSONSerialization.jsonObject(with: json),
+            against: JSONSerialization.jsonObject(with: encoded),
+            path: [],
+        )
     }
 
     func resolveSchemaURL(relativeTo directory: URL) throws -> URL {
