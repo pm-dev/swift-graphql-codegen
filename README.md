@@ -197,8 +197,9 @@ Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/gra
 
 Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](docs/Limitations.md#schema-sources).
 
-The plugin and CLI reject unknown options in `graphql-codegen.json` and report the full key path,
-such as `output.documents.fragmentMod`. They ignore unknown options whose value is `null`.
+If you misspell a required key such as `schemaSource`, the plugin and CLI report it as missing.
+After `graphql-codegen.json` decodes successfully, they reject unknown options and report the full
+key path, such as `output.documents.fragmentMod`. They ignore unknown options whose value is `null`.
 
 ### 3. Standalone CLI
 
