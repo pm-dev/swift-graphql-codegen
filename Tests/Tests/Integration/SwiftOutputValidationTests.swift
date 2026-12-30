@@ -251,6 +251,19 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
+    func publicInputRemainsConstructibleAfterExcludingItsLastField() async throws {
+        let source = try await CodegenFixture.generate(
+            document: "query Search($filter: Filter!) { search(filter: $filter) }",
+            schema: "input Filter { legacy: String @deprecated } type Query { search(filter: Filter!): String }",
+            outputRelativePath: "SchemaTypes/Schema.swift",
+        ) {
+            $0.input.deprecationPolicy = .exclude
+            $0.output.schema.accessLevel = .public
+        }
+        #expect(source.contains("public init() {}"))
+    }
+
+    @Test
     func rejectsOneOfEmptiedByDeprecationFiltering() async {
         await expectCodegenError(containing: "@oneOf input 'Filter' has no fields") {
             try await CodegenFixture.generate(

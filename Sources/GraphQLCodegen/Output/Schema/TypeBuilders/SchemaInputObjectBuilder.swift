@@ -119,14 +119,14 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
 
     private func buildStruct(configuration: Configuration) -> [String] {
         let isPublic = configuration.output.schema.accessLevel == .public
-        var builder = SwiftStructBuilder(
+        var model = SwiftStructBuilder(
             description: inputObject.ast.description,
             isPublic: isPublic,
             name: SwiftTypeIdentifier(swiftName: inputObject.ast.name).source,
             conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance),
         )
         for inputField in inputObject.ast.inputFields {
-            builder.addProperty(
+            model.addProperty(
                 description: inputField.description,
                 deprecation: inputField.deprecation,
                 isStatic: false,
@@ -140,6 +140,10 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                     defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue),
                 ),
             )
+        }
+        var builder = model.builder
+        if isPublic, inputObject.ast.inputFields.isEmpty {
+            builder.addLine("public init() {}")
         }
         return builder.build(configuration: configuration)
     }

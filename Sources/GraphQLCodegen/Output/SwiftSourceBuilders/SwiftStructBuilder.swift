@@ -25,10 +25,6 @@ struct SwiftStructBuilder {
         )
     }
 
-    func build(configuration: Configuration) -> [String] {
-        builder.build(configuration: configuration)
-    }
-
     mutating func addProperty(
         description: String?,
         deprecation: Deprecation?,
