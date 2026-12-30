@@ -430,7 +430,7 @@ public protocol URLQueryEncoder {
 }
 
 public struct DefaultURLQueryEncoder: URLQueryEncoder {
-    private let jsonEncoder: JSONEncoder
+    fileprivate let jsonEncoder: JSONEncoder
 
     public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
         self.jsonEncoder = jsonEncoder

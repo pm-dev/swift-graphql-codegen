@@ -35,7 +35,7 @@ struct URLQueryEncoderWriter: SupportOutput {
         }
 
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types[.jsonEncoder])
+            fileprivate let jsonEncoder: \(types[.jsonEncoder])
 
             \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder

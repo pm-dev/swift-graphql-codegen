@@ -36,6 +36,7 @@ struct GraphQLRequestTests {
         }
 
         let persistedQuery: PersistedQuery
+        let timestamp: Int?
     }
 
     private struct EncodedDocument: Decodable {
@@ -292,6 +293,31 @@ struct GraphQLRequestTests {
         let url = try #require(urlRequest.url)
         let queryItems = try formDecodedQueryItems(from: url)
         #expect(queryItems.first { $0.name == "query" }?.value == NodeQuery.document)
+    }
+
+    @Test
+    func automaticPersistenceReusesCustomGETEncoderByDefault() throws {
+        let encoder = TrackingURLQueryEncoder()
+        let request = try GraphQLRequest(query: operation, endpoint: endpoint, method: .get(encoder))
+        let retry = try #require(try request.persistedOperationRetry())
+        #expect(retry.httpMethod == "GET")
+        #expect(encoder.encodeCount == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func automaticPersistencePreservesJSONEncodingOnPOSTRetry(startWithGET: Bool) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let query = NodeQuery(state: .stopped, extensions: ["timestamp": Fixtures.AnyEncodable(Date(timeIntervalSince1970: 123))])
+        let request = try GraphQLRequest(
+            query: query,
+            endpoint: endpoint,
+            method: startWithGET ? .get(DefaultURLQueryEncoder(jsonEncoder: encoder)) : .post(JSONBodyEncoder(jsonEncoder: encoder)),
+        )
+        let retry = try #require(try request.persistedOperationRetry())
+        #expect(retry.httpMethod == "POST")
+        let body = try JSONDecoder().decode(EncodedRequest.self, from: #require(retry.httpBody))
+        #expect(body.extensions.timestamp == 123)
     }
 
     @Test

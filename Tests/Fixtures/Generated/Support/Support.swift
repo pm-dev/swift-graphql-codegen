@@ -463,7 +463,7 @@ protocol URLQueryEncoder {
 }
 
 struct DefaultURLQueryEncoder: URLQueryEncoder {
-    private let jsonEncoder: JSONEncoder
+    fileprivate let jsonEncoder: JSONEncoder
 
     init(jsonEncoder: JSONEncoder = JSONEncoder()) {
         self.jsonEncoder = jsonEncoder
@@ -758,12 +758,18 @@ struct GraphQLRequest<Operation: GraphQLOperation> {
 
     enum AutomaticPersistedOperations {
         case disabled
-        case enabled(retryWith: Method = .post())
 
-        fileprivate var retryMethod: Method? {
-            switch self {
-            case .disabled: nil
-            case .enabled(let method): method
+        /// By default, retry with the original encoder. The built-in GET encoder
+        /// switches to POST with the same JSON settings to avoid long URLs.
+        case enabled(retryWith: Method? = nil)
+
+        fileprivate func retryMethod(for method: Method) -> Method? {
+            switch (self, method) {
+            case (.disabled, _): nil
+            case (.enabled(let retry?), _): retry
+            case (.enabled(nil), .get(let encoder as DefaultURLQueryEncoder)):
+                .post(JSONBodyEncoder(jsonEncoder: encoder.jsonEncoder))
+            case (.enabled(nil), _): method
             }
         }
     }
@@ -779,7 +785,7 @@ struct GraphQLRequest<Operation: GraphQLOperation> {
             singleResponse: query,
             endpoint: endpoint,
             method: method,
-            retryMethod: automaticPersistedOperations.retryMethod,
+            automaticPersistedOperations: automaticPersistedOperations,
             accept: accept
         )
     }
@@ -791,12 +797,11 @@ struct GraphQLRequest<Operation: GraphQLOperation> {
         automaticPersistedOperations: Bool = true,
         accept: String = "application/graphql-response+json, application/json;q=0.9"
     ) throws where Operation: GraphQLMutation {
-        let method = Method.post(bodyEncoder)
         try self.init(
             singleResponse: operation,
             endpoint: endpoint,
-            method: method,
-            retryMethod: automaticPersistedOperations ? method : nil,
+            method: .post(bodyEncoder),
+            automaticPersistedOperations: automaticPersistedOperations ? .enabled() : .disabled,
             accept: accept
         )
     }
@@ -805,11 +810,11 @@ struct GraphQLRequest<Operation: GraphQLOperation> {
         singleResponse: Operation,
         endpoint: URL,
         method: Method,
-        retryMethod: Method?,
+        automaticPersistedOperations: AutomaticPersistedOperations,
         accept: String
     ) throws where Operation: GraphQLSingleResponseOperation {
         self.operation = singleResponse
-        self.retry = retryMethod.map { (endpoint, $0) }
+        self.retry = automaticPersistedOperations.retryMethod(for: method).map { (endpoint, $0) }
         let payload = GraphQLRequestPayload(singleResponse, mode: retry == nil ? .document : .hashOnly)
         var request = URLRequest(url: endpoint)
         try Self.encode(payload, using: method, into: &request)

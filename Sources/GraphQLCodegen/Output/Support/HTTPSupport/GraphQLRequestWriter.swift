@@ -26,12 +26,18 @@ struct GraphQLRequestWriter: SupportOutput {
                 members.append("""
                 \(accessLevel)enum AutomaticPersistedOperations {
                     case disabled
-                    case enabled(retryWith: Method = .post())
 
-                    fileprivate var retryMethod: Method? {
-                        switch self {
-                        case .disabled: nil
-                        case .enabled(let method): method
+                    /// By default, retry with the original encoder. The built-in GET encoder
+                    /// switches to POST with the same JSON settings to avoid long URLs.
+                    case enabled(retryWith: Method? = nil)
+
+                    fileprivate func retryMethod(for method: Method) -> Method? {
+                        switch (self, method) {
+                        case (.disabled, _): nil
+                        case (.enabled(let retry?), _): retry
+                        case (.enabled(nil), .get(let encoder as DefaultURLQueryEncoder)):
+                            .post(JSONBodyEncoder(jsonEncoder: encoder.jsonEncoder))
+                        case (.enabled(nil), _): method
                         }
                     }
                 }
@@ -176,7 +182,7 @@ struct GraphQLRequestWriter: SupportOutput {
         if shared {
             parameters += [
                 "method: Method",
-                "retryMethod: Method?",
+                "automaticPersistedOperations: AutomaticPersistedOperations",
                 "accept: \(types[.string])",
             ]
         } else {
@@ -207,16 +213,15 @@ struct GraphQLRequestWriter: SupportOutput {
         let name = entry.name
         let encoder = entry.usesMethod ? "method" : postArgument("bodyEncoder")
         if plan.sharesSingleResponseInitializer && !entry.isSubscription && !entry.isSharedInitializer {
-            let setup = entry.usesMethod ? "" : "let method = Method.post(bodyEncoder)\n"
-            let retryMethod = entry.usesMethod
-                ? "automaticPersistedOperations.retryMethod"
-                : "automaticPersistedOperations ? method : nil"
+            let persistence = entry.usesMethod
+                ? "automaticPersistedOperations"
+                : "automaticPersistedOperations ? .enabled() : .disabled"
             return """
-            \(setup)try self.init(
+            try self.init(
                 singleResponse: \(name),
                 endpoint: endpoint,
-                method: method,
-                retryMethod: \(retryMethod),
+                method: \(encoder),
+                automaticPersistedOperations: \(persistence),
                 accept: accept
             )
             """
@@ -230,8 +235,7 @@ struct GraphQLRequestWriter: SupportOutput {
             } else {
                 switch retry {
                 case .method:
-                    let method = entry.isSharedInitializer ? "retryMethod" : "automaticPersistedOperations.retryMethod"
-                    body.append("self.retry = \(method).map { (endpoint, $0) }")
+                    body.append("self.retry = automaticPersistedOperations.retryMethod(for: method).map { (endpoint, $0) }")
                 case .post:
                     body.append("self.retry = automaticPersistedOperations ? bodyEncoder : nil")
                 }
