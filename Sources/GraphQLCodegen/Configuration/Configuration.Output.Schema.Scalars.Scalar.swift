@@ -1,6 +1,12 @@
 extension Configuration.Output.Schema.Scalars {
     /// The Swift type and optional module used to represent a GraphQL scalar.
     public struct Scalar: Sendable {
+        enum Representation {
+            case alias
+            case swiftType
+            case externalType
+        }
+
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
@@ -12,12 +18,6 @@ extension Configuration.Output.Schema.Scalars {
 
         public var typeName: String
         public var module: Module?
-
-        enum Representation {
-            case alias
-            case swiftType
-            case externalType
-        }
 
         func representation(for name: String) -> Representation {
             if let module {
