@@ -53,6 +53,14 @@ query ShadowedVariables($Variables: Int!, $bounds: Bounds!) {
   count(offset: $Variables, bounds: $bounds)
 }
 
+query KeywordArguments($self: Int!, $self_: Int!, $where: Bounds!) {
+  count(offset: $self, bounds: $where)
+  other: count(offset: $self_, bounds: $where)
+  ...SelfName
+}
+
+fragment SelfName on Query { self: __typename }
+
 query Count($offset: Int!, $bounds: Bounds!) {
   count(offset: $offset, bounds: $bounds)
 }

@@ -195,6 +195,29 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
+    func rejectsCodingKeysWhenSynthesizingInputCoding() async throws {
+        let schema = "input Filter { CodingKeys: String } type Query { value(filter: Filter): String }"
+        let document = "query Viewer($filter: Filter) { value(filter: $filter) }"
+        await expectCodegenError(containing: ["Filter.CodingKeys", "synthesized CodingKeys"]) {
+            try await CodegenFixture.generate(document: document, schema: schema)
+        }
+        try await CodegenFixture.generate(
+            document: document,
+            schema: "input Filter @oneOf { CodingKeys: String } type Query { value(filter: Filter): String }",
+        )
+    }
+
+    @Test
+    func rejectsVariableNamedCodingKeys() async {
+        await expectCodegenError(containing: ["$CodingKeys", "Viewer.graphql", "synthesized CodingKeys"]) {
+            try await CodegenFixture.generate(
+                document: "query Viewer($CodingKeys: String) { value(input: $CodingKeys) }",
+                schema: "type Query { value(input: String): String }",
+            )
+        }
+    }
+
+    @Test
     func rejectsVariableThatDuplicatesExtensionsParameter() async throws {
         let schema = "type Query { value(extensions: String!): String! }"
         await expectCodegenError(containing: ["$extensions", "Viewer.graphql", "initializer"]) {

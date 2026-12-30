@@ -39,7 +39,7 @@ extension SwiftStructBuilder {
                 let value: PropertyValue
                 if let mask = properties.masks[responseKey] {
                     addStorageProperty(mask.storage, type: type, isFileprivate: true)
-                    let storage = identifier(mask.storage)
+                    let storage = identifier(mask.storage, as: .member(prefix: ""))
                     if mask.needsReader {
                         projections.append(["var \(mask.reader): \(type) { \(storage) }"])
                     }
@@ -145,7 +145,7 @@ extension SwiftStructBuilder {
         for (condition, flag) in properties.flags {
             initializerBody.append("self.\(flag.name) = \(condition.decodingSource())")
         }
-        let propertyNames = Set(properties.names.map(identifier))
+        let propertyNames = Set(properties.names.map { identifier($0) })
         for (responseKey, selection) in selectionSet {
             guard case .field(let field, let condition) = selection else { continue }
             let property = identifier(properties.masks[responseKey]?.storage ?? responseKey)
