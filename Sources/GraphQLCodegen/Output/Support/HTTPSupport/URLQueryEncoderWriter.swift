@@ -1,11 +1,29 @@
 struct URLQueryEncoderWriter: SupportOutput {
-    let configuration: Configuration
-    let fields: [RequestPayloadWriter.Field]
+    let payload: RequestPayloadWriter
     let topLevelTypeNames = ["URLEncodedQueryItem", "URLQueryEncoder", "DefaultURLQueryEncoder"]
         .map { SwiftTypeIdentifier(swiftName: $0) }
 
+    var configuration: Configuration { payload.configuration }
+
     var source: String {
-        let items = fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
+        let items = payload.fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
+        let supportsPOSTRetry = payload.plan.retry == .method
+        let requirement = supportsPOSTRetry ? """
+
+            /// A matching POST encoder for automatic persisted query retries, or nil to retry with GET.
+            var bodyEncoder: HTTPBodyEncoder? { get }
+        """ : ""
+        let implementations = supportsPOSTRetry ? """
+
+
+        extension URLQueryEncoder {
+            \(accessLevel)var bodyEncoder: HTTPBodyEncoder? { nil }
+        }
+
+        extension DefaultURLQueryEncoder {
+            \(accessLevel)var bodyEncoder: HTTPBodyEncoder? { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
+        }
+        """ : ""
         return """
         /// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
         \(accessLevel)struct URLEncodedQueryItem: \(types[.sendable]) {
@@ -31,11 +49,11 @@ struct URLQueryEncoderWriter: SupportOutput {
         }
 
         \(accessLevel)protocol URLQueryEncoder {
-            func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]
+            func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]\(requirement)
         }
 
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            fileprivate let jsonEncoder: \(types[.jsonEncoder])
+            private let jsonEncoder: \(types[.jsonEncoder])
 
             \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
@@ -46,7 +64,7 @@ struct URLQueryEncoderWriter: SupportOutput {
         \(items.indented(by: 2))
                 return items
             }
-        }
+        }\(implementations)
         """
     }
 }

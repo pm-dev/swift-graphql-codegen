@@ -10,6 +10,11 @@ struct RequestPayloadWriter: SupportOutput {
             "let \(name): \(type)" + (optional ? "?" : "")
         }
 
+        var bodyItem: String {
+            let value = type == "AnyEncodable" ? name : "AnyEncodable(\(name))"
+            return "fields[\"\(name)\"] = \(value)"
+        }
+
         func queryItem(types: SwiftTypeNames) -> String {
             let value = optional ? name : "payload.\(name)"
             let encoded = json
@@ -47,12 +52,21 @@ struct RequestPayloadWriter: SupportOutput {
 
     var source: String {
         let declarations = fields.map { accessLevel + $0.declaration }.joined(separator: "\n")
+        let bodyItems = fields.map(\.bodyItem).joined(separator: "\n")
         return """
         /// The GraphQL fields to send, with persistence already applied.
         \(accessLevel)struct GraphQLRequestPayload: \(types[.encodable]) {
         \(declarations.indented())
 
         \(initializer.indented())
+
+            \(accessLevel)func encode(to encoder: \(types[.encoder])) throws {
+                // String dictionary keys preserve GraphQL parameter names under JSON key conversion.
+                var fields: [\(types[.string]): AnyEncodable] = [:]
+        \(bodyItems.indented(by: 2))
+                var container = encoder.singleValueContainer()
+                try container.encode(fields)
+            }
         }
         """
     }

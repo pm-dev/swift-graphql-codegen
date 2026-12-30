@@ -273,9 +273,13 @@ Generated HTTP requests send the full operation document by default. If your ser
 automatic persisted queries (APQ), you can send a hash first. On a cache miss, the generated
 `URLSession` helper retries with the document and hash. APQ applies only to queries and mutations.
 
-By default, POST requests reuse their body encoder on retry. The built-in GET encoder switches
-to POST with the same JSON encoder to keep long documents out of the URL. Custom GET encoders
-retry with GET. To choose a different method or encoder, pass `.enabled(retryWith: .post(bodyEncoder))`.
+POST requests reuse their body encoder on retry. For mutations and POST-only queries, pass
+`automaticPersistedOperations: false` to send the document immediately.
+
+With `enableGETQueries: true`, the built-in GET encoder retries with POST using the same JSON
+encoder to keep long documents out of the URL. Custom GET encoders retry with GET unless they
+provide a matching `bodyEncoder`. To override the retry method or encoder for a GET-enabled query,
+pass `automaticPersistedOperations: .enabled(retryWith: .post(bodyEncoder))`.
 
 In the Swift example above, pass `.automatic()` when configuring the support output.
 

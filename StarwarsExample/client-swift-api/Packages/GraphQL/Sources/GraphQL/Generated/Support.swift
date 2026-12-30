@@ -339,6 +339,17 @@ public struct GraphQLRequestPayload: Encodable {
             self.extensions = operation.extensions
         }
     }
+
+    public func encode(to encoder: Encoder) throws {
+        // String dictionary keys preserve GraphQL parameter names under JSON key conversion.
+        var fields: [String: AnyEncodable] = [:]
+        fields["operationName"] = AnyEncodable(operationName)
+        fields["query"] = AnyEncodable(query)
+        fields["variables"] = variables
+        fields["extensions"] = AnyEncodable(extensions)
+        var container = encoder.singleValueContainer()
+        try container.encode(fields)
+    }
 }
 
 public protocol HTTPBodyEncoder {
@@ -430,7 +441,7 @@ public protocol URLQueryEncoder {
 }
 
 public struct DefaultURLQueryEncoder: URLQueryEncoder {
-    fileprivate let jsonEncoder: JSONEncoder
+    private let jsonEncoder: JSONEncoder
 
     public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
         self.jsonEncoder = jsonEncoder

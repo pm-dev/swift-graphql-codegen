@@ -358,6 +358,17 @@ public struct GraphQLRequestPayload: Encodable {
         self.query = Operation.document
         self.extensions = operation.extensions
     }
+
+    public func encode(to encoder: Encoder) throws {
+        // String dictionary keys preserve GraphQL parameter names under JSON key conversion.
+        var fields: [String: AnyEncodable] = [:]
+        fields["operationName"] = AnyEncodable(operationName)
+        fields["query"] = AnyEncodable(query)
+        fields["variables"] = variables
+        fields["extensions"] = AnyEncodable(extensions)
+        var container = encoder.singleValueContainer()
+        try container.encode(fields)
+    }
 }
 
 public protocol HTTPBodyEncoder {
@@ -460,10 +471,12 @@ public struct URLEncodedQueryItem: Sendable {
 
 public protocol URLQueryEncoder {
     func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]
+    /// A matching POST encoder for automatic persisted query retries, or nil to retry with GET.
+    var bodyEncoder: HTTPBodyEncoder? { get }
 }
 
 public struct DefaultURLQueryEncoder: URLQueryEncoder {
-    fileprivate let jsonEncoder: JSONEncoder
+    private let jsonEncoder: JSONEncoder
 
     public init(jsonEncoder: JSONEncoder = JSONEncoder()) {
         self.jsonEncoder = jsonEncoder
@@ -485,6 +498,14 @@ public struct DefaultURLQueryEncoder: URLQueryEncoder {
         }
         return items
     }
+}
+
+extension URLQueryEncoder {
+    public var bodyEncoder: HTTPBodyEncoder? { nil }
+}
+
+extension DefaultURLQueryEncoder {
+    public var bodyEncoder: HTTPBodyEncoder? { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
 }
 
 extension URLSession {
@@ -759,17 +780,16 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
     public enum AutomaticPersistedOperations {
         case disabled
 
-        /// By default, retry with the original encoder. The built-in GET encoder
-        /// switches to POST with the same JSON settings to avoid long URLs.
+        /// GET retries use POST when the query encoder supplies a matching body encoder.
+        /// Otherwise, retries reuse the original method and encoder.
         case enabled(retryWith: Method? = nil)
 
         fileprivate func retryMethod(for method: Method) -> Method? {
             switch (self, method) {
             case (.disabled, _): nil
             case (.enabled(let retry?), _): retry
-            case (.enabled(nil), .get(let encoder as DefaultURLQueryEncoder)):
-                .post(JSONBodyEncoder(jsonEncoder: encoder.jsonEncoder))
-            case (.enabled(nil), _): method
+            case (.enabled(nil), .get(let encoder)): encoder.bodyEncoder.map(Method.post) ?? method
+            case (.enabled(nil), .post): method
             }
         }
     }

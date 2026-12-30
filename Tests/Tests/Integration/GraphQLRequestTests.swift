@@ -308,6 +308,7 @@ struct GraphQLRequestTests {
     func automaticPersistencePreservesJSONEncodingOnPOSTRetry(startWithGET: Bool) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.keyEncodingStrategy = .convertToSnakeCase
         let query = NodeQuery(state: .stopped, extensions: ["timestamp": Fixtures.AnyEncodable(Date(timeIntervalSince1970: 123))])
         let request = try GraphQLRequest(
             query: query,
@@ -315,9 +316,16 @@ struct GraphQLRequestTests {
             method: startWithGET ? .get(DefaultURLQueryEncoder(jsonEncoder: encoder)) :
                 .post(JSONBodyEncoder(jsonEncoder: encoder)),
         )
+        if !startWithGET {
+            let data = try #require(request.urlRequest.httpBody)
+            let fields = try JSONDecoder().decode([String: Fixtures.JSONValue].self, from: data)
+            #expect(fields.keys.sorted() == ["extensions", "operationName", "variables"])
+        }
+
         let retry = try #require(try request.persistedOperationRetry())
         #expect(retry.httpMethod == "POST")
         let body = try JSONDecoder().decode(EncodedRequest.self, from: #require(retry.httpBody))
+        #expect(body.operationName == NodeQuery.operationName)
         #expect(body.extensions.timestamp == 123)
     }
 
