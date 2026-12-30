@@ -4,15 +4,16 @@ import GraphQLCodegen
 import Testing
 
 struct FragmentMarkerTests {
-    @Test
-    func countsGeneratedTypenameTowardFragmentReuse() async {
+    @Test(arguments: ["...F13", "...F13 @skip(if: true)"])
+    func countsGeneratedTypenameTowardFragmentReuse(spread: String) async {
         // Doubling each spread puts the original query just below GraphQL.js's 50,000-unit
         // limit. Inserting __typename in F0 adds 8,191 repeated selections.
+        // A statically skipped spread still counts because it remains in the document.
         let fragments = (1 ... 13).map { "fragment F\($0) on Result { ...F\($0 - 1) ...F\($0 - 1) }" }
         await expectCodegenError(containing: ["Maximum fragment reuse exceeded", "Viewer.graphql:1:1"]) {
             try await CodegenFixture.generate(
                 document: """
-                query Search { result { ...F13 } }
+                query Search { result { \(spread) } }
                 fragment F0 on Result { ... on User { id name age } }
                 \(fragments.joined(separator: "\n"))
                 """,

@@ -40,13 +40,10 @@ extension ResponseModelBuilder {
             switch item {
             case .membership: continue
             case .fragmentSpread(let name, _):
+                let matching = cases.filter { $0.selection[key] != nil }
+                guard !matching.isEmpty else { continue }
                 let fragment = try context.fragment(named: name)
                 builder.addEmptyLine()
-                let matching = cases.filter { $0.selection[key] != nil }
-                if matching.isEmpty {
-                    builder.addLine(access + fragment.skippedMethod)
-                    continue
-                }
                 let optional = cases.contains { $0.selection[key]?.condition != .always }
                 builder.addLine("\(access)\(fragment.method(optional: optional)) {")
                 member = "fragment(.\(fragment.keyCase))"

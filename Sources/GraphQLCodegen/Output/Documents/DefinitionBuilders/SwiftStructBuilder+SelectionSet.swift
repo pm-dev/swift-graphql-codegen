@@ -46,11 +46,7 @@ extension SwiftStructBuilder {
                     // A fragment may supply the merged value even when the direct selection was skipped.
                     guard let direct = properties.selection[directFieldPath(responseKey)]?.condition else { continue }
                     let projected = storageType.optional(if: direct != .always)
-                    let expression = switch direct {
-                    case .always: storage
-                    case .never: "nil"
-                    default: "\(properties.flagName(for: direct)) ? \(storage) : nil"
-                    }
+                    let expression = direct == .always ? storage : "\(properties.flagName(for: direct)) ? \(storage) : nil"
                     let projectedType = projected.sourceTypeName(responseKey: responseKey, types: types).formatted()
                     value = .computed(expression, type: projectedType)
                 } else {
@@ -67,11 +63,6 @@ extension SwiftStructBuilder {
             case .membership: continue
             case .fragmentSpread(let name, let condition):
                 let fragment = try models.context.fragment(named: name)
-                if condition == .never {
-                    let access = isPublic ? "public " : ""
-                    projections.append(["\(access)\(fragment.skippedMethod)"])
-                    continue
-                }
                 let destination = models.externalProjectionFile(for: name)
                 let projection = SelectionProjectionBuilder(
                     configuration: configuration,
@@ -124,6 +115,7 @@ extension SwiftStructBuilder {
         guard needsDecoder else { return }
         addDecodableInitializer(
             selectionSet,
+            hasKeys: !keys.isEmpty,
             properties: properties,
             preserveMarkers: encodable,
             configuration: configuration,
@@ -132,16 +124,13 @@ extension SwiftStructBuilder {
 
     private mutating func addDecodableInitializer(
         _ selectionSet: ResolvedSelectionSet,
+        hasKeys: Bool,
         properties: SelectionProperties,
         preserveMarkers: Bool,
         configuration: Configuration,
     ) {
         let types = configuration.output.typeNames
-        let readsField = selectionSet.values.contains {
-            if case .field(_, let condition) = $0 { return condition != .never }
-            return false
-        }
-        let binding = readsField || !properties.markerKeys.isEmpty ? "let container" : "_"
+        let binding = hasKeys ? "let container" : "_"
         var initializerBody = ["\(binding) = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"]
         let decodingTypes = types.shadowing(properties.names)
         if preserveMarkers {
@@ -160,10 +149,6 @@ extension SwiftStructBuilder {
         for (responseKey, selection) in selectionSet {
             guard case .field(let field, let condition) = selection else { continue }
             let property = identifier(properties.masks[responseKey]?.storage ?? responseKey)
-            if condition == .never {
-                initializerBody.append("self.\(property) = nil")
-                continue
-            }
             let type = field.type.sourceTypeName(responseKey: responseKey, types: decodingTypes)
             var typeName = type.required.formatted()
             if propertyNames.contains(type.namedType) {

@@ -23,6 +23,15 @@ struct OperationTextResolver {
                     result.append(fragment)
                     stack.append(fragment.ast.selectionSet)
                 case .field(let field):
+                    if field.name.value == "__schema" || field.name.value == "__type" {
+                        throw Codegen.Error(description: """
+                        Schema introspection field '\(field.name.value)' is unsupported in generated client operations.
+                        Use a schema source to load the schema during code generation.
+                        """)
+                    }
+                    guard field.alias?.value != "__typename" else {
+                        throw Codegen.Error(description: "The response key '__typename' is reserved for the __typename field.")
+                    }
                     if let alias = field.alias { responseAliases.insert(alias.value) }
                     if let selectionSet = field.selectionSet {
                         stack.append(selectionSet)

@@ -2,11 +2,11 @@ import GraphQLCodegen
 import Testing
 
 struct SwiftOutputValidationTests {
-    @Test
-    func rejectsAliasesImpersonatingTypename() async {
+    @Test(arguments: ["__typename: name", "... @skip(if: true) { __typename: name }"])
+    func rejectsAliasesImpersonatingTypename(selection: String) async {
         await expectCodegenError(containing: "reserved for the __typename field") {
             try await CodegenFixture.generate(
-                document: "query Viewer { __typename: name }",
+                document: "query Viewer { \(selection) }",
                 schema: "type Query { name: String! }",
             )
         }

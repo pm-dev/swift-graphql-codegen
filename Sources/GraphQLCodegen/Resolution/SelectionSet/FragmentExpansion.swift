@@ -13,7 +13,23 @@ struct FragmentExpansion {
         self.fragments = fragments
     }
 
-    mutating func resolve(_ name: String) throws -> ResolvedSelectionSet {
+    mutating func resolve(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
+        let merged = try expand(selections)
+        guard fragmentMode == .masked else { return merged }
+        return merged.maskingFields(direct: selections)
+    }
+
+    /// Only fragments reached while expanding operations need a standalone Swift model.
+    func projection(for fragment: ResolvedFragment) -> ResolvedFragment? {
+        guard let fields = expanded[fragment.fragment.ast.name.value] else { return nil }
+        return ResolvedFragment(
+            fragment: fragment.fragment,
+            sourceText: fragment.sourceText,
+            resolvedSelectionSet: fields.planningCases(),
+        )
+    }
+
+    private mutating func resolve(_ name: String) throws -> ResolvedSelectionSet {
         if let cached = expanded[name] { return cached }
         guard let fragment = fragments[name] else {
             throw Codegen.Error(description: "Unable to resolve fragment \(name)")
@@ -21,12 +37,6 @@ struct FragmentExpansion {
         let result = try resolve(fragment.resolvedSelectionSet)
         expanded[name] = result
         return result
-    }
-
-    mutating func resolve(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
-        let merged = try expand(selections)
-        guard fragmentMode == .masked else { return merged }
-        return merged.maskingFields(direct: selections)
     }
 
     private mutating func expand(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
@@ -41,7 +51,6 @@ struct FragmentExpansion {
                 if fragmentMode.generatesProjections {
                     try result.addSelection(selection, responseKey: key)
                 }
-                guard condition != .never else { continue }
                 let fields = try resolve(name)
                 let children = fragmentMode.generatesProjections ? fields.scoped(to: name) : fields
                 for (responseKey, child) in children {
@@ -56,7 +65,7 @@ struct FragmentExpansion {
 extension ResolvedSelectionSet {
     /// A conditional field already carries its own absence unless a sibling can supply it.
     func needsSelectionFlag(_ item: ResolvedSelection) -> Bool {
-        guard item.condition != .always, item.condition != .never else { return false }
+        guard item.condition != .always else { return false }
         switch item {
         case .field: return false
         case .membership(let key?, let condition): return self[key]?.condition != condition
@@ -70,10 +79,6 @@ extension ResolvedSelectionSet {
         var result = self
         for (key, item) in self {
             guard case .field(var field, let condition) = item else { continue }
-            if condition == .never, direct[key] == nil {
-                result.removeValue(forKey: key)
-                continue
-            }
             guard field.refinements.isEmpty else { continue }
             field.type = field.type.mappingSelectionSets { nested in
                 if case .field(let child, _) = direct[key] {
@@ -106,7 +111,7 @@ extension ResolvedSelectionSet {
                 field.projectedBy.insert(fragment)
                 field.type = field.type.mappingSelectionSets { $0.scoped(to: fragment) }
                 result[key] = .field(field, condition: condition)
-                guard condition != .always, condition != .never else { continue }
+                guard condition != .always else { continue }
                 fieldKey = key
             case .membership(.some, _):
                 if key.hasPrefix(".") { result.removeValue(forKey: key) }

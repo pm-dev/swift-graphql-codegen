@@ -99,15 +99,10 @@ struct DocumentsResolver {
                         startingAt: operation.ast.loc.start,
                     )
                     let merged = try expansion.resolve(selectionSet)
-                    var variables = directiveVariableNames(in: merged)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
                             throw Codegen.Error(description: "Unable to resolve fragment \(name)")
-                        }
-                        // A standalone fragment can still need a directive that a merged field no longer uses.
-                        if fragmentMode.generatesProjections {
-                            variables.formUnion(directiveVariableNames(in: resolved.resolvedSelectionSet))
                         }
                         return resolved.sourceText
                     }
@@ -120,35 +115,28 @@ struct DocumentsResolver {
                                 operation: operation,
                                 documentText: text,
                                 resolvedSelectionSet: merged.planningCases(),
-                                directiveVariableNames: variables,
+                                directiveVariableNames: merged.directiveVariableNames,
                             ),
                         ),
                     )
                 case .fragment(let name):
                     guard fragmentMode.generatesProjections, let fragment = resolvedFragments[name] else { continue }
-                    resolvedDefinitions.append(.fragment(try ResolvedFragment(
-                        fragment: fragment.fragment,
-                        sourceText: fragment.sourceText,
-                        resolvedSelectionSet: expansion.resolve(name).planningCases(),
-                    )))
+                    resolvedDefinitions.append(.fragment(fragment))
                 }
             }
             resolvedDocuments.append(
                 ResolvedDocument(document: document, resolvedDefinitions: resolvedDefinitions),
             )
         }
-        return resolvedDocuments
-    }
-
-    private func directiveVariableNames(in selections: ResolvedSelectionSet) -> Set<String> {
-        var names: Set<String> = []
-        for selection in selections.values {
-            names.formUnion(selection.condition.directiveVariableNames)
-            if case .field(let field, _) = selection, let nested = field.type.unwrappedMap() {
-                names.formUnion(directiveVariableNames(in: nested))
+        // A fragment can precede its first use, including in a different file.
+        guard fragmentMode.generatesProjections else { return resolvedDocuments }
+        return resolvedDocuments.map { document in
+            let definitions = document.resolvedDefinitions.compactMap { definition -> ResolvedDefinition? in
+                guard case .fragment(let fragment) = definition else { return definition }
+                return expansion.projection(for: fragment).map(ResolvedDefinition.fragment)
             }
+            return ResolvedDocument(document: document.document, resolvedDefinitions: definitions)
         }
-        return names
     }
 
     private func usage(in resolvedDocuments: [ResolvedDocument]) throws -> Usage {

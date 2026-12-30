@@ -43,8 +43,7 @@ struct SelectionSetResolver {
         var resolvedSelectionSet = ResolvedSelectionSet()
         var markerByType: [String: String] = [:]
 
-        func refinement(for type: Schema.SelectionSet, before offset: Int, directives: SelectionCondition) -> SelectionCondition {
-            guard directives != .never else { return .never }
+        func refinement(for type: Schema.SelectionSet, before offset: Int) -> SelectionCondition {
             let nested = nestedTypeCondition(typeCondition, fragmentType: type, onType: onType) {
                 if let key = markerByType[type.name] { return key }
                 let key = markers.add(before: offset, on: type.name)
@@ -59,17 +58,9 @@ struct SelectionSetResolver {
             let directives = SelectionCondition.all(
                 [directiveCondition, self.directiveCondition(for: selection)],
             )
+            guard directives != .never else { continue }
             switch selection {
             case .field(let field):
-                if field.name.value == "__schema" || field.name.value == "__type" {
-                    throw Codegen.Error(description: """
-                    Schema introspection field '\(field.name.value)' is unsupported in generated client operations.
-                    Use a schema source to load the schema during code generation.
-                    """)
-                }
-                guard field.alias?.value != "__typename" else {
-                    throw Codegen.Error(description: "The response key '__typename' is reserved for the __typename field.")
-                }
                 let resolvedField = field.name.value == "__typename" ? ResolvedField(
                     type: .scalar(typeName: "String", isEnum: false),
                     coordinatesByDeprecationReason: [:],
@@ -93,14 +84,16 @@ struct SelectionSetResolver {
                 let fragmentResponseKey = "..." + fragmentName
                 let fragment = try documents.fragment(fragmentName)
                 let fragmentType = try schema.fragmentType(fragment.ast)
-                let nested = refinement(for: fragmentType, before: fragmentSpread.loc.start, directives: directives)
+                let nested = refinement(for: fragmentType, before: fragmentSpread.loc.start)
+                guard nested != .never else { continue }
                 try resolvedSelectionSet.addSelection(
                     .fragmentSpread(fragmentName, condition: .all([nested, directives])),
                     responseKey: fragmentResponseKey,
                 )
             case .inlineFragment(let inlineFragment):
                 let fragmentType = try schema.fragmentType(inlineFragment) ?? onType
-                let nested = refinement(for: fragmentType, before: inlineFragment.loc.start, directives: directives)
+                let nested = refinement(for: fragmentType, before: inlineFragment.loc.start)
+                guard nested != .never else { continue }
                 let fragmentGroupedSelections = try collect(
                     refinements: &refinements,
                     selectionSet: inlineFragment.selectionSet,
@@ -140,7 +133,7 @@ struct SelectionSetResolver {
         onType: Schema.SelectionSet,
         marker: () -> String,
     ) -> SelectionCondition {
-        guard inherited != .never, !schema.isFragment(fragmentType, alwaysFulfilledBy: onType) else {
+        guard !schema.isFragment(fragmentType, alwaysFulfilledBy: onType) else {
             return inherited
         }
         // A broader interface or union cannot widen a previously selected concrete type.
