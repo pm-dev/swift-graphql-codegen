@@ -312,7 +312,8 @@ struct GraphQLRequestTests {
         let request = try GraphQLRequest(
             query: query,
             endpoint: endpoint,
-            method: startWithGET ? .get(DefaultURLQueryEncoder(jsonEncoder: encoder)) : .post(JSONBodyEncoder(jsonEncoder: encoder)),
+            method: startWithGET ? .get(DefaultURLQueryEncoder(jsonEncoder: encoder)) :
+                .post(JSONBodyEncoder(jsonEncoder: encoder)),
         )
         let retry = try #require(try request.persistedOperationRetry())
         #expect(retry.httpMethod == "POST")
