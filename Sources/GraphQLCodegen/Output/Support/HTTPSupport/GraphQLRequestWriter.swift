@@ -27,16 +27,16 @@ struct GraphQLRequestWriter: SupportOutput {
                 \(accessLevel)enum AutomaticPersistedOperations {
                     case disabled
 
-                    /// GET retries use POST when the query encoder supplies a matching body encoder.
-                    /// Otherwise, retries reuse the original method and encoder.
+                    /// By default, retry with the original encoder. The built-in GET encoder
+                    /// switches to POST with the same JSON settings to avoid long URLs.
                     case enabled(retryWith: Method? = nil)
 
                     fileprivate func retryMethod(for method: Method) -> Method? {
                         switch (self, method) {
                         case (.disabled, _): nil
                         case (.enabled(let retry?), _): retry
-                        case (.enabled(nil), .get(let encoder)): encoder.bodyEncoder.map(Method.post) ?? method
-                        case (.enabled(nil), .post): method
+                        case (.enabled(nil), .get(let encoder as DefaultURLQueryEncoder)): .post(encoder.bodyEncoder)
+                        case (.enabled(nil), _): method
                         }
                     }
                 }

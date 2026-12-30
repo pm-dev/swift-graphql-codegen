@@ -7,22 +7,9 @@ struct URLQueryEncoderWriter: SupportOutput {
 
     var source: String {
         let items = payload.fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
-        let supportsPOSTRetry = payload.plan.retry == .method
-        let requirement = supportsPOSTRetry ? """
+        let bodyEncoder = payload.plan.retry == .method ? """
 
-            /// A matching POST encoder for automatic persisted query retries, or nil to retry with GET.
-            var bodyEncoder: HTTPBodyEncoder? { get }
-        """ : ""
-        let implementations = supportsPOSTRetry ? """
-
-
-        extension URLQueryEncoder {
-            \(accessLevel)var bodyEncoder: HTTPBodyEncoder? { nil }
-        }
-
-        extension DefaultURLQueryEncoder {
-            \(accessLevel)var bodyEncoder: HTTPBodyEncoder? { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
-        }
+            fileprivate var bodyEncoder: JSONBodyEncoder { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
         """ : ""
         return """
         /// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
@@ -49,11 +36,11 @@ struct URLQueryEncoderWriter: SupportOutput {
         }
 
         \(accessLevel)protocol URLQueryEncoder {
-            func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]\(requirement)
+            func encode(_ payload: GraphQLRequestPayload) throws -> [URLEncodedQueryItem]
         }
 
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types[.jsonEncoder])
+            private let jsonEncoder: \(types[.jsonEncoder])\(bodyEncoder)
 
             \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
@@ -64,7 +51,7 @@ struct URLQueryEncoderWriter: SupportOutput {
         \(items.indented(by: 2))
                 return items
             }
-        }\(implementations)
+        }
         """
     }
 }

@@ -277,8 +277,8 @@ POST requests reuse their body encoder on retry. For mutations and POST-only que
 `automaticPersistedOperations: false` to send the document immediately.
 
 With `enableGETQueries: true`, the built-in GET encoder retries with POST using the same JSON
-encoder to keep long documents out of the URL. Custom GET encoders retry with GET unless they
-provide a matching `bodyEncoder`. To override the retry method or encoder for a GET-enabled query,
+encoder to keep long documents out of the URL. Custom GET encoders retry with GET by default.
+To override the retry method or encoder for a GET-enabled query,
 pass `automaticPersistedOperations: .enabled(retryWith: .post(bodyEncoder))`.
 
 In the Swift example above, pass `.automatic()` when configuring the support output.
