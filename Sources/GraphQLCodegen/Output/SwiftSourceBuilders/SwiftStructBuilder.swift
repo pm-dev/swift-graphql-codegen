@@ -78,6 +78,11 @@ struct SwiftStructBuilder {
         }
     }
 
+    mutating func addEmptyInitializer() {
+        guard builder.isPublic else { return }
+        builder.addLine("public init() {}")
+    }
+
     mutating func addInitializerParameter(name: String, type: String, defaultValue: String?, description: String? = nil) {
         builder.addPropertyInitializerArguments(
             "\(identifier(name)): \(type)".addingDefaultValue(defaultValue),

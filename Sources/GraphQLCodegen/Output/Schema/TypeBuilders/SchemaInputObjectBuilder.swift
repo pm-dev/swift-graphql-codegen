@@ -141,6 +141,9 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
                 ),
             )
         }
+        if inputObject.ast.inputFields.isEmpty {
+            builder.addEmptyInitializer()
+        }
         return builder.build(configuration: configuration)
     }
 }
