@@ -52,7 +52,11 @@ struct SupportWriter {
                 outputs.append(HTTPBodyEncoderWriter(configuration: configuration))
                 outputs.append(URLSessionWriter(plan: plan, configuration: configuration))
                 if plan.usesGET {
-                    outputs.append(URLQueryEncoderWriter(configuration: configuration, fields: payload.fields))
+                    outputs.append(URLQueryEncoderWriter(
+                        configuration: configuration,
+                        fields: payload.fields,
+                        includeBodyEncoder: plan.retry == .method,
+                    ))
                 }
                 if plan.includesSubscriptions {
                     outputs.append(SubscriptionWriter(plan: plan, configuration: configuration))

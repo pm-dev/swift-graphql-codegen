@@ -1,20 +1,35 @@
 struct RequestPayloadWriter: SupportOutput {
     /// The same fields drive the Encodable model and the URL query items.
     struct Field {
-        let name: String
-        let type: String
-        let optional: Bool
-        let json: Bool
+        enum ValueType {
+            case string
+            case anyEncodable
+            case anyEncodableDictionary
+        }
 
-        var declaration: String {
-            "let \(name): \(type)" + (optional ? "?" : "")
+        let name: String
+        let type: ValueType
+        let optional: Bool
+
+        var bodyItem: String {
+            let value = type == .anyEncodable ? name : "AnyEncodable(\(name))"
+            return "fields[\"\(name)\"] = \(value)"
+        }
+
+        func declaration(types: SwiftTypeNames) -> String {
+            let swiftType = switch type {
+            case .string: types[.string]
+            case .anyEncodable: "AnyEncodable"
+            case .anyEncodableDictionary: "[\(types[.string]): AnyEncodable]"
+            }
+            return "let \(name): \(swiftType)" + (optional ? "?" : "")
         }
 
         func queryItem(types: SwiftTypeNames) -> String {
             let value = optional ? name : "payload.\(name)"
-            let encoded = json
-                ? "\(types[.string])(decoding: try jsonEncoder.encode(\(value)), as: \(types[.utf8]).self)"
-                : value
+            let encoded = type == .string
+                ? value
+                : "\(types[.string])(decoding: try jsonEncoder.encode(\(value)), as: \(types[.utf8]).self)"
             let append = "items.append(URLEncodedQueryItem(name: \"\(name)\", value: \(encoded)))"
             guard optional else { return append }
             return """
@@ -30,29 +45,32 @@ struct RequestPayloadWriter: SupportOutput {
     let topLevelTypeNames = [SwiftTypeIdentifier(swiftName: "GraphQLRequestPayload")]
 
     var fields: [Field] {
-        let string = types[.string]
-        var fields = [Field(name: "operationName", type: string, optional: true, json: false)]
+        var fields = [Field(name: "operationName", type: .string, optional: true)]
         if !plan.registeredOnly {
-            fields.append(Field(name: "query", type: string, optional: plan.persistence != .document, json: false))
+            fields.append(Field(name: "query", type: .string, optional: plan.persistence != .document))
         }
-        fields.append(Field(name: "variables", type: "AnyEncodable", optional: true, json: true))
-        fields.append(Field(
-            name: "extensions",
-            type: "[\(string): AnyEncodable]",
-            optional: !plan.registeredOnly,
-            json: true,
-        ))
+        fields.append(Field(name: "variables", type: .anyEncodable, optional: true))
+        fields.append(Field(name: "extensions", type: .anyEncodableDictionary, optional: !plan.registeredOnly))
         return fields
     }
 
     var source: String {
-        let declarations = fields.map { accessLevel + $0.declaration }.joined(separator: "\n")
+        let declarations = fields.map { accessLevel + $0.declaration(types: types) }.joined(separator: "\n")
+        let bodyItems = fields.map(\.bodyItem).joined(separator: "\n")
         return """
         /// The GraphQL fields to send, with persistence already applied.
         \(accessLevel)struct GraphQLRequestPayload: \(types[.encodable]) {
         \(declarations.indented())
 
         \(initializer.indented())
+
+            \(accessLevel)func encode(to encoder: \(types[.encoder])) throws {
+                // String dictionary keys preserve GraphQL parameter names under JSON key conversion.
+                var fields: [\(types[.string]): AnyEncodable] = [:]
+        \(bodyItems.indented(by: 2))
+                var container = encoder.singleValueContainer()
+                try container.encode(fields)
+            }
         }
         """
     }

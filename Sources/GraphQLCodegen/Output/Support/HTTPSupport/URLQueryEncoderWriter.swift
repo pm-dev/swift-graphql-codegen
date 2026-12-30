@@ -1,11 +1,16 @@
 struct URLQueryEncoderWriter: SupportOutput {
     let configuration: Configuration
     let fields: [RequestPayloadWriter.Field]
+    let includeBodyEncoder: Bool
     let topLevelTypeNames = ["URLEncodedQueryItem", "URLQueryEncoder", "DefaultURLQueryEncoder"]
         .map { SwiftTypeIdentifier(swiftName: $0) }
 
     var source: String {
         let items = fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
+        let bodyEncoder = includeBodyEncoder ? """
+
+            fileprivate var bodyEncoder: JSONBodyEncoder { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
+        """ : ""
         return """
         /// A name-value pair encoded using `application/x-www-form-urlencoded` rules.
         \(accessLevel)struct URLEncodedQueryItem: \(types[.sendable]) {
@@ -35,7 +40,7 @@ struct URLQueryEncoderWriter: SupportOutput {
         }
 
         \(accessLevel)struct DefaultURLQueryEncoder: URLQueryEncoder {
-            private let jsonEncoder: \(types[.jsonEncoder])
+            private let jsonEncoder: \(types[.jsonEncoder])\(bodyEncoder)
 
             \(accessLevel)init(jsonEncoder: \(types[.jsonEncoder]) = \(types[.jsonEncoder])()) {
                 self.jsonEncoder = jsonEncoder
