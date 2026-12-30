@@ -260,7 +260,8 @@ struct SwiftOutputValidationTests {
             $0.input.deprecationPolicy = .exclude
             $0.output.schema.accessLevel = .public
         }
-        #expect(source.contains("public init() {}"))
+        #expect(source.contains("public struct Filter"))
+        #expect(source.contains("public init()"))
     }
 
     @Test

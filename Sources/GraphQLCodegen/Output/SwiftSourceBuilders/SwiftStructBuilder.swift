@@ -25,6 +25,10 @@ struct SwiftStructBuilder {
         )
     }
 
+    func build(configuration: Configuration) -> [String] {
+        builder.build(configuration: configuration)
+    }
+
     mutating func addProperty(
         description: String?,
         deprecation: Deprecation?,
@@ -72,6 +76,11 @@ struct SwiftStructBuilder {
             addInitializerParameter(name: name, type: type, defaultValue: defaultValue)
             addInitializerBody(["self.\(safeName) = \(safeName)"])
         }
+    }
+
+    mutating func addEmptyInitializer() {
+        guard builder.isPublic else { return }
+        builder.addLine("public init() {}")
     }
 
     mutating func addInitializerParameter(name: String, type: String, defaultValue: String?, description: String? = nil) {
