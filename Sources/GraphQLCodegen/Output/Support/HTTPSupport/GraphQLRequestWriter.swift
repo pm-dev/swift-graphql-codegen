@@ -8,17 +8,13 @@ struct GraphQLRequestWriter: SupportOutput {
     var source: String {
         var members = [
             """
-            /// Customize headers, timeouts, or other options before sending.
-            \(accessLevel)var urlRequest: \(types[.urlRequest])
+            /// The encoded request. Use the initializer’s configure closure to customize the request before encoding.
+            \(accessLevel)let urlRequest: \(types[.urlRequest])
             \(accessLevel)let operation: Operation
             """,
         ]
-        if let retry = plan.retry {
-            members.append(
-                retry == .method
-                    ? "private let retry: (endpoint: \(types[.url]), method: Method)?"
-                    : "private let retry: HTTPBodyEncoder?",
-            )
+        if plan.retry != nil {
+            members.append("private let retry: (request: \(types[.urlRequest]), \(encoderParameter))?")
         }
         if plan.usesGET {
             members.append(method)
@@ -49,11 +45,11 @@ struct GraphQLRequestWriter: SupportOutput {
             }
         }
         members.append(contentsOf: plan.entryPoints.map(initializer))
-        if let retry = plan.retry {
-            members.append(retryRequest(retry))
+        if plan.retry != nil {
+            members.append(retryRequest)
+        }
+        if usesEncoderHelper {
             members.append(encoder)
-        } else if plan.usesRequestFactory {
-            members.append(requestFactory)
         }
         return """
         \(accessLevel)struct GraphQLRequest<Operation: GraphQLOperation> {
@@ -115,29 +111,14 @@ struct GraphQLRequestWriter: SupportOutput {
         """
     }
 
-    private var requestFactory: String {
-        """
-        private static func makeURLRequest(
-            _ payload: GraphQLRequestPayload,
-            endpoint: \(types[.url]),
-            using \(encoderParameter),
-            accept: \(types[.string])
-        ) throws -> \(types[.urlRequest]) {
-        \(makeRequest(encoding: encodePayload, accept: "accept").indented())
-            return request
-        }
-        """
+    private var usesEncoderHelper: Bool {
+        plan.retry != nil || plan.entryPoints.count > 1
     }
 
     private var get: String {
-        let endpoint = plan.retry == nil ? "" : "let endpoint = request.url,\n      "
-        let clearBody = plan.retry == .method ? """
-
-        request.httpBody = nil
-        request.setValue(nil, forHTTPHeaderField: "Content-Type")
-        """ : ""
-        return """
-        guard \(endpoint)var components = \(types[.urlComponents])(url: endpoint, resolvingAgainstBaseURL: false) else {
+        """
+        guard let endpoint = request.url,
+              var components = \(types[.urlComponents])(url: endpoint, resolvingAgainstBaseURL: false) else {
             throw \(types[.urlError])(.badURL)
         }
         let query = try queryEncoder.encode(payload).map(\\.percentEncoded).joined(separator: "&")
@@ -148,26 +129,19 @@ struct GraphQLRequestWriter: SupportOutput {
         }
         guard let encodedURL = components.url else { throw \(types[.urlError])(.badURL) }
         request.url = encodedURL
-        request.httpMethod = "GET"\(clearBody)
+        request.httpMethod = "GET"
+        request.httpBody = nil
+        request.setValue(nil, forHTTPHeaderField: "Content-Type")
         """
     }
 
-    private func makeRequest(encoding: String, accept: String) -> String {
-        """
-        var request = \(types[.urlRequest])(url: endpoint)
-        \(encoding)
-        request.setValue(\(accept), forHTTPHeaderField: "Accept")
-        """
-    }
-
-    private func retryRequest(_ retry: HTTPGenerationPlan.Retry) -> String {
-        let resetURL = retry == .method ? "\n    request.url = retry.endpoint" : ""
-        let encoder = retry == .method ? "retry.method" : postArgument("retry")
+    private var retryRequest: String {
+        let encoder = plan.usesGET ? "retry.method" : "retry.bodyEncoder"
         return """
         func persistedOperationRetry() throws -> \(types[.urlRequest])? where Operation: GraphQLSingleResponseOperation {
             guard let retry else { return nil }
             let payload = GraphQLRequestPayload(operation, mode: .hashAndDocument)
-            var request = urlRequest\(resetURL)
+            var request = retry.request
             try Self.encode(payload, using: \(encoder), into: &request)
             return request
         }
@@ -204,6 +178,8 @@ struct GraphQLRequestWriter: SupportOutput {
                 parameters.append("accept: \(types[.string]) = \"application/graphql-response+json, application/json;q=0.9\"")
             }
         }
+        let configure = "configure: (inout \(types[.urlRequest])) throws -> \(types[.void])"
+        parameters.append(shared ? configure : configure + " = { _ in }")
         return """
         \(access)init(
         \(parameters.joined(separator: ",\n").indented())
@@ -226,12 +202,19 @@ struct GraphQLRequestWriter: SupportOutput {
                 endpoint: endpoint,
                 method: \(encoder),
                 automaticPersistedOperations: \(persistence),
-                accept: accept
+                accept: accept,
+                configure: configure
             )
             """
         }
 
-        var body = ["self.operation = \(name)"]
+        let accept = entry.isSubscription ? "\"text/event-stream\"" : "accept"
+        var body = [
+            "self.operation = \(name)",
+            "var request = \(types[.urlRequest])(url: endpoint)",
+            "request.setValue(\(accept), forHTTPHeaderField: \"Accept\")",
+            "try configure(&request)",
+        ]
         var arguments = name
         if let retry = plan.retry {
             if entry.isSubscription {
@@ -239,9 +222,9 @@ struct GraphQLRequestWriter: SupportOutput {
             } else {
                 switch retry {
                 case .method:
-                    body.append("self.retry = automaticPersistedOperations.retryMethod(for: method).map { (endpoint, $0) }")
+                    body.append("self.retry = automaticPersistedOperations.retryMethod(for: method).map { (request, $0) }")
                 case .post:
-                    body.append("self.retry = automaticPersistedOperations ? bodyEncoder : nil")
+                    body.append("self.retry = automaticPersistedOperations ? (request, \(encoder)) : nil")
                 }
                 arguments += ", mode: retry == nil ? .document : .hashOnly"
             }
@@ -249,16 +232,8 @@ struct GraphQLRequestWriter: SupportOutput {
             arguments += ", useRegisteredOperation: useRegisteredOperation"
         }
         body.append("let payload = GraphQLRequestPayload(\(arguments))")
-        let accept = entry.isSubscription ? "\"text/event-stream\"" : "accept"
-        if plan.usesRequestFactory {
-            body.append("""
-            self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: \(encoder), accept: \(accept))
-            """)
-        } else {
-            let encoding = plan.retry == nil ? encodePayload : "try Self.encode(payload, using: \(encoder), into: &request)"
-            body.append(makeRequest(encoding: encoding, accept: accept))
-            body.append("self.urlRequest = request")
-        }
+        body.append(usesEncoderHelper ? "try Self.encode(payload, using: \(encoder), into: &request)" : encodePayload)
+        body.append("self.urlRequest = request")
         return body.joined(separator: "\n")
     }
 }

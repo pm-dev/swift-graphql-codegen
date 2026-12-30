@@ -757,11 +757,11 @@ extension URLSession {
 }
 
 public struct GraphQLRequest<Operation: GraphQLOperation> {
-    /// Customize headers, timeouts, or other options before sending.
-    public var urlRequest: URLRequest
+    /// The encoded request. Use the initializer’s configure closure to customize the request before encoding.
+    public let urlRequest: URLRequest
     public let operation: Operation
 
-    private let retry: (endpoint: URL, method: Method)?
+    private let retry: (request: URLRequest, method: Method)?
 
     public enum Method {
         case get(URLQueryEncoder = DefaultURLQueryEncoder())
@@ -795,14 +795,16 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         method: Method = .get(),
         automaticPersistedOperations: AutomaticPersistedOperations = .enabled(),
-        accept: String = "application/graphql-response+json, application/json;q=0.9"
+        accept: String = "application/graphql-response+json, application/json;q=0.9",
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLQuery {
         try self.init(
             singleResponse: query,
             endpoint: endpoint,
             method: method,
             automaticPersistedOperations: automaticPersistedOperations,
-            accept: accept
+            accept: accept,
+            configure: configure
         )
     }
 
@@ -811,14 +813,16 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
         automaticPersistedOperations: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9"
+        accept: String = "application/graphql-response+json, application/json;q=0.9",
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLMutation {
         try self.init(
             singleResponse: operation,
             endpoint: endpoint,
             method: .post(bodyEncoder),
             automaticPersistedOperations: automaticPersistedOperations ? .enabled() : .disabled,
-            accept: accept
+            accept: accept,
+            configure: configure
         )
     }
 
@@ -827,36 +831,39 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         method: Method,
         automaticPersistedOperations: AutomaticPersistedOperations,
-        accept: String
+        accept: String,
+        configure: (inout URLRequest) throws -> Void
     ) throws where Operation: GraphQLSingleResponseOperation {
         self.operation = singleResponse
-        self.retry = automaticPersistedOperations.retryMethod(for: method).map { (endpoint, $0) }
-        let payload = GraphQLRequestPayload(singleResponse, mode: retry == nil ? .document : .hashOnly)
         var request = URLRequest(url: endpoint)
-        try Self.encode(payload, using: method, into: &request)
         request.setValue(accept, forHTTPHeaderField: "Accept")
+        try configure(&request)
+        self.retry = automaticPersistedOperations.retryMethod(for: method).map { (request, $0) }
+        let payload = GraphQLRequestPayload(singleResponse, mode: retry == nil ? .document : .hashOnly)
+        try Self.encode(payload, using: method, into: &request)
         self.urlRequest = request
     }
 
     public init(
         subscription: Operation,
         endpoint: URL,
-        method: Method = .get()
+        method: Method = .get(),
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLSubscription {
         self.operation = subscription
+        var request = URLRequest(url: endpoint)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        try configure(&request)
         self.retry = nil
         let payload = GraphQLRequestPayload(subscription)
-        var request = URLRequest(url: endpoint)
         try Self.encode(payload, using: method, into: &request)
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         self.urlRequest = request
     }
 
     func persistedOperationRetry() throws -> URLRequest? where Operation: GraphQLSingleResponseOperation {
         guard let retry else { return nil }
         let payload = GraphQLRequestPayload(operation, mode: .hashAndDocument)
-        var request = urlRequest
-        request.url = retry.endpoint
+        var request = retry.request
         try Self.encode(payload, using: retry.method, into: &request)
         return request
     }

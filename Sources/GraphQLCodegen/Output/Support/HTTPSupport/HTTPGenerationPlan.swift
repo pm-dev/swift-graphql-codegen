@@ -87,7 +87,6 @@ struct HTTPGenerationPlan: Sendable {
     let requiresResponseDecodingContext: Bool
 
     var usesGET: Bool { entryPoints.contains(where: \.usesMethod) }
-    var usesRequestFactory: Bool { retry == nil && entryPoints.count > 1 }
     var includesSubscriptions: Bool { kinds.contains(.subscription) }
     var includesSingleResponses: Bool { kinds.contains(.query) || kinds.contains(.mutation) }
 

@@ -721,8 +721,8 @@ extension URLSession {
 }
 
 public struct GraphQLRequest<Operation: GraphQLOperation> {
-    /// Customize headers, timeouts, or other options before sending.
-    public var urlRequest: URLRequest
+    /// The encoded request. Use the initializer’s configure closure to customize the request before encoding.
+    public let urlRequest: URLRequest
     public let operation: Operation
 
     public enum Method {
@@ -735,11 +735,16 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         method: Method = .get(),
         useRegisteredOperation: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9"
+        accept: String = "application/graphql-response+json, application/json;q=0.9",
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLQuery {
         self.operation = query
+        var request = URLRequest(url: endpoint)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        try configure(&request)
         let payload = GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation)
-        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: method, accept: accept)
+        try Self.encode(payload, using: method, into: &request)
+        self.urlRequest = request
     }
 
     public init(
@@ -747,34 +752,43 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
         useRegisteredOperation: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9"
+        accept: String = "application/graphql-response+json, application/json;q=0.9",
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLMutation {
         self.operation = operation
+        var request = URLRequest(url: endpoint)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        try configure(&request)
         let payload = GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation)
-        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: .post(bodyEncoder), accept: accept)
+        try Self.encode(payload, using: .post(bodyEncoder), into: &request)
+        self.urlRequest = request
     }
 
     public init(
         subscription: Operation,
         endpoint: URL,
         method: Method = .get(),
-        useRegisteredOperation: Bool = true
+        useRegisteredOperation: Bool = true,
+        configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLSubscription {
         self.operation = subscription
+        var request = URLRequest(url: endpoint)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        try configure(&request)
         let payload = GraphQLRequestPayload(subscription, useRegisteredOperation: useRegisteredOperation)
-        self.urlRequest = try Self.makeURLRequest(payload, endpoint: endpoint, using: method, accept: "text/event-stream")
+        try Self.encode(payload, using: method, into: &request)
+        self.urlRequest = request
     }
 
-    private static func makeURLRequest(
+    private static func encode(
         _ payload: GraphQLRequestPayload,
-        endpoint: URL,
         using method: Method,
-        accept: String
-    ) throws -> URLRequest {
-        var request = URLRequest(url: endpoint)
+        into request: inout URLRequest
+    ) throws {
         switch method {
         case .get(let queryEncoder):
-            guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+            guard let endpoint = request.url,
+                  var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
                 throw URLError(.badURL)
             }
             let query = try queryEncoder.encode(payload).map(\.percentEncoded).joined(separator: "&")
@@ -786,13 +800,13 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
             guard let encodedURL = components.url else { throw URLError(.badURL) }
             request.url = encodedURL
             request.httpMethod = "GET"
+            request.httpBody = nil
+            request.setValue(nil, forHTTPHeaderField: "Content-Type")
         case .post(let bodyEncoder):
             request.httpMethod = "POST"
             request.httpBody = try bodyEncoder.encode(payload)
             request.setValue(bodyEncoder.contentType, forHTTPHeaderField: "Content-Type")
         }
-        request.setValue(accept, forHTTPHeaderField: "Accept")
-        return request
     }
 
     /// Decodes a full GraphQL response, including any errors and extensions.
