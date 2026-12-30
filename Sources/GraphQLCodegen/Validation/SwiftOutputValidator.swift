@@ -11,6 +11,7 @@ struct SwiftOutputValidator {
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
+    private let externalScalarNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
     private var reservedNames: Set<String>
 
@@ -27,7 +28,8 @@ struct SwiftOutputValidator {
             + documentsWriter.topLevelDeclarations
             + schemaWriter.topLevelDeclarations
         self.schemaTypeNames = Set(schemaWriter.topLevelDeclarations.map(\.name))
-        self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
+        self.externalScalarNames = schemaWriter.externalScalarNames
+        self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped)).union(externalScalarNames.map(\.unescaped))
     }
 
     mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
@@ -40,6 +42,12 @@ struct SwiftOutputValidator {
     private func validateTopLevelDeclarations() throws {
         var declarationByTypeName: [SwiftTypeIdentifier: GeneratedTypeDeclaration] = [:]
         for declaration in topLevelDeclarations {
+            if externalScalarNames.contains(declaration.name) {
+                throw Codegen.Error(description: """
+                \(declaration.origin) shadows the mapped scalar '\(declaration.name.source)'.
+                Rename the conflicting definition or use a different Swift type for the scalar.
+                """)
+            }
             if let conflictingDeclaration = declarationByTypeName[declaration.name] {
                 throw conflictingTopLevelDeclarationsError(
                     declaration,
@@ -304,7 +312,7 @@ struct SwiftOutputValidator {
         case .scalar(let typeName, let isEnum):
             let typeName = SwiftTypeIdentifier(swiftName: typeName)
             var references: Set<SwiftTypeIdentifier> = []
-            if schemaTypeNames.contains(typeName) {
+            if requiresUnqualifiedReference(typeName) {
                 references.insert(typeName)
             }
             if isEnum {
@@ -320,7 +328,11 @@ struct SwiftOutputValidator {
 
     private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
         let name = SwiftTypeIdentifier(swiftName: type.namedType)
-        return schemaTypeNames.contains(name) ? [name] : []
+        return requiresUnqualifiedReference(name) ? [name] : []
+    }
+
+    private func requiresUnqualifiedReference(_ name: SwiftTypeIdentifier) -> Bool {
+        schemaTypeNames.contains(name) || externalScalarNames.contains(name)
     }
 
     private func conflictingTopLevelDeclarationsError(

@@ -109,6 +109,10 @@ Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
 Mapping `Double` to `.scalar(typeName: "Double")` uses Swift's type directly.
 Codegen automatically qualifies same-name Foundation mappings such as `Foundation.Date`.
 
+If you supply your own `UserID` type and map the `UserID` scalar to it without a module,
+codegen needs to refer to it by its unqualified name. If a generated type hides it,
+rename the conflicting fragment or use a field alias to change the nested type name.
+
 ## Access levels and HTTP support
 
 ### Public declarations expose internal types

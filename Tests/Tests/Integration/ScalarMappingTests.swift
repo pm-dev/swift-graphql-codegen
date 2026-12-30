@@ -3,6 +3,39 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
+    func rejectsShadowedExternalScalarTypes() async {
+        let schema = "scalar UserID type Query { id: UserID! viewer: Query! }"
+        await expectCodegenError(containing: ["UserID", "userID", "shadows"]) {
+            try await CodegenFixture.generate(document: "query Viewer { id userID: viewer { id } }", schema: schema) {
+                $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "UserID")
+            }
+        }
+        await expectCodegenError(containing: ["UserID", "Fragment", "shadows"]) {
+            try await CodegenFixture.generate(
+                document: "query Viewer { ...UserID } fragment UserID on Query { id }",
+                schema: schema,
+            ) {
+                $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "UserID")
+            }
+        }
+    }
+
+    @Test
+    func decodesExternalScalarHiddenByAProperty() async throws {
+        let fields = try await CodegenFixture.generate(
+            document: """
+            query Viewer($show: Boolean!) { UserID: id ...Details @include(if: $show) }
+            fragment Details on Query { id }
+            """,
+            schema: "scalar UserID type Query { id: UserID! }",
+        ) {
+            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "UserID")
+        }
+        #expect(fields.contains("typealias __Decoded_UserID = UserID"))
+        #expect(!fields.contains("Swift.UserID"))
+    }
+
+    @Test
     func scalarUsageKeepsGraphQLNames() async throws {
         let schema = "enum Bool { YES NO } type Query { flag: Boolean! choice: Bool! }"
         let output = try await CodegenFixture.generate(

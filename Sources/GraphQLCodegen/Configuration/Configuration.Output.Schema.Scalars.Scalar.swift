@@ -13,14 +13,21 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
-        func passesThroughSwiftType(named name: String) -> Bool {
+        enum Representation {
+            case alias
+            case swiftType
+            case externalType
+        }
+
+        func representation(for name: String) -> Representation {
             if let module {
-                return module.name == "Swift" && typeName == name
+                return module.name == "Swift" && typeName == name ? .swiftType : .alias
             }
-            if typeName == name {
-                return StandardLibraryType(rawValue: name)?.module != "Foundation"
+            guard typeName == name else {
+                return typeName[...].withoutSwiftModulePrefix == name ? .swiftType : .alias
             }
-            return typeName[...].withoutSwiftModulePrefix == name
+            guard let type = StandardLibraryType(rawValue: name) else { return .externalType }
+            return type.module == "Swift" ? .swiftType : .alias
         }
 
         func qualifiedTypeName(for scalarName: String, using types: SwiftTypeNames) -> String {

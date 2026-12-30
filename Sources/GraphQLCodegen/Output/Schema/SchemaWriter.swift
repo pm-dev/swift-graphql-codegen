@@ -17,18 +17,22 @@ struct SchemaWriter {
 
     let typePlans: [TypePlan]
     let passThroughScalars: [String: String]
+    let externalScalarNames: Set<SwiftTypeIdentifier>
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
         var passThroughScalars: [String: String] = [:]
+        var externalScalarNames: Set<SwiftTypeIdentifier> = []
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                if let mapping = scalars.scalarMapping[name], mapping.passesThroughSwiftType(named: name) {
-                    passThroughScalars[name] = mapping.typeName
-                    return nil
+                guard let mapping = scalars.scalarMapping[name] else { return .scalar(scalar) }
+                switch mapping.representation(for: name) {
+                case .alias: return .scalar(scalar)
+                case .swiftType: passThroughScalars[name] = mapping.typeName
+                case .externalType: externalScalarNames.insert(SwiftTypeIdentifier(swiftName: name))
                 }
-                return .scalar(scalar)
+                return nil
             }
             if let `enum` = schema.typeCache.enums[name] {
                 return `enum`.ast.isSystemType ? nil : .enum(`enum`)
@@ -36,6 +40,7 @@ struct SchemaWriter {
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
         self.passThroughScalars = passThroughScalars
+        self.externalScalarNames = externalScalarNames
         self.topLevelDeclarations = typePlans.map { type in
             GeneratedTypeDeclaration(
                 name: SwiftTypeIdentifier(swiftName: type.name),
