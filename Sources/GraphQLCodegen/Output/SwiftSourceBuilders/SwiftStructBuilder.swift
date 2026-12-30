@@ -9,7 +9,8 @@ struct SwiftStructBuilder {
     }
 
     private(set) var builder: SwiftTypeBuilder
-    private var initializerLocals: Set<String> = ["self"]
+
+    private var initializerLocals: Set = ["self"]
 
     init(
         description: String?,
