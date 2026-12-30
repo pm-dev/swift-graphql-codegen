@@ -12,7 +12,6 @@ import {
   NoDeprecatedCustomRule,
   stripIgnoredCharacters,
 } from 'graphql';
-import './abort-controller.js';
 
 function execute(operation) {
   try {

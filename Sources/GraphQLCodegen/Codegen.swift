@@ -71,14 +71,8 @@ public struct Codegen: Sendable {
             schemaJSON: loadedSchema.schemaJSON,
         ).validate()
 
-        try DocumentsValidator(
-            schemaJSON: loadedSchema.schemaJSON,
-            documents: documents,
-            graphQLJS: graphQLJS,
-        ).validate()
-
         let resolvedDocuments = try DocumentsResolver(
-            schema: loadedSchema.schema,
+            loadedSchema: loadedSchema,
             documents: documents,
             graphQLJS: graphQLJS,
             fragmentMasking: configuration.output.documents.fragmentMasking,

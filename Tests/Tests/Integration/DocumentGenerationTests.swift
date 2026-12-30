@@ -212,17 +212,20 @@ struct DocumentGenerationTests {
     @Test
     func checksSharedFragmentVariablesForEachOperation() async throws {
         let fixture = try CodegenFixture(
-            schema: "type Query { value: String! }",
+            schema: """
+            type Query { result: Result! }
+            union Result = User | Post
+            type User { name: String! }
+            type Post { id: ID! }
+            """,
             documents: [
                 "Queries.graphql": """
-                query First($show: Boolean!) { ...Details }
-                query Second { ...Details }
+                query First($show: Boolean!) { result { ...Details } }
+                query Second { result { ...Details } }
                 """,
                 "Details.graphql": """
                 # Shared by both operations.
-                fragment Details on Query {
-                  value @include(if: $show)
-                }
+                fragment Details on Result { ... on User { name @include(if: $show) } }
                 """,
             ],
         )
@@ -232,7 +235,7 @@ struct DocumentGenerationTests {
             containing: [
                 "Operation: Second",
                 "Variable \"$show\" is not defined",
-                "Details.graphql:3:22",
+                "Details.graphql:2:62",
                 "Queries.graphql:2:1",
             ],
         ) {
