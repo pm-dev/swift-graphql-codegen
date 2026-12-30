@@ -1,13 +1,13 @@
 struct URLQueryEncoderWriter: SupportOutput {
-    let payload: RequestPayloadWriter
+    let configuration: Configuration
+    let fields: [RequestPayloadWriter.Field]
+    let includeBodyEncoder: Bool
     let topLevelTypeNames = ["URLEncodedQueryItem", "URLQueryEncoder", "DefaultURLQueryEncoder"]
         .map { SwiftTypeIdentifier(swiftName: $0) }
 
-    var configuration: Configuration { payload.configuration }
-
     var source: String {
-        let items = payload.fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
-        let bodyEncoder = payload.plan.retry == .method ? """
+        let items = fields.map { $0.queryItem(types: types) }.joined(separator: "\n")
+        let bodyEncoder = includeBodyEncoder ? """
 
             fileprivate var bodyEncoder: JSONBodyEncoder { JSONBodyEncoder(jsonEncoder: jsonEncoder) }
         """ : ""
