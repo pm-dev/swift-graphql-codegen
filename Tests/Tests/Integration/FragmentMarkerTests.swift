@@ -86,24 +86,19 @@ struct FragmentMarkerTests {
                 query Search {
                   result { __matchesNamed: __typename # 🌙
                     ...Label }
+                  overlap: result { __typename ...Kind }
                 }
                 query Viewer { user { ...Label } }
                 """,
                 "Label.graphql": "fragment Label on Named { name }",
+                "Kind.graphql": "fragment Kind on Named { __typename }",
             ],
         )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let codegen = Codegen(.configuration(
-            input: .input(schemaSource: .SDLSchemaFile(fixture.schemaURL), documentDirectories: [fixture.operationsDirectory]),
-            output: .output(
-                schema: .schema(directory: fixture.schemaTypesDirectory),
-                documents: .documents(operations: .operations(minifyDocument: minified)),
-                support: .support(directory: fixture.directory),
-            ),
-        ))
-        try await codegen.run()
+        var configuration = fixture.configuration
+        configuration.output.documents.operations.minifyDocument = minified
         let url = fixture.directory.appending(path: "manifest.json")
-        try await codegen.generatePersistedOperationManifestFile(at: url)
+        try await Codegen(configuration).generatePersistedOperationManifestFile(at: url)
         let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: url))
         let search = try #require(manifest.operations.first { $0.name == "Search" })
         let viewer = try #require(manifest.operations.first { $0.name == "Viewer" })
@@ -111,8 +106,16 @@ struct FragmentMarkerTests {
         #expect(search.body.contains(minified ? "__matchesNamed_2:__typename" : "__matchesNamed_2: __typename"))
         #expect(search.body.contains("🌙") == !minified)
         #expect(search.id == SHA256.hash(data: Data(search.body.utf8)).map { String(format: "%02x", $0) }.joined())
-        let source = try String(contentsOf: fixture.operationsDirectory.appending(path: "Search.graphql.swift"), encoding: .utf8)
-        #expect(source.contains(search.body.replacingOccurrences(of: "\n", with: "\n    ")))
-        #expect(source.contains("container.contains(.__matchesNamed_2)"))
+
+        let document = search.body.replacingOccurrences(of: "\n", with: "\n    ")
+        let sourceURL = fixture.operationsDirectory.appending(path: "Search.graphql.swift")
+        for mode in [Configuration.Output.Documents.FragmentMode.masked, .unmasked, .mergedOnly] {
+            configuration.output.documents.fragmentMode = mode
+            try await Codegen(configuration).run()
+            let source = try String(contentsOf: sourceURL, encoding: .utf8)
+            #expect(source.contains(document))
+            #expect(source.contains("container.contains(.__matchesNamed_2)"))
+            #expect(source.contains("func fragment(_: Label.Key)") == (mode != .mergedOnly))
+        }
     }
 }

@@ -1,15 +1,15 @@
 import OrderedCollections
 
-/// Expand a validated, acyclic fragment graph once per definition. Keep spread entries
-/// alongside their fields so callers can distinguish selection from field presence.
+/// Expand a validated, acyclic fragment graph once per definition. Only projections
+/// need to distinguish selection of a spread from the presence of its fields.
 struct FragmentExpansion {
     let fragments: [String: ResolvedFragment]
-    let fragmentMasking: Bool
+    let fragmentMode: Configuration.Output.Documents.FragmentMode
 
     private var expanded: [String: ResolvedSelectionSet] = [:]
 
-    init(fragments: [String: ResolvedFragment], fragmentMasking: Bool) {
-        self.fragmentMasking = fragmentMasking
+    init(fragments: [String: ResolvedFragment], fragmentMode: Configuration.Output.Documents.FragmentMode) {
+        self.fragmentMode = fragmentMode
         self.fragments = fragments
     }
 
@@ -25,7 +25,7 @@ struct FragmentExpansion {
 
     mutating func resolve(_ selections: ResolvedSelectionSet) throws -> ResolvedSelectionSet {
         let merged = try expand(selections)
-        guard fragmentMasking else { return merged }
+        guard fragmentMode == .masked else { return merged }
         return merged.maskingFields(direct: selections)
     }
 
@@ -38,9 +38,13 @@ struct FragmentExpansion {
                 field.type = try field.type.mappingSelectionSets { try expand($0) }
                 try result.addSelection(.field(field, condition: condition), responseKey: key)
             case .fragmentSpread(let name, let condition):
-                try result.addSelection(selection, responseKey: key)
+                if fragmentMode.generatesProjections {
+                    try result.addSelection(selection, responseKey: key)
+                }
                 guard condition != .never else { continue }
-                for (responseKey, child) in try resolve(name).scoped(to: name) {
+                let fields = try resolve(name)
+                let children = fragmentMode.generatesProjections ? fields.scoped(to: name) : fields
+                for (responseKey, child) in children {
                     try result.addSelection(child.conditioned(by: condition), responseKey: responseKey)
                 }
             }

@@ -10,7 +10,7 @@ struct DocumentsResolver {
     let loadedSchema: LoadedSchema
     let documents: Documents
     let graphQLJS: GraphQLJS
-    let fragmentMasking: Bool
+    let fragmentMode: Configuration.Output.Documents.FragmentMode
     let minifyDocument: Bool
 
     private var schema: Schema { loadedSchema.schema }
@@ -77,7 +77,7 @@ struct DocumentsResolver {
         resolvedFragments: [String: ResolvedFragment],
         reserving reserved: Set<String>,
     ) throws -> [ResolvedDocument] {
-        var expansion = FragmentExpansion(fragments: resolvedFragments, fragmentMasking: fragmentMasking)
+        var expansion = FragmentExpansion(fragments: resolvedFragments, fragmentMode: fragmentMode)
         var resolvedDocuments: [ResolvedDocument] = []
         for document in documents.documents {
             var resolvedDefinitions: [ResolvedDefinition] = []
@@ -92,22 +92,23 @@ struct DocumentsResolver {
                         documents: documents,
                         markers: markers,
                     ).resolve()
-                    let merged = try expansion.resolve(selectionSet)
-                    // An unconditional sibling can satisfy the same response key without
-                    // satisfying a directive inside a separately decoded fragment.
-                    var variables = directiveVariableNames(in: merged)
+                    // Keep the persisted document independent of Swift fragment projections.
                     let source = FragmentMarkers.applying(
-                        markers.insertions(for: merged),
+                        markers.insertions(for: selectionSet),
                         to: operation.sourceText,
                         startingAt: operation.ast.loc.start,
                     )
+                    let merged = try expansion.resolve(selectionSet)
+                    var variables = directiveVariableNames(in: merged)
                     let fragments = try operation.fragments.map { fragment in
                         let name = fragment.ast.name.value
                         guard let resolved = resolvedFragments[name] else {
                             throw Codegen.Error(description: "Unable to resolve fragment \(name)")
                         }
-                        // The operation already lists every transitive fragment once.
-                        variables.formUnion(directiveVariableNames(in: resolved.resolvedSelectionSet))
+                        // A standalone fragment can still need a directive that a merged field no longer uses.
+                        if fragmentMode.generatesProjections {
+                            variables.formUnion(directiveVariableNames(in: resolved.resolvedSelectionSet))
+                        }
                         return resolved.sourceText
                     }
                     // Each definition ends in a closing brace, so minified
@@ -124,7 +125,7 @@ struct DocumentsResolver {
                         ),
                     )
                 case .fragment(let name):
-                    guard let fragment = resolvedFragments[name] else { continue }
+                    guard fragmentMode.generatesProjections, let fragment = resolvedFragments[name] else { continue }
                     resolvedDefinitions.append(.fragment(try ResolvedFragment(
                         fragment: fragment.fragment,
                         sourceText: fragment.sourceText,

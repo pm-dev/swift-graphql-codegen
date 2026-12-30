@@ -105,7 +105,7 @@ struct ExecutableConfigurationFile: Decodable, Sendable {
             let includeHeader: Bool?
             let importedModules: [String]?
             let operations: Operations?
-            let fragmentMasking: Bool?
+            let fragmentMode: String?
             let modelConformances: [String]?
             let accessLevel: String?
         }
