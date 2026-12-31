@@ -35,7 +35,29 @@ query Hero($episode: Episode!) {
 }
 ```
 
-Pass an `Episode` to the generated `HeroQuery` initializer. When the query succeeds,
+Here’s the part of the generated `HeroQuery` that defines the variables and response.
+The query asks for just `id` and `name`, so those are the only fields on `Hero`.
+
+```swift
+struct HeroQuery: GraphQLQuery {
+    // …
+
+    struct Variables: Encodable, Sendable {
+        let episode: Episode
+    }
+
+    struct Data: Codable, Sendable, Hashable {
+        let hero: Hero
+
+        struct Hero: Codable, Sendable, Hashable {
+            let id: ID
+            let name: String
+        }
+    }
+}
+```
+
+To run the query, pass an `Episode` directly to `HeroQuery`. When the request succeeds,
 `result.data` contains a `HeroQuery.Data` value. Calling `fetchHero()` prints `2001 R2-D2`.
 
 ```swift
