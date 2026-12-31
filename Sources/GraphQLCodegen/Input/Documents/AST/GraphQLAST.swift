@@ -37,7 +37,7 @@ enum GraphQLAST {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
+            switch try GraphQLAST.decodeKind(Kind.self, from: decoder) {
             case .OperationDefinition: self = try .operation(container.decode(OperationDefinition.self))
             case .FragmentDefinition: self = try .fragment(container.decode(FragmentDefinition.self))
             }
@@ -101,7 +101,7 @@ enum GraphQLAST {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
+            switch try GraphQLAST.decodeKind(Kind.self, from: decoder) {
             case .Field: self = try .field(container.decode(Field.self))
             case .FragmentSpread: self = try .fragmentSpread(container.decode(FragmentSpread.self))
             case .InlineFragment: self = try .inlineFragment(container.decode(InlineFragment.self))
@@ -175,7 +175,7 @@ enum GraphQLAST {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
+            switch try GraphQLAST.decodeKind(Kind.self, from: decoder) {
             case .Variable: self = try .variable(container.decode(Variable.self))
             case .IntValue: self = try .int(container.decode(IntValue.self))
             case .FloatValue: self = try .float(container.decode(FloatValue.self))
@@ -261,7 +261,7 @@ enum GraphQLAST {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
+            switch try GraphQLAST.decodeKind(Kind.self, from: decoder) {
             case .NamedType: self = try .named(container.decode(NamedType.self))
             case .ListType: self = try .list(container.decode(ListType.self))
             case .NonNullType: self = try .nonNull(container.decode(NonNullType.self))
@@ -302,7 +302,7 @@ enum GraphQLAST {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
-            switch try decoder.container(keyedBy: KindCodingKey.self).decode(Kind.self, forKey: .kind) {
+            switch try GraphQLAST.decodeKind(Kind.self, from: decoder) {
             case .NamedType: self = try .named(container.decode(NamedType.self))
             case .ListType: self = try .list(container.decode(ListType.self))
             }
@@ -311,5 +311,10 @@ enum GraphQLAST {
 
     private enum KindCodingKey: String, CodingKey {
         case kind
+    }
+
+    private static func decodeKind<Kind: Decodable>(_ type: Kind.Type, from decoder: Decoder) throws -> Kind {
+        let container = try decoder.container(keyedBy: KindCodingKey.self)
+        return try container.decode(type, forKey: .kind)
     }
 }

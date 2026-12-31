@@ -54,7 +54,8 @@ struct SwiftStructBuilder {
             builder.addDeprecation(deprecation.reason)
         }
         let access = builder.isPublic ? "public " : ""
-        var declarationLine = "\(access)\(isStatic ? "static " : "")\(creator) \(safeName)"
+        let staticModifier = isStatic ? "static " : ""
+        var declarationLine = "\(access)\(staticModifier)\(creator) \(safeName)"
         switch value {
         case .computed(let value, type: let type):
             if value.contains("\n") {
@@ -96,8 +97,9 @@ struct SwiftStructBuilder {
         initializerLocals.insert(local)
         let localIdentifier = identifier(local)
         let binding = local == name ? localIdentifier : "\(argumentLabel(name)) \(localIdentifier)"
+        let parameter = "\(binding): \(type)"
         builder.addPropertyInitializerArguments(
-            "\(binding): \(type)".addingDefaultValue(defaultValue),
+            parameter.addingDefaultValue(defaultValue),
             name: local,
             description: description,
         )

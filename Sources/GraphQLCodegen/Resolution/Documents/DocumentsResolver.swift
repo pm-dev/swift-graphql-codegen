@@ -108,17 +108,16 @@ struct DocumentsResolver {
                     }
                     // Each definition ends in a closing brace, so minified
                     // fragments need no separator and can be reused verbatim.
-                    let text = try ([documentSource(source)] + fragments).joined(separator: minifyDocument ? "" : "\n")
-                    resolvedDefinitions.append(
-                        .operation(
-                            ResolvedOperation(
-                                operation: operation,
-                                documentText: text,
-                                resolvedSelectionSet: merged.planningCases(),
-                                directiveVariableNames: merged.directiveVariableNames,
-                            ),
-                        ),
+                    let operationText = try documentSource(source)
+                    let definitions = [operationText] + fragments
+                    let text = definitions.joined(separator: minifyDocument ? "" : "\n")
+                    let resolvedOperation = ResolvedOperation(
+                        operation: operation,
+                        documentText: text,
+                        resolvedSelectionSet: merged.planningCases(),
+                        directiveVariableNames: merged.directiveVariableNames,
                     )
+                    resolvedDefinitions.append(.operation(resolvedOperation))
                 case .fragment(let name):
                     guard fragmentMode.generatesProjections, let fragment = resolvedFragments[name] else { continue }
                     resolvedDefinitions.append(.fragment(fragment))
@@ -186,7 +185,8 @@ struct DocumentsResolver {
             case .ENUM(let `enum`): usedTypes.insert(`enum`.ast.name)
             case .INPUT_OBJECT(let inputObject):
                 guard usedTypes.insert(inputObject.ast.name).inserted else { continue }
-                try inputTypes.append(contentsOf: inputObject.ast.inputFields.map { try schema.inputType($0) })
+                let fieldTypes = try inputObject.ast.inputFields.map(schema.inputType)
+                inputTypes.append(contentsOf: fieldTypes)
             case .LIST(let innerType): inputTypes.append(innerType)
             }
         }

@@ -1,7 +1,8 @@
 extension SelectionCondition {
     static func decodeDirectiveVariables(_ names: Set<String>) -> [String] {
         names.sorted().map { name in
-            "let __directive_\(name) = try decoder.graphQLDirectiveVariable(\(SwiftSource(value: name).singleLineStringLiteral))"
+            let key = SwiftSource(value: name).singleLineStringLiteral
+            return "let __directive_\(name) = try decoder.graphQLDirectiveVariable(\(key))"
         }
     }
 

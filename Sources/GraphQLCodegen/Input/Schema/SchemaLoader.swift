@@ -13,15 +13,14 @@ struct SchemaLoader {
     func load() async throws -> LoadedSchema {
         let introspection = try await loadIntrospection()
         let projectedSchema = introspection.schema.applying(configuration.input.deprecationPolicy)
-        return LoadedSchema(
-            schema: Schema(
-                queryTypeRef: projectedSchema.queryType,
-                mutationTypeRef: projectedSchema.mutationType,
-                subscriptionTypeRef: projectedSchema.subscriptionType,
-                typeCache: TypeCache(TypeASTCache(projectedSchema)),
-            ),
-            schemaJSON: introspection.schemaJSON,
+        let astCache = TypeASTCache(projectedSchema)
+        let schema = Schema(
+            queryTypeRef: projectedSchema.queryType,
+            mutationTypeRef: projectedSchema.mutationType,
+            subscriptionTypeRef: projectedSchema.subscriptionType,
+            typeCache: TypeCache(astCache),
         )
+        return LoadedSchema(schema: schema, schemaJSON: introspection.schemaJSON)
     }
 
     private func loadIntrospection() async throws -> LoadedIntrospection {
@@ -69,8 +68,9 @@ struct SchemaLoader {
         } else {
             schemaData = data
         }
+        let introspection = try JSONDecoder().decode(IntrospectionDocument.self, from: schemaData)
         return try LoadedIntrospection(
-            schema: JSONDecoder().decode(IntrospectionDocument.self, from: schemaData).__schema,
+            schema: introspection.__schema,
             schemaJSON: decodeUTF8(schemaData, source: source),
         )
     }
@@ -78,11 +78,8 @@ struct SchemaLoader {
     private func loadSchemaFromSDLFile(_ schemaFile: URL) throws -> LoadedIntrospection {
         let source = try GraphQLSource(contentsOf: schemaFile)
         let jsonSchema = try source.parse(graphQLJS.convertSDLSchema)
-        let __schema = try JSONDecoder().decode(IntrospectionDocument.self, from: jsonSchema.data).__schema
-        return LoadedIntrospection(
-            schema: __schema,
-            schemaJSON: jsonSchema.text,
-        )
+        let introspection = try JSONDecoder().decode(IntrospectionDocument.self, from: jsonSchema.data)
+        return LoadedIntrospection(schema: introspection.__schema, schemaJSON: jsonSchema.text)
     }
 
     private func decodeUTF8(_ data: Data, source: URL) throws -> String {

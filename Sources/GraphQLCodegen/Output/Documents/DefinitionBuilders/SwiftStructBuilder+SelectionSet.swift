@@ -131,7 +131,8 @@ extension SwiftStructBuilder {
     ) {
         let types = configuration.output.typeNames
         let binding = hasKeys ? "let container" : "_"
-        var initializerBody = ["\(binding) = try decoder.container(keyedBy: \(SwiftTypeIdentifier.codingKeys.source).self)"]
+        let codingKeys = SwiftTypeIdentifier.codingKeys.source
+        var initializerBody = ["\(binding) = try decoder.container(keyedBy: \(codingKeys).self)"]
         let decodingTypes = types.shadowing(properties.names)
         if preserveMarkers {
             for key in properties.markerKeys {

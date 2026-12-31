@@ -17,9 +17,12 @@ extension Configuration.Output.Schema.Enums {
             switch to {
             case .lowerCamel:
                 guard let first = words.first else { return "" }
-                return first.lowercased() + words.dropFirst().map { word in
-                    word.prefix(1).uppercased() + word.dropFirst().lowercased()
-                }.joined()
+                var result = first.lowercased()
+                for word in words.dropFirst() {
+                    result += word.prefix(1).uppercased()
+                    result += word.dropFirst().lowercased()
+                }
+                return result
             case .macro:
                 return words.map { $0.uppercased() }.joined(separator: "_")
             }

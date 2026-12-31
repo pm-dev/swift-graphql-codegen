@@ -86,12 +86,11 @@ struct GraphQLJS {
         schemaJSON: String,
         excludeDeprecated: Bool,
     ) throws -> Data {
-        try Data(
-            stringResult(
-                function: "findDeprecatedUsages",
-                arguments: [sourceTexts, schemaJSON, excludeDeprecated],
-            ).utf8,
+        let issues = try stringResult(
+            function: "findDeprecatedUsages",
+            arguments: [sourceTexts, schemaJSON, excludeDeprecated],
         )
+        return Data(issues.utf8)
     }
 
     func parse(_ sourceText: String) throws -> GraphQLAST.Document {

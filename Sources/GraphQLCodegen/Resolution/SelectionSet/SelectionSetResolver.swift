@@ -61,18 +61,25 @@ struct SelectionSetResolver {
             guard directives != .never else { continue }
             switch selection {
             case .field(let field):
-                let resolvedField = field.name.value == "__typename" ? ResolvedField(
-                    type: .scalar(typeName: "String", isEnum: false),
-                    coordinatesByDeprecationReason: [:],
-                    description: nil,
-                ) : try FieldResolver(
-                    fieldSelection: field,
-                    fieldSchema: onType.field(field),
-                    schema: schema,
-                    schemaCoordinate: .member(type: onType.name, member: field.name.value),
-                    documents: documents,
-                    markers: markers,
-                ).resolve()
+                let resolvedField: ResolvedField
+                if field.name.value == "__typename" {
+                    resolvedField = ResolvedField(
+                        type: .scalar(typeName: "String", isEnum: false),
+                        coordinatesByDeprecationReason: [:],
+                        description: nil,
+                    )
+                } else {
+                    let fieldSchema = try onType.field(field)
+                    let resolver = FieldResolver(
+                        fieldSelection: field,
+                        fieldSchema: fieldSchema,
+                        schema: schema,
+                        schemaCoordinate: .member(type: onType.name, member: field.name.value),
+                        documents: documents,
+                        markers: markers,
+                    )
+                    resolvedField = try resolver.resolve()
+                }
                 let condition = SelectionCondition.all([typeCondition, directives])
                 try resolvedSelectionSet.addSelection(
                     .field(resolvedField, condition: condition),
@@ -86,8 +93,9 @@ struct SelectionSetResolver {
                 let fragmentType = try schema.fragmentType(fragment.ast)
                 let nested = refinement(for: fragmentType, before: fragmentSpread.loc.start)
                 guard nested != .never else { continue }
+                let condition = SelectionCondition.all([nested, directives])
                 try resolvedSelectionSet.addSelection(
-                    .fragmentSpread(fragmentName, condition: .all([nested, directives])),
+                    .fragmentSpread(fragmentName, condition: condition),
                     responseKey: fragmentResponseKey,
                 )
             case .inlineFragment(let inlineFragment):
