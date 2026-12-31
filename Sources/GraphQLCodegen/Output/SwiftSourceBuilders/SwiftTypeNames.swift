@@ -3,6 +3,7 @@ struct SwiftTypeNames: Sendable {
     // Descending into a nested type should only copy local names.
     let topLevel: Set<String>
     var nested: Set<String> = []
+    var schemaTypes: Set<String> = []
     var scalarPlans: [String: ScalarPlan] = [:]
     var fragmentScalarRoots: [SwiftTypeIdentifier: Set<String>] = [:]
     var canUseSchema = true
@@ -38,8 +39,9 @@ struct SwiftTypeNames: Sendable {
     }
 
     func directScalar(for name: String, shadowed: Bool) -> ScalarPlan? {
+        if canUseSchema, !shadowed, schemaTypes.contains(name) { return nil }
         guard let plan = scalarPlans[name], plan.directReference != nil else { return nil }
-        return plan.aliasTarget == nil || shadowed || !canUseSchema ? plan : nil
+        return plan
     }
 
     func nativeType(for name: String) -> String? {

@@ -34,16 +34,32 @@ struct ScalarMappingTests {
         #expect(fields.contains("let createdAt: Foundation::Date"))
     }
 
-    @Test
-    func mapsScalarToNestedFragmentType() async throws {
+    @Test(arguments: ["Profile", "Swift", "Foundation"])
+    func mapsScalarToNestedFragmentType(_ fragment: String) async throws {
         let schema = try await CodegenFixture.generate(
-            document: "query Viewer { payload ...Profile } fragment Profile on Query { details { name } }",
+            document: "query Viewer { payload ...\(fragment) } fragment \(fragment) on Query { details { name } }",
             schema: "scalar Payload type Query { payload: Payload! details: Query! name: String! }",
             outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
-            $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: "Profile.Details")
+            $0.output.documents.importedModules = ["Foundation"]
+            $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: "\(fragment).Details")
         }
-        #expect(schema.contains("typealias Payload = Profile.Details"))
+        #expect(schema.contains("typealias Payload = \(fragment).Details"))
+        #expect(!schema.contains("import Foundation"))
+    }
+
+    @Test
+    func explicitModuleSelectorBypassesFragmentName() async throws {
+        let schema = try await CodegenFixture.generate(
+            document: "query Viewer { createdAt ...Foundation } fragment Foundation on Query { name }",
+            schema: "scalar Timestamp type Query { createdAt: Timestamp! name: String! }",
+            outputRelativePath: "SchemaTypes/Schema.swift",
+        ) {
+            $0.output.documents.importedModules = ["Foundation"]
+            $0.output.schema.scalars.scalarMapping["Timestamp"] = .scalar(typeName: "Foundation::Date")
+        }
+        #expect(schema.contains("import Foundation"))
+        #expect(schema.contains("typealias Timestamp = Foundation::Date"))
     }
 
     @Test(arguments: ["Data", "Variables"])

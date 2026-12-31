@@ -16,7 +16,7 @@ struct SchemaWriter {
     }
 
     private(set) var typePlans: [TypePlan]
-    private(set) var scalarPlans: [String: ScalarPlan]
+    let scalarPlans: [String: ScalarPlan]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {
         typePlans.map { type in
@@ -27,14 +27,12 @@ struct SchemaWriter {
         }
     }
 
-    init(schema: Schema, resolvedDocuments: ResolvedDocuments, output: Configuration.Output) {
-        let imports = Set(output.schema.importedModules + output.documents.importedModules)
+    init(schema: Schema, resolvedDocuments: ResolvedDocuments, output: Configuration.Output, documentNames: Set<String>) {
         var scalars: [String: ScalarPlan] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                if let mapping = output.schema.scalars.scalarMapping[name] {
-                    let plan = ScalarPlan(name: name, mapping: mapping, imports: imports)
+                if let plan = ScalarPlan(name: name, output: output, documentNames: documentNames) {
                     scalars[name] = plan
                     if plan.aliasTarget == nil { return nil }
                 }
@@ -50,11 +48,7 @@ struct SchemaWriter {
 
     mutating func omitConflictingAliases(reserving declarations: [GeneratedTypeDeclaration]) {
         let reserved = Set(declarations.map(\.name.unescaped))
-        typePlans.removeAll { type in
-            guard reserved.contains(type.name), scalarPlans[type.name]?.directReference != nil else { return false }
-            scalarPlans[type.name]?.aliasTarget = nil
-            return true
-        }
+        typePlans.removeAll { reserved.contains($0.name) && scalarPlans[$0.name]?.directReference != nil }
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {

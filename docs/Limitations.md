@@ -128,15 +128,21 @@ If a field cannot use that alias, set `prefix: true`, rename the conflicting typ
 make the schema public if access is the issue. A bare `URL` mapping with Foundation
 imported into the schema keeps its existing `URL` alias.
 
-A dotted name can refer to a generated type. For example, mapping `Payload` to
-`Profile.Details` generates `typealias Payload = Profile.Details` for a nested type
-in the `Profile` fragment.
+A dotted name can refer to a nested type in a generated fragment. Mapping `Payload`
+to `Profile.Details` generates `typealias Payload = Profile.Details`. This also works for
+a fragment named `Swift` or `Foundation`. Importing Foundation only in
+`output.documents.importedModules` leaves `Foundation.Details` pointing to the fragment.
 
 For an imported type, supply `module` as shown above. If you write `Foundation.Date`
 directly in `typeName`, add `Foundation` to `output.schema.importedModules`. This works
 both for `Date` and for a differently named scalar such as `Timestamp`, which generates
-`typealias Timestamp = Foundation.Date` in `Schema.swift`. If generated types hide both
-`Date` and `Foundation`, use `Foundation::Date` or `prefix: true`.
+`typealias Timestamp = Foundation.Date` in `Schema.swift`. If a generated type hides
+the module name where the alias is declared, use `Foundation::Date` or `prefix: true`.
+
+For a same-name Swift mapping such as `Double` to `Swift.Double`, codegen uses
+`Swift::Double` directly. For a different scalar name, codegen keeps the spelling you
+supply in the alias. Use `Swift::Double` to select the standard library even when a
+fragment is named `Swift`.
 
 If the fragment `Details` uses an unqualified scalar named `Key`, even in a nested
 selection, codegen names its fragment key `Details.Key_` to keep the scalar visible.

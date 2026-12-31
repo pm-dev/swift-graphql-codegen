@@ -17,12 +17,13 @@ struct CodegenOutputPlan {
             outputLocation: configuration.output.documents.directory,
             resolvedDocuments: resolvedDocuments,
         )
+        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         var schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
             output: configuration.output,
+            documentNames: shadowed,
         )
-        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         shadowed.formUnion(schemaWriter.typePlans.map(\.name))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
@@ -37,6 +38,7 @@ struct CodegenOutputPlan {
         )
         // Removing a redundant alias leaves the same name occupied by the document or support type.
         schemaWriter.omitConflictingAliases(reserving: documentsWriter.topLevelDeclarations + supportWriter.topLevelDeclarations)
+        configuration.output.typeNames.schemaTypes = Set(schemaWriter.typePlans.map(\.name))
         configuration.output.typeNames.scalarPlans = schemaWriter.scalarPlans
         self.schemaConfiguration = configuration
 
@@ -46,8 +48,7 @@ struct CodegenOutputPlan {
             schemaWriter: schemaWriter,
             supportWriter: supportWriter,
         )
-        configuration.output.typeNames = try validator.validateDocuments()
-        configuration.output.documents.importedModules += validator.documentImports
+        configuration.output = try validator.validateDocuments()
 
         self.supportWriter = supportWriter
         self.documentConfiguration = configuration

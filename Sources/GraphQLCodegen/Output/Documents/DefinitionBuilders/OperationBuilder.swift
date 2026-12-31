@@ -16,7 +16,7 @@ struct OperationBuilder {
     private var types: SwiftTypeNames {
         var types = configuration.output.typeNames
         types.nested.insert(SwiftTypeIdentifier.data.unescaped)
-        if operation.ast.variableDefinitions?.isEmpty == false {
+        if resolvedOperation.hasVariables {
             types.nested.insert(SwiftTypeIdentifier.variables.unescaped)
         }
         return types

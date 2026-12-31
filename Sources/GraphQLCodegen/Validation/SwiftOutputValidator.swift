@@ -6,12 +6,8 @@ struct SwiftOutputValidator {
         let responseKey: String?
     }
 
-    private(set) var documentImports: Set<String> = []
-
-    private let output: Configuration.Output
+    private var output: Configuration.Output
     private let documentPlans: [DocumentsWriter.DocumentPlan]
-    private var types: SwiftTypeNames
-    private let schemaTypeNames: Set<String>
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
@@ -24,24 +20,21 @@ struct SwiftOutputValidator {
         supportWriter: SupportWriter,
     ) {
         self.output = output
-        self.types = output.typeNames
-        types.canUseSchema = output.documentsCanUseSchema
+        self.output.typeNames.canUseSchema = output.documentsCanUseSchema
         self.documentPlans = documentsWriter.documentPlans
         self.schemaTypePlans = schemaWriter.typePlans
-        let schemaDeclarations = schemaWriter.topLevelDeclarations
-        self.schemaTypeNames = Set(schemaDeclarations.map(\.name.unescaped))
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
-            + schemaDeclarations
+            + schemaWriter.topLevelDeclarations
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
-    mutating func validateDocuments() throws -> SwiftTypeNames {
+    mutating func validateDocuments() throws -> Configuration.Output {
         try validateTopLevelDeclarations()
         try validateSchemaTypes()
         try validateDocumentScopes()
-        types.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
-        return types
+        output.typeNames.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
+        return output
     }
 
     private func validateTopLevelDeclarations() throws {
@@ -55,9 +48,9 @@ struct SwiftOutputValidator {
             }
             declarationByTypeName[declaration.name] = declaration
         }
-        for (name, plan) in types.scalarPlans.sorted(by: { $0.key < $1.key }) {
+        for (name, plan) in output.typeNames.scalarPlans.sorted(by: { $0.key < $1.key }) {
             guard let root = plan.unqualifiedRoot, let declaration = declarationByTypeName[root] else { continue }
-            if let target = plan.aliasTarget {
+            if output.typeNames.schemaTypes.contains(name), let target = plan.aliasTarget {
                 guard plan.importedModule != nil, !target.contains("::") else { continue }
                 throw scalarShadowingError(name, root: root, source: "Typealias: \(name) = \(target)")
             }
@@ -87,7 +80,7 @@ struct SwiftOutputValidator {
                 try validateEnum(type)
             case .scalar(let scalar):
                 let name = scalar.ast.name
-                guard let alias = types.scalarPlans[name]?.aliasTarget else { continue }
+                guard let alias = output.typeNames.scalarPlans[name]?.aliasTarget else { continue }
                 let target = alias.trimmingCharacters(in: .whitespacesAndNewlines)
                 if target == name || target == "`\(name)`" {
                     throw Codegen.Error(description: """
@@ -205,7 +198,7 @@ struct SwiftOutputValidator {
             ),
         ]
         let variableDefinitions = operation.operation.ast.variableDefinitions ?? []
-        if !variableDefinitions.isEmpty {
+        if operation.hasVariables {
             operationTypes[.variables] = NestedTypeSource(
                 description: "Generated operation variables type: Variables",
                 responseKey: nil,
@@ -327,8 +320,10 @@ struct SwiftOutputValidator {
     ) throws {
         let reference = SwiftTypeIdentifier(swiftName: name)
         let conflict = declarations[reference]
-        if let scalar = types.directScalar(for: name, shadowed: conflict != nil) {
-            if let module = scalar.importedModule { documentImports.insert(module) }
+        if let scalar = output.typeNames.directScalar(for: name, shadowed: conflict != nil) {
+            if let module = scalar.importedModule, !output.documents.importedModules.contains(module) {
+                output.documents.importedModules.append(module)
+            }
             guard let root = scalar.unqualifiedRoot else { return }
             if let conflict = declarations[root] {
                 throw scalarShadowingError(
@@ -337,11 +332,11 @@ struct SwiftOutputValidator {
                     source: "\(conflict.description)\nReference source: \(source)\nFile: \(documentURL)",
                 )
             }
-            if let fragment { types.fragmentScalarRoots[fragment, default: []].insert(root.unescaped) }
+            if let fragment { output.typeNames.fragmentScalarRoots[fragment, default: []].insert(root.unescaped) }
             if root != reference { return }
         }
-        guard schemaTypeNames.contains(name) else { return }
-        if !types.canUseSchema {
+        guard output.typeNames.schemaTypes.contains(name) else { return }
+        if !output.typeNames.canUseSchema {
             throw Codegen.Error(description: """
             \(documentURL.path)
             Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
