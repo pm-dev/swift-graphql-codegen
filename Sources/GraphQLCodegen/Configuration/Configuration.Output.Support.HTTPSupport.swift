@@ -1,20 +1,21 @@
 extension Configuration.Output.Support {
     /// Settings for HTTP requests and response decoding.
     ///
-    /// Only operations that can run over HTTP contribute transport helpers.
-    /// The default decoder applies directive variables and their operation defaults.
+    /// The available request methods depend on which operations your client can run.
+    /// The default decoder uses the values of `@include` and `@skip` variables and applies
+    /// any defaults you set in the operation.
     public struct HTTPSupport: Sendable {
         /// Configures request methods, persistence and subscriptions.
         ///
         /// - Parameters:
-        ///   - enableGETQueries: When enabled, queries and supported subscriptions default to GET
-        ///     and accept `method: .post()`. Use `init(query:endpoint:...)` for GET-enabled queries.
-        ///     Otherwise, queries use the same POST initializer as mutations, `init(operation:endpoint:...)`.
+        ///   - enableGETQueries: Use GET by default for queries and subscriptions. Pass `method: .post()`
+        ///     to send an individual request by POST. When GET is enabled, use the `query:` label
+        ///     for queries. Otherwise, use `operation:` for both queries and mutations.
         ///   - persistedOperations: By default (`nil`), requests include the full operation document.
         ///     Choose `.automatic()` for servers that support automatic persisted queries or `.registered()`
         ///     for operations registered with the server.
         ///   - subscriptionSupport: Generate `URLSession.subscribe` for subscriptions over server-sent events.
-        ///     The stream bounds line size, event size and the number of buffered results.
+        ///     The client limits line and event sizes as well as the number of results it buffers.
         ///     Requires version 26 or newer of macOS, iOS, tvOS, watchOS or visionOS.
         public static func httpSupport(
             enableGETQueries: Bool = false,

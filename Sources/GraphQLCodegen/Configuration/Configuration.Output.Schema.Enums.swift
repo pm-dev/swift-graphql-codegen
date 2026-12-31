@@ -1,8 +1,8 @@
 extension Configuration.Output.Schema {
     /// Settings for generated GraphQL enums.
     public struct Enums: Sendable {
-        /// By default, Swift case names match the GraphQL values.
-        /// Pass a case conversion to change the Swift spelling.
+        /// Swift case names match the GraphQL values by default. Use `caseConversion`
+        /// to turn names like `NEW_HOPE` into `newHope`.
         public static func enums(
             conformances: [String] = ["Encodable", "Sendable"],
             caseConversion: CaseConversion? = nil,

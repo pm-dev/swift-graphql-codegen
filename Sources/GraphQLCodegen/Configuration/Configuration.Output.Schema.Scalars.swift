@@ -11,7 +11,7 @@ extension Configuration.Output.Schema {
         }
 
         /// Map custom scalar names to Swift types. Unmapped custom scalars default to `String`.
-        /// Use `integerType` to choose the representation of GraphQL `Int` inputs and results.
+        /// Use `integerType` to choose `Int` or `Int32` for GraphQL `Int` inputs and results.
         public static func scalars(
             scalarMapping: [String: Scalar] = [:],
             integerType: IntegerType = .int,

@@ -1,15 +1,14 @@
 # HTTP requests
 
-By default, queries and mutations send the full document in a POST request.
-The [README](../README.md#swift-graphql-codegen) shows a complete query.
-Configure the generated client with `HTTPSupport` in Swift or `output.support.httpSupport` in JSON.
+The generated client sends queries and mutations by POST and includes the full GraphQL
+document by default. The [README](../README.md#swift-graphql-codegen) shows how to run a query.
+
+To change the defaults, use `HTTPSupport` in Swift or `output.support.httpSupport` in JSON.
 
 ## Customizing requests
 
-Set headers, timeouts or URL parameters in the initializer’s `configure` closure.
-It runs once after the default `Accept` header is set and before the request is encoded.
-An automatic retry starts from the same configured request. In `fetchHero()`, you can
-replace the request initializer with this one.
+Use the `configure` closure to add headers, set a timeout or change the URL. For example,
+here’s how to add an `X-Client` header and a 15-second timeout to the request in `fetchHero()`.
 
 ```swift
 let request = try GraphQLRequest(operation: query, endpoint: endpoint) {
@@ -18,29 +17,35 @@ let request = try GraphQLRequest(operation: query, endpoint: endpoint) {
 }
 ```
 
-The encoder sets the HTTP method, body and content type. For GET it appends GraphQL
-parameters to the URL. The encoded request is available as `request.urlRequest`.
+The closure runs once, after the client sets the default `Accept` header, so you can override
+that header too. If the client retries the request, it reuses your settings.
+
+The client then sets the HTTP method, body and content type. For GET requests, it adds the
+GraphQL parameters to the URL. You can inspect the final request at `request.urlRequest`.
 
 ## Choosing a method
 
-Set `enableGETQueries` to `true` to use GET by default for queries and enabled subscriptions.
-This also changes the initializer label for queries, even if you choose POST for a particular request.
+When you set `enableGETQueries` to `true`, queries and subscriptions default to GET.
+Mutations always use POST.
 
-| Operation | Default configuration | With `enableGETQueries` |
-| --- | --- | --- |
-| Query | `try GraphQLRequest(operation: query, endpoint: endpoint)` | `try GraphQLRequest(query: query, endpoint: endpoint)` |
-| Mutation | `try GraphQLRequest(operation: mutation, endpoint: endpoint)` | Same, always POST |
-| Subscription with `subscriptionSupport` enabled | `try GraphQLRequest(subscription: subscription, endpoint: endpoint)` | Same, defaults to GET |
+For queries, the setting also changes which initializer you use.
 
-For example, to send a long query over POST in a GET-enabled client, use
-`try GraphQLRequest(query: query, endpoint: endpoint, method: .post())`.
+| `enableGETQueries` | How to send a query |
+| --- | --- |
+| `false` (default) | `try GraphQLRequest(operation: query, endpoint: endpoint)` |
+| `true` | `try GraphQLRequest(query: query, endpoint: endpoint)` |
+
+If you’ve enabled GET but want to send a long query by POST, keep the `query:` label and
+pass `method: .post()`. Mutations always use `operation:` and subscriptions always use `subscription:`.
 
 ## Subscriptions
 
-Set `subscriptionSupport` to `true` to generate a server-sent events client for subscription operations.
-Keep the default `Accept: text/event-stream` header. The [Star Wars schema](../StarwarsExample/server/src/schema.graphql)
-provides a [subscription](../StarwarsExample/client-cli/iOS/GraphQL/FavoriteEpisodeChangedSubscription.graphql)
-that sends a single episode and completes.
+Set `subscriptionSupport` to `true` to receive updates over server-sent events.
+Keep the default `Accept: text/event-stream` header.
+
+The [Star Wars server](../StarwarsExample/server/README.md) sends `NEW_HOPE` once and then closes
+the stream. To try it, add the [subscription](../StarwarsExample/client-cli/iOS/GraphQL/FavoriteEpisodeChangedSubscription.graphql)
+to your GraphQL documents and regenerate the client.
 
 ```swift
 let request = try GraphQLRequest(subscription: FavoriteEpisodeChangedSubscription(), endpoint: endpoint)
@@ -54,13 +59,14 @@ for try await result in stream {
 
 ## Automatic persisted queries
 
-If the server supports automatic persisted queries (APQ), queries and mutations can send a
-hash first. On a cache miss, `URLSession.request(_:decoder:)` retries once with the document
-and hash. Subscriptions always send the full document with this strategy.
+If your server supports automatic persisted queries (APQ), the client can send a hash in
+place of the full document. If the server reports a cache miss, `URLSession.request(_:decoder:)`
+retries once with both the document and the hash. This works for queries and mutations.
+Subscriptions still send the full document.
 
-In the [Swift API example](../README.md#swift-api), configure the support output with
-`HTTPSupport: .httpSupport(persistedOperations: .automatic())`.
-For the plugin or CLI, set `output.support.httpSupport` to the following object.
+In the [Swift API example](../README.md#swift-api), add
+`HTTPSupport: .httpSupport(persistedOperations: .automatic())` to the `.support(...)` call.
+For the plugin or CLI, use this value for `output.support.httpSupport`.
 
 ```json
 {
@@ -68,41 +74,51 @@ For the plugin or CLI, set `output.support.httpSupport` to the following object.
 }
 ```
 
-- POST requests reuse their body encoder. For mutations and POST-only queries, pass
-  `automaticPersistedOperations: false` to send the document immediately.
-- The built-in GET encoder retries with POST using the same JSON encoder. Custom GET encoders
-  retry with GET by default. For GET-enabled queries, pass `automaticPersistedOperations: .disabled`
-  to skip APQ or `.enabled(retryWith: .post(bodyEncoder))` to choose the retry method and encoder.
+POST requests reuse the same body encoder on retry. The built-in GET encoder switches to POST
+so the full document stays out of the URL. It keeps the same JSON encoder. Custom GET encoders
+retry with GET by default.
+
+You can change this behavior when you create the request.
+
+- To send the document right away, pass `automaticPersistedOperations: false` for mutations
+  and POST-only queries. For queries with GET enabled, pass `automaticPersistedOperations: .disabled`.
+- To choose how a query retries when GET is enabled, pass a method and encoder explicitly,
+  for example `automaticPersistedOperations: .enabled(retryWith: .post(bodyEncoder))`.
 
 ## Registered operations
 
-For a server that already holds the operation documents, use `.registered()` in place of
-`.automatic()` or set `"strategy": "registered"`. The request sends the registered identifier
-and omits the `query` field.
+If you register operations on the server ahead of time, use `.registered()` in Swift or set
+`"strategy": "registered"` in JSON. The client sends the operation’s ID and leaves out the
+`query` field. If the server doesn’t recognize the ID, the client won’t retry with the document.
 
-**Publish the manifest before deploying the client.** The plugin, CLI and `Codegen.run()`
-generate Swift sources only. To export the manifest, use the [Swift API](../README.md#swift-api)
-with the same schema, operations and document formatting. Add this call after `codegen.run()`.
+**Publish the manifest before you deploy the client.** The manifest tells the server which
+document goes with each ID. The plugin, CLI and `Codegen.run()` generate only the Swift files.
+
+To write the manifest, use the [Swift API](../README.md#swift-api) with the same schema,
+operations and formatting settings you used to generate the client. Add these lines after
+`try await codegen.run()`.
 
 ```swift
 let manifest = URL(fileURLWithPath: "registered-operations.json")
 try await codegen.generatePersistedOperationManifestFile(at: manifest)
 ```
 
-This writes the manifest in the current directory. The [Star Wars generator](../StarwarsExample/client-swift-api/Packages/GraphQL/Sources/Codegen/Codegen.swift)
-writes the manifest directly into the [server project](../StarwarsExample/server/README.md#development).
-Regenerate and publish it whenever the document bytes change, including changes to minification
-or [type markers](Limitations.md#fragment-type-conditions).
+This example saves the manifest in the current directory. The [Star Wars generator](../StarwarsExample/client-swift-api/Packages/GraphQL/Sources/Codegen/Codegen.swift)
+saves it directly in the [server project](../StarwarsExample/server/README.md#development).
 
-For development against a server that accepts arbitrary documents, set
-`allowUnregisteredOperations: true` and pass `useRegisteredOperation: false` to the request
-initializer. This sends the document immediately. Registered requests never retry automatically.
+Regenerate and publish the manifest whenever the generated document changes. Even small
+changes to whitespace or [type markers](Limitations.md#fragment-type-conditions) can change the ID.
+
+If your development server also accepts unregistered operations, set `allowUnregisteredOperations`
+to `true` when you generate the client. You can then pass `useRegisteredOperation: false`
+when you create a request to send the full document.
 
 ## When to hash operation documents
 
-Both strategies default to `operationIdentifierGeneration: .runtime`. Generated operations use
-CryptoKit to compute the SHA-256 identifier once on first access. Choose `.codegen` to embed
-the identifier in Swift and avoid a client dependency on CryptoKit.
+By default, both APQ and registered operations use `operationIdentifierGeneration: .runtime`.
+The first time you use an operation’s ID, the client uses CryptoKit to hash the document
+with SHA-256. It reuses that ID for subsequent requests. Choose `.codegen` to embed the ID
+in the generated Swift code and avoid a runtime dependency on CryptoKit.
 
 | Strategy | Runtime hashing | Codegen hashing |
 | --- | --- | --- |
@@ -110,8 +126,9 @@ the identifier in Swift and avoid a client dependency on CryptoKit.
 | Registered with `allowUnregisteredOperations` | Keeps the document for optional use | Keeps the document for optional use |
 | Registered only | Keeps the document for hashing | Omits the document |
 
-To omit documents from a registered-only client, use `.registered(operationIdentifierGeneration: .codegen)`
-or set `output.support.httpSupport.persistedOperations` to the following object.
+If you only send registered operations, you can leave the documents out of your app.
+In Swift, use `.registered(operationIdentifierGeneration: .codegen)`. In JSON, use the
+following settings under `output.support.httpSupport.persistedOperations`.
 
 ```json
 {
@@ -127,4 +144,4 @@ To generate models without the HTTP client, pass `HTTPSupport: nil` in Swift or 
 [supply the operation’s decoding context](Selections.md#custom-decoders).
 
 To use the generated client with your own operation types, see
-[handwritten operations](Limitations.md#custom-http-model-conformances).
+[handwritten operations](Limitations.md#handwritten-operations).

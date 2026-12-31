@@ -7,8 +7,8 @@ extension Configuration.Output {
         /// Controls how operations and fragments appear in Swift.
         ///
         /// - Parameters:
-        ///   - directory: Where generated document files will be located. Obsolete files ending in `.graphql.swift`
-        ///     are removed from document output directories while other files are preserved.
+        ///   - directory: Where to write generated files. By default, each file goes next to its
+        ///     GraphQL document. Codegen removes obsolete `.graphql.swift` files from these directories.
         ///   - header: An optional string to include at the top of generated document files.
         ///   - importedModules: Module names to import, without the `import` keyword.
         ///   - operations: Settings for operation types and their variables.

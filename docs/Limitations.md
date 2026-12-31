@@ -1,7 +1,7 @@
 # Code generation requirements and limitations
 
-Valid GraphQL can produce invalid Swift. Codegen checks the declarations it plans to write.
-The Swift compiler still checks your custom types and imports.
+A name that’s valid in GraphQL can conflict with another name in Swift. Codegen checks
+the declarations it generates. The Swift compiler checks your custom types and imports.
 
 - [Operations and fragments](#operations-and-fragments)
 - [Swift types](#swift-types)
@@ -30,24 +30,25 @@ endpoint or a saved introspection response as the schema source. Codegen rejects
 
 ### Fragment type conditions
 
-When a selection set distinguishes concrete types, codegen requests an unaliased `__typename`
-inside that selection set. Skipping an enclosing fragment can still omit the field.
+If you select different fields for different concrete types, codegen requests `__typename`
+so the decoder can tell the types apart. If you skip the enclosing fragment, the server
+can omit `__typename` too.
 
-For inline and named fragments that depend on interface or union membership, codegen adds aliases
-such as `__matchesNamed: __typename`. The server returns the alias when the type matches, including
-for types added after code generation. A matching type alone does not mean the fragment was selected.
-Its `@include` and `@skip` directives still apply.
+For a fragment on an interface or union, codegen may add an alias such as
+`__matchesNamed: __typename`. The server returns that key when the type matches, even for
+types added after you generated the client. The decoder also checks `@include` and `@skip`
+to decide whether to include the fragment.
 
-These markers also let the decoder identify selected fields in `mergedOnly` mode. Changing
-[fragment mode](Selections.md#named-and-inline-fragments) preserves the operation document and
-its persisted identifier.
+The decoder uses these markers even in `mergedOnly` mode. Changing
+[fragment mode](Selections.md#named-and-inline-fragments) leaves the GraphQL document
+and its persisted ID unchanged.
 
 For [registered operations](HTTP.md#registered-operations), publish a new manifest whenever
 the generated document changes, even if the source `.graphql` file stays the same.
 
 ### Duplicate fragment names
 
-Define each fragment once across all files. Other operations can spread the same definition.
+Define each fragment in one file. You can reuse it in as many operations as you like.
 
 ## Swift types
 
@@ -78,20 +79,21 @@ Converting macro case to lower camel case can change which names are valid.
 
 ### Deprecated members
 
-The default `include` policy keeps deprecated members. Codegen warns about deprecated directives
-and arguments. Swift warns when you use a deprecated property, enum case or `@oneOf` case.
-If you request `CaseIterable`, `allCases` includes deprecated enum cases in declaration order.
+By default, codegen keeps deprecated members and warns when your operations use deprecated
+directives or arguments. Swift warns when you use a deprecated property, enum case or
+`@oneOf` case. If you enable `CaseIterable`, `allCases` includes deprecated cases in declaration order.
 
-With `input.deprecationPolicy` set to `exclude`, selecting `status` would leave no cases.
-Swift requires at least one case in a raw-value enum.
+If you set `input.deprecationPolicy` to `exclude`, codegen rejects operations that use deprecated
+members. In this example, excluding `LEGACY` would leave `Status` with no cases. Swift requires
+at least one case in an enum with a raw value.
 
 ```graphql
 enum Status { LEGACY @deprecated(reason: "Retired") }
 type Query { status: Status! }
 ```
 
-Keep `include`, add a non-deprecated value, or stop selecting `status`.
-Unused enums are skipped. The `exclude` policy also rejects direct use of deprecated members.
+You can keep the default `include` policy, add a non-deprecated case or stop selecting
+`status`. Codegen skips unused enums.
 
 ### A scalar alias refers to itself
 
@@ -124,49 +126,57 @@ A field of type `[String]` uses `[GraphQLNullable<String>]` because an element c
 
 ### Custom HTTP model conformances
 
-The generator checks conformances only for operations it can execute over HTTP.
-Subscriptions count only when `subscriptionSupport` is enabled.
+Codegen checks these requirements for queries and mutations. It also checks subscriptions
+if you enable `subscriptionSupport`.
 
 - Response models and named fragments always conform to `Decodable`. By default,
   `output.documents.modelConformances` adds `Encodable`, `Sendable` and `Hashable`.
-  For a decode-only scalar, omit `Encodable`. Keep `Sendable` for HTTP.
-- If any of these operations declares variables, its variables type needs `Encodable` and `Sendable`.
+  If a custom scalar only supports decoding, you can remove `Encodable`.
+  Keep `Sendable` for HTTP and `Encodable` if you want to [save responses](Selections.md#restoring-saved-response-data).
+- If your operation takes variables, its `Variables` type must conform to `Encodable` and `Sendable`.
 
-With HTTP support enabled, `GraphQLQuery` and `GraphQLMutation` always refine
-`GraphQLSingleResponseOperation`. Both `GraphQLSingleResponseOperation` and `GraphQLSubscription`
-refine `GraphQLOperation`. Adding or removing an operation does not change this hierarchy.
-Transport helpers are generated only for the operations the client can execute.
+If you [use your own transport](HTTP.md#custom-transports), you can turn off HTTP support.
 
-Handwritten operations must provide a `Data` type conforming to `Decodable` and `Sendable`,
-an `extensions` property, `operationName` and `variables`. A static `document` is required
-except for registered-only operations. For an anonymous operation,
-use `static let operationName: String? = nil`. For an operation without variables, use
-`let variables: Never? = nil`. When the protocol requires `operationIdentifier`, supply a static string.
+### Handwritten operations
 
-For APQ, use the lowercase hexadecimal SHA-256 digest of the exact UTF-8 document sent on retry,
-including fragments and whitespace. For registered operations, use the ID in the server's manifest.
-With runtime hashing, a handwritten operation can use
-`static let operationIdentifier = computeOperationIdentifier(for: document)` to hash its `document` once.
-With codegen hashing, supply the identifier yourself. Formatting or minification can change the hash.
+You can also use the generated HTTP client with operations you write yourself.
+`GraphQLQuery` and `GraphQLMutation` both inherit from `GraphQLSingleResponseOperation`.
+That protocol and `GraphQLSubscription` both inherit from `GraphQLOperation`.
+The available request methods depend on which kinds of operations your documents contain.
 
-See [custom transports](HTTP.md#custom-transports) to disable HTTP support and
-[restoring saved response data](Selections.md#restoring-saved-response-data) for model encoding.
+Each operation needs a `Data` type that conforms to `Decodable` and `Sendable`, along with
+`extensions`, `operationName` and `variables`. Include a static `document` unless your client
+uses registered operations exclusively.
+
+- For an anonymous operation, use `static let operationName: String? = nil`.
+- For an operation without variables, use `let variables: Never? = nil`.
+- For [registered operations](HTTP.md#registered-operations), set `operationIdentifier` to the ID in the server’s manifest.
+- For [automatic persisted queries](HTTP.md#automatic-persisted-queries), set `operationIdentifier`
+  to the lowercase hexadecimal SHA-256 hash of the exact UTF-8 document you send on retry.
+  Include fragments and whitespace.
+
+With runtime hashing, you can use `static let operationIdentifier = computeOperationIdentifier(for: document)`
+to compute the hash once. If you chose `.codegen`, supply the ID yourself.
 
 ## Files and schema sources
 
 ### Document filenames
 
-- **Shared output directory** — Filenames must be unique ignoring case. Rename duplicates such as `Users/Details.graphql` and
-  `Teams/details.graphql`, or use `.definition` to generate beside each source.
-- **Anonymous operations** — Codegen derives the Swift name from the filename.
-  For `---.graphql`, name the operation or rename the file to `Viewer.graphql`.
+- **Shared output directory** — Codegen ignores case when comparing filenames, so
+  `Users/Details.graphql` and `Teams/details.graphql` conflict. Rename one of them or use
+  `.definition` to generate each file next to its source.
+- **Anonymous operations** — Codegen uses the filename to name the Swift type. If the filename
+  has no letters, digits or underscores, give the operation a name or rename the file.
+  For example, change `---.graphql` to `Viewer.graphql`.
 
 ### Schema sources
 
 The SwiftPM build-tool plugin cannot fetch a remote schema. Point `schemaSource` at a checked-in
 SDL or introspection JSON file.
 
-The CLI accepts remote endpoints in `input.schemaSource` and request headers in `input.schemaHeaders`.
-Remote endpoints must support September 2026 introspection. For older servers, supply SDL.
+With the CLI, set `input.schemaSource` to the endpoint URL and put any request headers in
+`input.schemaHeaders`. The endpoint must support September 2026 introspection.
+For older servers, use an SDL file.
+
 When exporting JSON, request `directives(includeDeprecated: true)` with `isDeprecated` and
 `deprecationReason` to preserve directive deprecations.

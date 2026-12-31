@@ -9,8 +9,8 @@ extension Configuration.Output.Support.HTTPSupport {
 
         /// Send an identifier registered with the server. Export the manifest separately
         /// with `Codegen.generatePersistedOperationManifestFile(at:)` and publish it before deployment.
-        /// Set `allowUnregisteredOperations` to expose a `useRegisteredOperation: false` option
-        /// for servers that also accept full documents.
+        /// If your server also accepts full documents, set `allowUnregisteredOperations` to `true`.
+        /// You can then pass `useRegisteredOperation: false` when you create a request.
         case registered(
             allowUnregisteredOperations: Bool = false,
             operationIdentifierGeneration: OperationIdentifierGeneration = .runtime,
