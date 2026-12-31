@@ -1,6 +1,6 @@
 /// The protocol hierarchy is fixed. Only generate transport code for executable operations.
 struct HTTPGenerationPlan: Sendable {
-    enum EntryPoint {
+    enum EntryPoint: Equatable {
         case query
         case operation(mutationOnly: Bool)
         case subscription(usesMethod: Bool)
@@ -38,16 +38,11 @@ struct HTTPGenerationPlan: Sendable {
 
     enum Persistence: Equatable {
         case document
-        case automatic(Retry, Generation)
+        case automatic(Generation)
         case registeredOnly(Generation)
         case registeredOrDocument(Generation)
 
         typealias Generation = Configuration.Output.Support.HTTPSupport.PersistedOperations.OperationIdentifierGeneration
-
-        var retry: Retry? {
-            guard case .automatic(let retry, _) = self else { return nil }
-            return retry
-        }
     }
 
     enum Retry {
@@ -83,12 +78,15 @@ struct HTTPGenerationPlan: Sendable {
     var includesSubscriptions: Bool { kinds.contains(.subscription) }
     var includesSingleResponses: Bool { kinds.contains(.query) || kinds.contains(.mutation) }
 
-    var retry: Retry? { persistence.retry }
+    var retry: Retry? {
+        guard case .automatic = persistence else { return nil }
+        return entryPoints.contains(.query) ? .method : .post
+    }
 
     var hashesAtRuntime: Bool {
         switch persistence {
         case .document: false
-        case .automatic(_, let generation), .registeredOnly(let generation), .registeredOrDocument(let generation):
+        case .automatic(let generation), .registeredOnly(let generation), .registeredOrDocument(let generation):
             generation == .runtime
         }
     }
@@ -123,7 +121,7 @@ struct HTTPGenerationPlan: Sendable {
         let persistence: Persistence = switch http.persistedOperations {
         case .none: .document
         case .automatic(let generation):
-            hasQueries || hasMutations ? .automatic(getQueries ? .method : .post, generation) : .document
+            hasQueries || hasMutations ? .automatic(generation) : .document
         case .registered(false, let generation): .registeredOnly(generation)
         case .registered(true, let generation): .registeredOrDocument(generation)
         }
