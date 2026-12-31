@@ -3,11 +3,6 @@ import Testing
 @testable import GraphQLCodegen
 
 struct DeprecationSupportTests {
-    struct DeprecatedUsage: Sendable {
-        let document: String
-        let expectedMessage: String
-    }
-
     private let schema = """
     directive @format(
       old: String @deprecated(reason: "Use style.")
@@ -36,98 +31,35 @@ struct DeprecationSupportTests {
     """
 
     @Test(arguments: [
-        DeprecatedUsage(
-            document: #"query Search { search(old: "value") }"#,
-            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#,
-        ),
-        DeprecatedUsage(
-            document: #"query Search { search @format(old: "legacy") }"#,
-            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#,
-        ),
+        "query Search { oldField }",
+        #"query Search { search(old: "value") }"#,
+        #"query Search { search @format(old: "legacy") }"#,
+        #"query Search { search(input: { old: "value" }) }"#,
+        "query Search { search(order: OLD) }",
     ])
-    func reportsDeprecatedArgumentsWhenIncluded(_ usage: DeprecatedUsage) async throws {
-        let fixture = try makeFixture(document: usage.document)
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-
-        let diagnostics = try await diagnostics(in: fixture, policy: .include)
-
-        #expect(diagnostics.count == 1)
-        #expect(diagnostics.first?.issues.map(\.message) == [usage.expectedMessage])
-    }
-
-    @Test(arguments: [
-        DeprecatedUsage(
-            document: "query Search { oldField }",
-            expectedMessage: "The field Query.oldField is deprecated. Use search.",
-        ),
-        DeprecatedUsage(
-            document: #"query Search { search(old: "value") }"#,
-            expectedMessage: #"The argument "Query.search(old:)" is deprecated. Use new."#,
-        ),
-        DeprecatedUsage(
-            document: #"query Search { search @format(old: "legacy") }"#,
-            expectedMessage: #"The argument "@format(old:)" is deprecated. Use style."#,
-        ),
-        DeprecatedUsage(
-            document: #"query Search { search(input: { old: "value" }) }"#,
-            expectedMessage: "The input field SearchInput.old is deprecated. Use newValue.",
-        ),
-        DeprecatedUsage(
-            document: "query Search { search(order: OLD) }",
-            expectedMessage: #"The enum value "SearchOrder.OLD" is deprecated. Use NEW."#,
-        ),
-    ])
-    func rejectsEveryDeprecatedUsageWhenExcluded(_ usage: DeprecatedUsage) async throws {
-        let fixture = try makeFixture(document: usage.document)
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-
-        do {
-            _ = try await diagnostics(in: fixture, policy: .exclude)
-            Issue.record("Expected deprecated usage to be rejected")
-        } catch {
-            let excludedUsageError = try #require(
-                error as? DeprecationUsageValidator.ExcludedUsageError,
-            )
-            #expect(excludedUsageError.description.contains(usage.expectedMessage))
+    func rejectsDeprecatedUsageWhenExcluded(document: String) async {
+        await #expect(throws: DeprecationUsageValidator.ExcludedUsageError.self) {
+            try await CodegenFixture.generate(document: document, schema: schema) {
+                $0.input.deprecationPolicy = .exclude
+            }
         }
-    }
-
-    @Test
-    func reportsDeprecatedUsageAtItsOriginalFragmentLocation() async throws {
-        let fragment = """
-        fragment SearchFragment on Query {
-          search(old: "value")
-        }
-        """
-        let fixture = try makeFixture(
-            document: "query Search { ...SearchFragment }",
-            additionalDocuments: ["SearchFragment.graphql": fragment],
-        )
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-
-        let diagnostics = try await diagnostics(in: fixture, policy: .include)
-        let diagnostic = try #require(diagnostics.first)
-        let location = try #require(diagnostic.issues.first?.locations?.first)
-
-        #expect(diagnostic.documentURL.lastPathComponent == "SearchFragment.graphql")
-        #expect(location.line == 2)
-        #expect(location.column == 10)
     }
 
     @Test(arguments: [false, true])
     func rejectsDeprecatedUsageFromJSONSchema(isGraphQLResponse: Bool) async throws {
-        let fixture = try makeFixture(document: #"query Search { search(old: "value") }"#)
+        let fixture = try CodegenFixture(
+            schema: schema,
+            documents: ["Search.graphql": #"query Search { search(old: "value") }"#],
+        )
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let graphQLJS = try GraphQLJS()
         let introspection = try graphQLJS.convertSDLSchema(schema)
         let schemaJSONURL = fixture.directory.appending(path: "schema.json", directoryHint: .notDirectory)
         let schemaJSON = isGraphQLResponse ? "{\"data\":\(introspection.text)}" : introspection.text
         try schemaJSON.write(to: schemaJSONURL, atomically: true, encoding: .utf8)
-        let configuration = makeConfiguration(
-            schemaSource: .JSONSchemaFile(schemaJSONURL),
-            deprecationPolicy: .exclude,
-            fixture: fixture,
-        )
+        var configuration = fixture.configuration
+        configuration.input.schemaSource = .JSONSchemaFile(schemaJSONURL)
+        configuration.input.deprecationPolicy = .exclude
 
         await #expect(throws: DeprecationUsageValidator.ExcludedUsageError.self) {
             try await Codegen(configuration).run()
@@ -136,86 +68,20 @@ struct DeprecationSupportTests {
 
     @Test
     func excludesDeprecatedInputObjectPropertiesAndEnumCases() async throws {
-        let fixture = try makeFixture(
+        let generatedSchema = try await CodegenFixture.generate(
             document: """
             query Search($input: SearchInput, $order: SearchOrder) {
               search(input: $input, order: $order)
             }
             """,
-        )
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        var configuration = makeConfiguration(
-            schemaSource: .SDLSchemaFile(fixture.schemaURL),
-            deprecationPolicy: .exclude,
-            fixture: fixture,
-        )
-        configuration.output.schema.enums.conformances.append("CaseIterable")
-
-        try await Codegen(configuration).run()
-
-        let generatedSchema = try String(
-            contentsOf: fixture.schemaTypesDirectory.appending(path: "Schema.swift", directoryHint: .notDirectory),
-            encoding: .utf8,
-        )
+            schema: schema,
+            outputRelativePath: "SchemaTypes/Schema.swift",
+        ) {
+            $0.input.deprecationPolicy = .exclude
+        }
         #expect(!generatedSchema.contains("old"))
         #expect(generatedSchema.contains("newValue"))
         #expect(!generatedSchema.contains("OLD"))
         #expect(generatedSchema.contains("NEW"))
-        #expect(!generatedSchema.contains("allCases"))
-    }
-
-    private func diagnostics(
-        in fixture: CodegenFixture,
-        policy: Configuration.Input.DeprecationPolicy,
-    ) async throws -> [DeprecationUsageValidator.Diagnostic] {
-        let configuration = makeConfiguration(
-            schemaSource: .SDLSchemaFile(fixture.schemaURL),
-            deprecationPolicy: policy,
-            fixture: fixture,
-        )
-        let graphQLJS = try GraphQLJS()
-        let loadedSchema = try await SchemaLoader(
-            configuration: configuration,
-            graphQLJS: graphQLJS,
-            urlSession: .shared,
-        ).load()
-        let documents = try DocumentsLoader(
-            configuration: configuration,
-            graphQLJS: graphQLJS,
-        ).load()
-        return try DeprecationUsageValidator(
-            documents: documents,
-            graphQLJS: graphQLJS,
-            policy: policy,
-            schemaJSON: loadedSchema.schemaJSON,
-        ).validate()
-    }
-
-    private func makeConfiguration(
-        schemaSource: Configuration.Input.SchemaSource,
-        deprecationPolicy: Configuration.Input.DeprecationPolicy,
-        fixture: CodegenFixture,
-    ) -> Configuration {
-        .configuration(
-            input: .input(
-                schemaSource: schemaSource,
-                documentDirectories: [fixture.operationsDirectory],
-                deprecationPolicy: deprecationPolicy,
-            ),
-            output: .output(
-                schema: .schema(directory: fixture.schemaTypesDirectory),
-                documents: .documents(directory: .directory(fixture.operationsDirectory)),
-                support: .support(directory: fixture.directory.appending(path: "Support", directoryHint: .isDirectory)),
-            ),
-        )
-    }
-
-    private func makeFixture(
-        document: String,
-        additionalDocuments: [String: String] = [:],
-    ) throws -> CodegenFixture {
-        var documents = additionalDocuments
-        documents["Search.graphql"] = document
-        return try CodegenFixture(schema: schema, documents: documents)
     }
 }

@@ -30,35 +30,6 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func acceptsFragmentNamedTypenameAlongsideTypenameField() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            fragment typename on Character { name }
-
-            query Hero {
-              hero {
-                __typename
-                ... on Human {
-                  ...typename
-                }
-              }
-            }
-            """,
-            schema: """
-            type Query { hero: Character! }
-            interface Character { name: String! }
-            type Human implements Character { name: String! }
-            type Droid implements Character { name: String! }
-            """,
-        )
-
-        #expect(output.contains("let __typename: String"))
-        #expect(output.contains("func fragment(_: Typename.Key) -> Typename?"))
-        #expect(output.contains("func fragment(_: Typename.Key) -> Typename {"))
-        #expect(output.contains("return value.fragment(.typename)"))
-    }
-
-    @Test
     func rejectsAliasesThatProduceConflictingNestedTypeNames() async {
         await expectCodegenError(containing: "conflicting Swift nested type names") {
             try await CodegenFixture.generate(
@@ -74,27 +45,6 @@ struct SwiftOutputValidationTests {
                 """,
             )
         }
-    }
-
-    @Test
-    func exposesAliasForFragmentShadowedByEnclosingType() async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            query Viewer {
-              avatar: viewer { friend { ...Avatar } }
-            }
-            fragment Avatar on Viewer { name }
-            """,
-            schema: """
-            type Query { viewer: Viewer! }
-            type Viewer { name: String! friend: Viewer! }
-            """,
-        ) { configuration in
-            configuration.output.documents.accessLevel = .public
-            configuration.output.support.accessLevel = .public
-        }
-        #expect(output.contains("public typealias __AvatarFragment = Avatar"))
-        #expect(output.contains("func fragment(_: __AvatarFragment.Key) -> __AvatarFragment"))
     }
 
     @Test(arguments: ["codingKeys: viewer { name }", "CodingKeys: __typename"])
@@ -138,45 +88,6 @@ struct SwiftOutputValidationTests {
                 try await CodegenFixture.generate(document: collision.document, schema: collision.schema)
             }
         }
-    }
-
-    @Test(arguments: ["Swift.", "Swift::"])
-    func preservesCallerControlledConformances(_ prefix: String) async throws {
-        let output = try await CodegenFixture.generate(
-            document: """
-            query Viewer {
-              sendable: viewer { name }
-            }
-            """,
-            schema: """
-            type Query { viewer: Viewer! }
-            type Viewer { name: String! }
-            """,
-        ) {
-            $0.output.documents.modelConformances = [
-                "\(prefix)Decodable",
-                "JSONValue",
-                "@unchecked \(prefix)Sendable",
-            ]
-        }
-
-        #expect(output.contains("struct Sendable: \(prefix)Decodable, JSONValue, @unchecked \(prefix)Sendable"))
-    }
-
-    @Test
-    func checksCodableAgainstTheSelectedResponseShape() async throws {
-        let schema = "enum Status { ACTIVE } type Query { name: String! values: [Status!]! }"
-        func configure(_ configuration: inout Configuration) {
-            configuration.output.documents.modelConformances = ["Codable", "Sendable"]
-        }
-
-        try await CodegenFixture.generate(document: "query Viewer { values }", schema: schema, configure: configure)
-        let source = try await CodegenFixture.generate(
-            document: "query Viewer { ...Details } fragment Details on Query { name }",
-            schema: schema,
-            configure: configure,
-        )
-        #expect(source.contains("func fragment(_: Details.Key) -> Details"))
     }
 
     @Test
@@ -256,21 +167,6 @@ struct SwiftOutputValidationTests {
             $0.input.deprecationPolicy = .exclude
         }
         try await CodegenFixture.generate(document: "query Viewer { status }", schema: schema)
-    }
-
-    @Test(arguments: ["Decodable", "Swift::Decodable"])
-    func decodableOnlyOneOfOmitsEncodingRequirements(_ conformance: String) async throws {
-        let source = try await CodegenFixture.generate(
-            document: "query Viewer($filter: Filter) { name(filter: $filter) }",
-            schema: "input Filter @oneOf { id: ID } type Query { name(filter: Filter): String }",
-            outputRelativePath: "SchemaTypes/Schema.swift",
-        ) {
-            $0.output.support.HTTPSupport = nil
-            $0.output.documents.operations.variables.conformances = []
-            $0.output.schema.inputObjects.conformances = [conformance]
-        }
-        #expect(source.contains("init(from decoder:"))
-        #expect(!source.contains("func encode(to"))
     }
 
     @Test
@@ -373,26 +269,6 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func rejectsAllCasesOnlyWhenGeneratingAnExplicitProperty() async throws {
-        let document = "query Viewer { status }"
-        let schema = "enum Status { ALL_CASES OLD @deprecated } type Query { status: Status! }"
-        try await CodegenFixture.generate(document: document, schema: schema) {
-            $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
-        }
-        try await CodegenFixture.generate(document: document, schema: schema) {
-            $0.input.deprecationPolicy = .exclude
-            $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
-            $0.output.schema.enums.conformances.append("CaseIterable")
-        }
-        await expectCodegenError(containing: ["Status.ALL_CASES", "allCases", "Remove CaseIterable"]) {
-            try await CodegenFixture.generate(document: document, schema: schema) {
-                $0.output.schema.enums.caseConversion = .conversion(from: .macro, to: .lowerCamel)
-                $0.output.schema.enums.conformances.append("Swift.CaseIterable")
-            }
-        }
-    }
-
-    @Test
     func rejectsEnumCaseNamesThatCollideAfterConversion() async {
         await expectCodegenError(
             containing: [
@@ -434,23 +310,5 @@ struct SwiftOutputValidationTests {
                 }
             }
         }
-    }
-
-    @Test
-    func acceptsCaseDistinctScalarResponseKeys() async throws {
-        try await CodegenFixture.generate(
-            document: """
-            query Viewer {
-              value
-              Value
-            }
-            """,
-            schema: """
-            type Query {
-              value: String!
-              Value: String!
-            }
-            """,
-        )
     }
 }

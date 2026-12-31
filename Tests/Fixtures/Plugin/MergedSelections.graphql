@@ -42,16 +42,6 @@ fragment BasicViewer on Query {
   other: viewer { id }
 }
 
-query Companions {
-  heroes {
-    __typename
-    companion { id }
-    ... on Human {
-      companion { ...CompanionDetails }
-    }
-  }
-}
-
 fragment CompanionDetails on Viewer {
   name
 }

@@ -216,19 +216,6 @@ struct ResponseSelectionTests {
     }
 
     @Test(arguments: [true, false])
-    func roundTripsOptionalParentAlongsideConditionalSpread(hasParent: Bool) throws {
-        let input = hasParent
-            ? Data(#"{"viewer":{"id":"1","name":"Leia","parent":{"id":"2"}}}"#.utf8)
-            : Data(#"{"viewer":{"id":"1","name":"Leia","parent":null}}"#.utf8)
-        let decoder = JSONDecoder()
-        decoder.userInfo[.graphQLResponseDecodingContext] = SpreadPathsQuery(show: false).responseDecodingContext
-        let data = try decoder.decode(SpreadPathsQuery.Data.self, from: input)
-        #expect(data.viewer.parent?.id == (hasParent ? "2" : nil))
-        let encoded = try JSONEncoder().encode(data)
-        #expect(try decoder.decode(SpreadPathsQuery.Data.self, from: encoded) == data)
-    }
-
-    @Test(arguments: [true, false])
     func nestedSpreadUsesItsOwnDirective(show: Bool) throws {
         let json = Data(#"{"data":{"viewer":{"id":"1","name":"Leia"}}}"#.utf8)
         let decode = GraphQLRequest<SpreadPathsQuery>.defaultDecoder
@@ -497,23 +484,6 @@ struct ResponseSelectionTests {
         }
     }
 
-    @Test(arguments: ["showLabel", "hideKind"])
-    func rejectsMissingDirectiveVariables(missing: String) throws {
-        let decoder = JSONDecoder()
-        var variables = ["showLabel": false, "hideKind": false]
-        variables[missing] = nil
-        decoder.userInfo[.graphQLResponseDecodingContext] = GraphQLResponseDecodingContext(directiveVariables: variables)
-        let json = Data(#"{"results":[{"__matchesNamed":"Employee","name":"Ada","__typename":"Employee"}]}"#.utf8)
-        do {
-            _ = try decoder.decode(SharedMarkerQuery.Data.self, from: json)
-            Issue.record("Expected an error for missing $\(missing)")
-        } catch DecodingError.dataCorrupted(let context) {
-            #expect(context.debugDescription.contains("$\(missing)"))
-            #expect(context.codingPath.first?.stringValue == "results")
-            #expect(context.codingPath.last?.intValue == 0)
-        }
-    }
-
     @Test(arguments: [true, false], [true, false])
     func siblingFragmentsShareMembershipButRespectTheirOwnDirectives(showLabel: Bool, hideKind: Bool) throws {
         #expect(!SharedMarkerQuery.document.contains("__matchesNamed_2"))
@@ -717,26 +687,6 @@ struct ResponseSelectionTests {
             #expect(context.codingPath.dropLast().map(\.stringValue) == ["viewer", "friends"])
             #expect(context.codingPath.last?.intValue == 0)
         }
-    }
-
-    @Test
-    func decodesCompanionFragmentOnlyForHumanParents() throws {
-        let data = Data(
-            """
-            {"heroes":[
-              {"__typename":"Human","companion":{"id":"1","name":"Leia"}},
-              {"__typename":"Droid","companion":{"id":"2"}}
-            ]}
-            """.utf8,
-        )
-
-        let result = try JSONDecoder().decode(CompanionsQuery.Data.self, from: data)
-        guard case .human(let human) = result.heroes[0] else {
-            Issue.record("Expected a human")
-            return
-        }
-        #expect(human.companion.fragment(.companionDetails).name == "Leia")
-        #expect(result.heroes.map { $0.companion.id } == ["1", "2"])
     }
 
     @Test

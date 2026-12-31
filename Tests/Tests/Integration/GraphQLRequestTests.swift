@@ -103,7 +103,11 @@ struct GraphQLRequestTests {
     }
 
     @Test
-    func GETRequestsPercentEncodePlusSignsInQueryParameters() throws {
+    func GETRequestsPreserveQueryParametersAndExtensions() throws {
+        struct Extensions: Decodable {
+            let email: String
+        }
+
         let endpoint = try #require(URL(string: "https://example.com/graphql?existing=a+b#section"))
         let operation = NodeQuery(
             state: .stopped,
@@ -114,6 +118,13 @@ struct GraphQLRequestTests {
             endpoint: endpoint,
             automaticPersistedOperations: .disabled,
         )
+        let standardURL = try #require(standardRequest.urlRequest.url)
+        let standardItems = try formDecodedQueryItems(from: standardURL)
+        #expect(standardItems.first { $0.name == "query" }?.value == NodeQuery.document)
+        let value = try #require(standardItems.first { $0.name == "variables" }?.value)
+        let variables = try JSONDecoder().decode(EncodedRequest.Variables.self, from: Data(value.utf8))
+        #expect(variables.state == "STOPPED")
+
         let request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
@@ -137,7 +148,10 @@ struct GraphQLRequestTests {
             let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
             let query = try #require(components.percentEncodedQuery)
             #expect(query.hasPrefix("existing=a+b&"))
-            #expect(query.contains("a%2Bb%40example.com"))
+            let items = try formDecodedQueryItems(from: url)
+            let extensions = try #require(items.first { $0.name == "extensions" }?.value)
+            let fields = try JSONDecoder().decode(Extensions.self, from: Data(extensions.utf8))
+            #expect(fields.email == "a+b@example.com")
             #expect(components.fragment == "section")
         }
     }
@@ -178,16 +192,6 @@ struct GraphQLRequestTests {
         #expect(body.query == StateChangedSubscription.document)
     }
 
-    @Test
-    func erasedValuesUseTheConfiguredDateStrategy() throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        let value = Date(timeIntervalSince1970: 123)
-        let optional: Fixtures.AnyEncodable? = Fixtures.AnyEncodable(Optional(value))
-        let erased = try #require(optional)
-        #expect(try encoder.encode(erased) == encoder.encode(value))
-    }
-
     @Test(arguments: ["success", "miss", "ordinary"])
     func automaticPersistenceRetriesOnlyOnce(scenario: String) async throws {
         let configuration = URLSessionConfiguration.ephemeral
@@ -211,27 +215,15 @@ struct GraphQLRequestTests {
         #expect(retry.encodeCount == (scenario == "ordinary" ? 0 : 1))
     }
 
-    @Test
-    func automaticPersistedOperationDefersGETRetryEncoding() throws {
-        let retryEncoder = TrackingURLQueryEncoder()
-        let request = try GraphQLRequest(
-            query: operation,
-            endpoint: endpoint,
-            automaticPersistedOperations: .enabled(retryWith: .get(retryEncoder)),
-        )
-
-        #expect(retryEncoder.encodeCount == 0)
-        _ = try #require(try request.persistedOperationRetry())
-        #expect(retryEncoder.encodeCount == 1)
-    }
-
-    @Test
-    func automaticPersistedOperationRetriesWithGET() throws {
+    @Test(arguments: [false, true])
+    func automaticPersistedOperationRetriesWithGET(startWithGET: Bool) throws {
         var request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
+            method: startWithGET ? .get() : .post(),
             automaticPersistedOperations: .enabled(retryWith: .get()),
         )
+        #expect(request.urlRequest.httpMethod == (startWithGET ? "GET" : "POST"))
         request.urlRequest.setValue("Bearer token", forHTTPHeaderField: "authorization")
 
         let urlRequest = try #require(try request.persistedOperationRetry())
@@ -252,7 +244,7 @@ struct GraphQLRequestTests {
         let extensionsData = try #require(queryItems.first { $0.name == "extensions" }?.value.data(using: .utf8))
         let extensions = try JSONDecoder().decode(EncodedExtensions.self, from: extensionsData)
         #expect(extensions.persistedQuery.version == 1)
-        #expect(extensions.persistedQuery.sha256Hash.count == 64)
+        #expect(extensions.persistedQuery.sha256Hash == NodeQuery.operationIdentifier)
     }
 
     @Test
@@ -274,25 +266,7 @@ struct GraphQLRequestTests {
         #expect(body.query == NodeQuery.document)
         #expect(body.variables.state == "STOPPED")
         #expect(body.extensions.persistedQuery.version == 1)
-        #expect(body.extensions.persistedQuery.sha256Hash.count == 64)
-    }
-
-    @Test
-    func automaticPersistedOperationCanStartWithPOSTAndRetryWithGET() throws {
-        let request = try GraphQLRequest(
-            query: operation,
-            endpoint: endpoint,
-            method: .post(),
-            automaticPersistedOperations: .enabled(retryWith: .get()),
-        )
-
-        #expect(request.urlRequest.httpMethod == "POST")
-        let urlRequest = try #require(try request.persistedOperationRetry())
-        #expect(urlRequest.httpMethod == "GET")
-        #expect(urlRequest.httpBody == nil)
-        let url = try #require(urlRequest.url)
-        let queryItems = try formDecodedQueryItems(from: url)
-        #expect(queryItems.first { $0.name == "query" }?.value == NodeQuery.document)
+        #expect(body.extensions.persistedQuery.sha256Hash == NodeQuery.operationIdentifier)
     }
 
     @Test

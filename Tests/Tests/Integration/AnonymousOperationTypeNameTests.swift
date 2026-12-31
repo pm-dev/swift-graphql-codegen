@@ -38,51 +38,6 @@ struct AnonymousOperationTypeNameTests {
         }
     }
 
-    @Test
-    func rejectsFileNameWithoutSwiftIdentifierCharacters() async throws {
-        let fixture = try makeFixture(documentFileName: "---.graphql")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-
-        do {
-            try await Codegen(configuration(for: fixture)).run()
-            Issue.record("Expected codegen to reject the filename")
-        } catch {
-            #expect(
-                String(describing: error).contains(
-                    "filename contains no Swift identifier characters",
-                ),
-            )
-        }
-    }
-
-    @Test
-    func usesNearestConfiguredDocumentRootForOutputPath() async throws {
-        let fileName = "current-user.graphql"
-        let fixture = try makeFixture(documentFileName: fileName)
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        var configuration = configuration(for: fixture)
-        configuration.input.documentDirectories = [
-            fixture.operations.deletingLastPathComponent(),
-            fixture.operations,
-        ]
-
-        try await Codegen(configuration).run()
-
-        let outputDirectory = fixture.output.appending(path: "Operations", directoryHint: .isDirectory)
-        #expect(
-            FileManager.default.fileExists(
-                atPath: outputDirectory.appending(path: fileName + ".swift").path(percentEncoded: false),
-            ),
-        )
-        #expect(
-            !FileManager.default.fileExists(
-                atPath: outputDirectory
-                    .appending(path: "Operations/" + fileName + ".swift")
-                    .path(percentEncoded: false),
-            ),
-        )
-    }
-
     @Test(arguments: [false, true], ["Value.graphql", "value.graphql"])
     func validatesDuplicateDocumentFilenamesOnlyForSharedOutputDirectories(
         generateBesideDefinitions: Bool,

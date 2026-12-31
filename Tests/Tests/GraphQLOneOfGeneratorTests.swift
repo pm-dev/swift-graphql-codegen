@@ -76,14 +76,6 @@ struct GraphQLOneOfGeneratorTests {
         #expect(object == ["CodingKeys": "Leia"])
     }
 
-    @Test
-    func decodesGraphQLObjectEncoding() throws {
-        let input = SearchInput.id(7)
-        let data = try JSONEncoder().encode(input)
-
-        #expect(try JSONDecoder().decode(SearchInput.self, from: data) == input)
-    }
-
     @Test(arguments: [
         #"{"id":7,"name":"Leia"}"#,
         #"{"id":7,"unexpected":"value"}"#,

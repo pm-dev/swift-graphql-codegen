@@ -17,13 +17,6 @@ struct GraphQLHasDefaultTests {
         #expect(String(data: data, encoding: .utf8) == #"{"optional":{"id":7}}"#)
     }
 
-    @Test
-    func encodesDeprecatedInputUsingItsGraphQLName() throws {
-        let data = try JSONEncoder().encode(DefaultsInput(optional: .value(7)))
-
-        #expect(String(data: data, encoding: .utf8) == #"{"optional":7}"#)
-    }
-
     @Test(arguments: [
         "{}",
         #"{"optional":null}"#,

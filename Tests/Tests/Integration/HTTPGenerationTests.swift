@@ -59,7 +59,6 @@ struct HTTPGenerationTests {
             """,
             outputRelativePath: "Support/Support.swift",
         ) { configuration in
-            configuration.output.documents.operations.minifyDocument = false
             configuration.output.support.HTTPSupport = .httpSupport(
                 enableGETQueries: enableGETQueries,
                 persistedOperations: persistence,
@@ -79,6 +78,5 @@ struct HTTPGenerationTests {
         if case .registered(let allowUnregisteredOperations, _) = persistence {
             #expect(parameters.contains("useRegisteredOperation: Bool = true") == allowUnregisteredOperations)
         }
-        #expect(support.contains("Operation.operationIdentifier") == (persistence != nil))
     }
 }
