@@ -14,8 +14,11 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
-        func requiresAlias(for name: String) -> Bool {
-            typeName != name && !typeName.hasSuffix(".\(name)") && !typeName.hasSuffix("::\(name)")
+        /// A dotted spelling may start with a type or a module. Only a known module
+        /// or an explicit module selector can bypass Swift's local name lookup.
+        var unqualifiedRoot: SwiftTypeIdentifier? {
+            guard moduleQualification == nil, !typeName.contains("::") else { return nil }
+            return SwiftTypeIdentifier(swiftName: String(typeName.prefix { $0 != "." }))
         }
 
         private var moduleQualification: (module: String, type: String)? {
@@ -24,11 +27,8 @@ extension Configuration.Output.Schema.Scalars {
             return ("Swift", String(typeName.dropFirst("Swift.".count)))
         }
 
-        /// A dotted spelling may start with a type or a module. Only a known module
-        /// or an explicit module selector can bypass Swift's local name lookup.
-        var unqualifiedRoot: SwiftTypeIdentifier? {
-            guard moduleQualification == nil, !typeName.contains("::") else { return nil }
-            return SwiftTypeIdentifier(swiftName: String(typeName.prefix { $0 != "." }))
+        func requiresAlias(for name: String) -> Bool {
+            typeName != name && !typeName.hasSuffix(".\(name)") && !typeName.hasSuffix("::\(name)")
         }
 
         func qualifiedTypeName(using types: SwiftTypeNames) -> String {
