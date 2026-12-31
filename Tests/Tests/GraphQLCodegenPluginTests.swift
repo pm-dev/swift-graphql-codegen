@@ -36,6 +36,16 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
+    func preservesKeywordArgumentsAndFragmentFields() throws {
+        let query = KeywordArgumentsQuery(self: 1, self_: 2, where: Bounds(limits: [3], self: .value(4)))
+        #expect(query.variables.`self` == 1)
+        #expect(query.variables.self_ == 2)
+        #expect(query.variables.where.`self` == .value(4))
+        let data = try query.response(from: Data(#"{"count":5,"other":6,"self":"Query"}"#.utf8))
+        #expect(data.fragment(.selfName).`self` == "Query")
+    }
+
+    @Test
     func preservesVariableNamedAfterVariablesType() {
         let query = ShadowedVariablesQuery(Variables: 7, bounds: Bounds(limits: [1]))
         #expect(query.variables.Variables == 7)

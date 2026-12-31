@@ -61,6 +61,7 @@ Define each fragment once across all files. Other operations can spread the same
 | `query Viewer` and `fragment ViewerQuery` both generate `ViewerQuery` | Rename either definition. |
 | Object aliases `user` and `User` both generate `User` | Change one alias to `profile`. |
 | A nested type hides a schema type or generated `CodingKeys` | Change the object alias. |
+| An operation variable or ordinary input field named `CodingKeys` prevents Swift from synthesizing encoding or decoding | Rename the variable or schema field. |
 | A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
 
 **Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the

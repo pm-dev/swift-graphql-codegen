@@ -114,9 +114,8 @@ struct SelectionProjectionBuilder {
         for (key, selection) in target.selection {
             guard case .field(let field, let condition) = selection else { continue }
             if key == "__typename", target.typename != nil { continue }
-            // Swift accepts keywords as argument labels except for these two spellings.
             let storage = target.masks[key]?.storage ?? key
-            let label = storage == "_" || storage == "inout" ? identifier(storage) : storage
+            let label = argumentLabel(storage)
             guard case .field(let stored, let availability) = source.selection[key] else {
                 if condition != .always {
                     arguments.append("\(label): nil")
@@ -125,7 +124,7 @@ struct SelectionProjectionBuilder {
                 throw Codegen.Error(description: "Missing response field '\(key)' in fragment projection")
             }
             let property = external ? source.masks[key]?.reader : source.masks[key]?.storage
-            var input = prefix + identifier(property ?? key)
+            var input = memberReference(property ?? key, prefix: prefix)
             if availability != .always, condition == .always, !field.type.isOptional {
                 // The selected branch decoded this non-null field with decode(_:forKey:).
                 // Only generated code can build the immutable model with its selection flag.

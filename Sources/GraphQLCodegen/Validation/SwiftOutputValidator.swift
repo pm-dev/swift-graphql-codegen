@@ -71,11 +71,23 @@ struct SwiftOutputValidator {
                 Include deprecated fields or add a non-deprecated field to the schema.
                 """)
             case .inputObject(let input):
+                if !input.ast.isOneOf,
+                   input.ast.inputFields.contains(where: { $0.name == SwiftTypeIdentifier.codingKeys.unescaped }),
+                   requiresCodingKeys(output.schema.inputObjects.conformances) {
+                    throw Codegen.Error(description: """
+                    Input field '\(input.ast.name).CodingKeys' conflicts with Swift's synthesized CodingKeys.
+                    Rename the field in the schema.
+                    """)
+                }
                 if output.schema.accessLevel == .public, output.support.accessLevel == .internal {
                     try validatePublicInput(input)
                 }
             }
         }
+    }
+
+    private func requiresCodingKeys(_ conformances: [String]) -> Bool {
+        conformances.includesEncodable || conformances.includesDecodable
     }
 
     private func validatePublicInput(_ input: Schema.InputObject) throws {
@@ -169,6 +181,13 @@ struct SwiftOutputValidator {
             )
         }
         for variableDefinition in variableDefinitions {
+            if variableDefinition.variable.name.value == SwiftTypeIdentifier.codingKeys.unescaped,
+               requiresCodingKeys(output.documents.operations.variables.conformances) {
+                throw Codegen.Error(description: """
+                \(document.url.path)
+                $CodingKeys conflicts with Swift's synthesized CodingKeys. Rename the variable and its references.
+                """)
+            }
             if variableDefinition.variable.name.value == "extensions" {
                 throw Codegen.Error(description: """
                 \(document.url.path)

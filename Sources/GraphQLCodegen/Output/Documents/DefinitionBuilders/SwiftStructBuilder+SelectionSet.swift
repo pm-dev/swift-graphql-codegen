@@ -39,7 +39,7 @@ extension SwiftStructBuilder {
                 let value: PropertyValue
                 if let mask = properties.masks[responseKey] {
                     addStorageProperty(mask.storage, type: type, isFileprivate: true)
-                    let storage = identifier(mask.storage)
+                    let storage = memberReference(mask.storage)
                     if mask.needsReader {
                         projections.append(["var \(mask.reader): \(type) { \(storage) }"])
                     }

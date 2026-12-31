@@ -1,5 +1,15 @@
-func identifier(_ identifier: String) -> String {
-    swiftReservedKeywords.contains(identifier) ? "`\(identifier)`" : identifier
+func identifier(_ name: String) -> String {
+    swiftReservedKeywords.contains(name) ? "`\(name)`" : name
+}
+
+func argumentLabel(_ name: String) -> String {
+    // An unescaped _ omits the label, and Swift reserves inout even in argument lists.
+    name == "_" || name == "inout" ? identifier(name) : name
+}
+
+func memberReference(_ name: String, prefix: String = "") -> String {
+    // An unqualified `self` always refers to the enclosing instance.
+    (prefix.isEmpty && name == "self" ? "self." : prefix) + identifier(name)
 }
 
 private let swiftReservedKeywords: Set = [

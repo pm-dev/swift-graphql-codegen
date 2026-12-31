@@ -10,6 +10,8 @@ struct SwiftStructBuilder {
 
     private(set) var builder: SwiftTypeBuilder
 
+    private var initializerLocals: Set = ["self"]
+
     init(
         description: String?,
         isPublic: Bool,
@@ -73,8 +75,8 @@ struct SwiftStructBuilder {
             builder.addLine("\(declarationLine): \(type)")
         case .initialized(let type, let defaultValue):
             builder.addLine("\(declarationLine): \(type)")
-            addInitializerParameter(name: name, type: type, defaultValue: defaultValue)
-            addInitializerBody(["self.\(safeName) = \(safeName)"])
+            let local = addInitializerParameter(name: name, type: type, defaultValue: defaultValue)
+            addInitializerBody(["self.\(safeName) = \(local)"])
         }
     }
 
@@ -83,12 +85,23 @@ struct SwiftStructBuilder {
         builder.addLine("public init() {}")
     }
 
-    mutating func addInitializerParameter(name: String, type: String, defaultValue: String?, description: String? = nil) {
+    /// Preserve the argument label when the parameter needs a distinct local binding.
+    mutating func addInitializerParameter(
+        name: String,
+        type: String,
+        defaultValue: String?,
+        description: String? = nil,
+    ) -> String {
+        let local = SwiftTypeNames.availableAlias(name, avoiding: initializerLocals.contains)
+        initializerLocals.insert(local)
+        let localIdentifier = identifier(local)
+        let binding = local == name ? localIdentifier : "\(argumentLabel(name)) \(localIdentifier)"
         builder.addPropertyInitializerArguments(
-            "\(identifier(name)): \(type)".addingDefaultValue(defaultValue),
-            name: name,
+            "\(binding): \(type)".addingDefaultValue(defaultValue),
+            name: local,
             description: description,
         )
+        return localIdentifier
     }
 
     mutating func addInitializerBody(_ lines: [String]) {

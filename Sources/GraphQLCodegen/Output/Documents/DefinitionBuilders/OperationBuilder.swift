@@ -194,15 +194,15 @@ struct OperationBuilder {
                 name: name,
                 value: .unassigned(type: type),
             )
-            operationStruct.addInitializerParameter(
+            let local = operationStruct.addInitializerParameter(
                 name: name,
                 type: type,
                 defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue),
                 description: description,
             )
-            let label = identifier(name)
+            let label = argumentLabel(name)
             let comma = index == variableDefinitions.count - 1 ? "" : ","
-            body.append("\(indentation)\(label): \(label)\(comma)")
+            body.append("\(indentation)\(label): \(local)\(comma)")
         }
         body.append(")")
         operationStruct.addInitializerBody(body)
