@@ -1,6 +1,13 @@
 extension Configuration.Output.Schema.Scalars {
     /// The Swift type and optional module used to represent a GraphQL scalar.
     public struct Scalar: Sendable {
+        enum Alias {
+            case required
+            /// Expose the imported type under its schema name when that name is available.
+            case optional
+            case none
+        }
+
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
@@ -27,8 +34,13 @@ extension Configuration.Output.Schema.Scalars {
             return ("Swift", String(typeName.dropFirst("Swift.".count)))
         }
 
-        func requiresAlias(for name: String) -> Bool {
-            typeName != name && !typeName.hasSuffix(".\(name)") && !typeName.hasSuffix("::\(name)")
+        func alias(for name: String) -> Alias {
+            if typeName == name {
+                guard let module, module.name != "Swift" else { return .none }
+                return .optional
+            }
+            if typeName[...].withoutSwiftModulePrefix == name { return .none }
+            return typeName.hasSuffix(".\(name)") || typeName.hasSuffix("::\(name)") ? .optional : .required
         }
 
         func qualifiedTypeName(using types: SwiftTypeNames) -> String {

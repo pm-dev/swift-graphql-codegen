@@ -15,20 +15,27 @@ struct SchemaWriter {
         }
     }
 
-    let typePlans: [TypePlan]
+    private(set) var typePlans: [TypePlan]
     let directScalars: [String: Configuration.Output.Schema.Scalars.Scalar]
-    let topLevelDeclarations: [GeneratedTypeDeclaration]
+
+    var topLevelDeclarations: [GeneratedTypeDeclaration] {
+        typePlans.map { type in
+            GeneratedTypeDeclaration(
+                name: SwiftTypeIdentifier(swiftName: type.name),
+                origin: .schema(.type(type.name)),
+            )
+        }
+    }
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
         var directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                guard let mapping = scalars.scalarMapping[name], !mapping.requiresAlias(for: name) else {
-                    return .scalar(scalar)
-                }
-                directScalars[name] = mapping
-                return nil
+                guard let mapping = scalars.scalarMapping[name] else { return .scalar(scalar) }
+                let alias = mapping.alias(for: name)
+                if alias != .required { directScalars[name] = mapping }
+                return alias == .none ? nil : .scalar(scalar)
             }
             if let `enum` = schema.typeCache.enums[name] {
                 return `enum`.ast.isSystemType ? nil : .enum(`enum`)
@@ -36,12 +43,11 @@ struct SchemaWriter {
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
         self.directScalars = directScalars
-        self.topLevelDeclarations = typePlans.map { type in
-            GeneratedTypeDeclaration(
-                name: SwiftTypeIdentifier(swiftName: type.name),
-                origin: .schema(.type(type.name)),
-            )
-        }
+    }
+
+    mutating func omitConflictingAliases(reserving declarations: [GeneratedTypeDeclaration]) {
+        let reserved = Set(declarations.map(\.name.unescaped))
+        typePlans.removeAll { directScalars[$0.name] != nil && reserved.contains($0.name) }
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {

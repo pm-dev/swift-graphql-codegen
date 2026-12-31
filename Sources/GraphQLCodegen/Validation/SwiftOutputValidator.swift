@@ -23,10 +23,14 @@ struct SwiftOutputValidator {
         self.output = output
         self.documentPlans = documentsWriter.documentPlans
         self.schemaTypePlans = schemaWriter.typePlans
+        let schemaDeclarations = schemaWriter.topLevelDeclarations
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
-            + schemaWriter.topLevelDeclarations
-        self.schemaTypeNames = Set(schemaWriter.topLevelDeclarations.map(\.name))
+            + schemaDeclarations
+        // A qualified reference bypasses the schema alias and its access level.
+        self.schemaTypeNames = Set(schemaDeclarations.map(\.name).filter {
+            output.typeNames.nativeType(for: $0.unescaped) == nil
+        })
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
@@ -50,6 +54,7 @@ struct SwiftOutputValidator {
         }
         for (name, root) in output.typeNames.scalarRoots.sorted(by: { $0.key < $1.key }) {
             guard let declaration = declarationByTypeName[root] else { continue }
+            if case .schema = declaration.origin, root.unescaped == name { continue }
             // A bare name can intentionally refer to a support type such as JSONValue.
             if case .support = declaration.origin,
                root.unescaped == name,
@@ -86,6 +91,7 @@ struct SwiftOutputValidator {
                     """)
                 }
                 if let mapping = output.schema.scalars.scalarMapping[name],
+                   mapping.typeName != name,
                    let root = mapping.unqualifiedRoot,
                    mapping.module != nil || root.unescaped != target,
                    reservedNames.contains(root.unescaped) {

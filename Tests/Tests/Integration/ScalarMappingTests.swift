@@ -118,22 +118,64 @@ struct ScalarMappingTests {
     }
 
     @Test
-    func importsUnshadowedScalarWithoutATypealias() async throws {
-        let fields = try await CodegenFixture.generate(
-            document: "query Viewer { token }",
-            schema: "scalar Token type Query { token: Token! }",
+    func preservesPublicAliasesForImportedScalars() async throws {
+        let schema = try await CodegenFixture.generate(
+            document: "query Viewer { createdAt token }",
+            schema: "scalar Date scalar Token type Query { createdAt: Date! token: Token! }",
+            outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
-            $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Token", module: .module(name: "Models"))
+            $0.output.schema.accessLevel = .public
+            $0.output.schema.scalars.scalarMapping = [
+                "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
+                "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
+            ]
         }
-        #expect(fields.contains("import Models"))
-        #expect(fields.contains("let token: Token"))
+        #expect(schema.contains("import Foundation"))
+        #expect(schema.contains("public typealias Date = Foundation.Date"))
+        #expect(schema.contains("public typealias Token = Models.Token"))
+    }
+
+    @Test(arguments: [
+        ("SchemaTypes/Schema.swift", "typealias Date = Foundation.Date"),
+        ("Operations/Viewer.graphql.swift", "let createdAt: Foundation.Date"),
+    ])
+    func nestedTypeKeepsTheAliasInSchema(path: String, expected: String) async throws {
+        let output = try await CodegenFixture.generate(
+            document: "query Viewer { date: viewer { createdAt } }",
+            schema: "scalar Date type Query { viewer: Query! createdAt: Date! }",
+            outputRelativePath: path,
+        ) {
+            $0.output.schema.importedModules = ["Foundation"]
+            $0.output.schema.scalars.scalarMapping["Date"] = .scalar(typeName: "Foundation.Date")
+        }
+        #expect(output.contains("import Foundation"))
+        #expect(output.contains(expected))
+    }
+
+    @Test
+    func publicDocumentCanBypassInternalAliasWithQualification() async throws {
+        let schema = "scalar Date type Query { createdAt: Date! }"
+        let document = "query Viewer { createdAt }"
+        func configure(_ configuration: inout Configuration, prefix: Bool) {
+            configuration.output.documents.accessLevel = .public
+            configuration.output.support.accessLevel = .public
+            configuration.output.schema.scalars.scalarMapping["Date"] = .scalar(
+                typeName: "Date",
+                module: .module(name: "Foundation", prefix: prefix),
+            )
+        }
+        await expectCodegenError(containing: ["Date", "schema.accessLevel"]) {
+            try await CodegenFixture.generate(document: document, schema: schema) { configure(&$0, prefix: false) }
+        }
+        let fields = try await CodegenFixture.generate(document: document, schema: schema) { configure(&$0, prefix: true) }
+        #expect(fields.contains("public let createdAt: Foundation.Date"))
     }
 
     @Test(arguments: [
         ("Operations/Viewer.graphql.swift", "let date: Foundation.Date"),
         ("SchemaTypes/Schema.swift", "since: Foundation.Date"),
     ])
-    func usesQualifiedScalarInInputsAndResponses(path: String, expected: String) async throws {
+    func omitsAliasWhenFragmentTakesItsName(path: String, expected: String) async throws {
         let schema = """
         scalar Date
         input Filter { since: Date! }
@@ -148,6 +190,7 @@ struct ScalarMappingTests {
         }
         #expect(output.contains("import Foundation"))
         #expect(output.contains(expected))
+        #expect(!output.contains("typealias Date"))
     }
 
     @Test

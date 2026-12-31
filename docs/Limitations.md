@@ -97,10 +97,9 @@ You can keep the default `include` policy, add a non-deprecated case or stop sel
 
 ### Custom scalar mappings
 
-When a scalar and its Swift type share a name, codegen uses the mapped type directly.
-For example, `.scalar(typeName: "Double")` works until a fragment or nested response
-type named `Double` hides the type. Codegen then reports the conflict. It only chooses a module
-automatically for types it owns, such as the `Double` used for GraphQL `Float`.
+A bare mapping such as `.scalar(typeName: "Double")` works until a fragment or nested response
+type named `Double` hides the Swift type. Codegen then reports the conflict. Built-in GraphQL
+scalars such as `Float` still use `Swift.Double` automatically when needed.
 
 Qualify the mapping explicitly, or rename the conflicting definition. For a nested type,
 a GraphQL field alias changes the generated name. A property alone can share the scalar's name.
@@ -118,15 +117,26 @@ The `module` option adds an import. Set `prefix: true` to emit a qualified name 
 `Models.UserID`. This also disambiguates imported types that share a name with generated
 support types such as `JSONValue`.
 
-If you write `Foundation.Date` in `typeName`, import Foundation through the relevant
-`importedModules` settings. A nested type named `Foundation` would hide that qualifier.
-Use `Foundation::Date` or the explicit module configuration above in that case.
+For the `Date` mapping above, `Schema.swift` declares `typealias Date = Foundation.Date` at the
+configured schema access level. Handwritten code can keep using the alias.
 
-**Upgrading.** Same-name mappings to imported types no longer generate a schema typealias.
-If handwritten code used that alias, import the defining module there too. Mappings to
-differently named types still generate aliases. For example, mapping `ErrorPayload` to
-`Error` can refer to a generated fragment named `Error`. To select an imported type
-instead, supply its module and set `prefix: true`.
+| Generated name | Result |
+| --- | --- |
+| A nested response type named `Date` | The schema alias stays available. The response uses `Foundation.Date` for the scalar. |
+| A top-level fragment named `Date` | The fragment takes the name. Codegen omits the alias and uses `Foundation.Date` directly. |
+| A nested type named `Foundation` | Codegen uses `Foundation::Date` to select the module. |
+
+With `prefix: false`, codegen still qualifies the alias target to avoid a self-reference.
+Fields use the bare name, so a conflicting declaration requires explicit qualification.
+A public field that uses an internal alias requires a public schema or a qualified mapping.
+
+If you write `Foundation.Date` in `typeName`, include `Foundation` in schema or document
+`importedModules`. If a type hides the qualifier, use `Foundation::Date` or the explicit
+module configuration above.
+
+Mappings to differently named types still require their aliases. For example, mapping
+`ErrorPayload` to `Error` can refer to a generated fragment named `Error`. To select an
+imported type instead, supply its module and set `prefix: true`.
 
 ## Access levels and HTTP support
 
