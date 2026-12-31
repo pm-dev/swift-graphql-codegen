@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
@@ -14,6 +15,7 @@ concurrency:
 
 jobs:
   graphql-bundle:
+    if: &run-ci ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -42,6 +44,7 @@ jobs:
           fi
 
   format-and-lint:
+    if: *run-ci
     # SwiftLint 0.65.1 requires libxml2.so.2, which Ubuntu 26.04 lacks.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -67,6 +70,7 @@ jobs:
         run: mise run lint
 
   build-and-test:
+    if: *run-ci
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -106,6 +110,7 @@ jobs:
           git diff --exit-code -- StarwarsExample/server/src/registered-operations.generated.json
 
   starwars-server:
+    if: *run-ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
