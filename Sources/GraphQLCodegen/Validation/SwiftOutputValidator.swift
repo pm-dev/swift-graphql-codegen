@@ -11,7 +11,6 @@ struct SwiftOutputValidator {
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
-    private let externalScalarNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
     private var reservedNames: Set<String>
 
@@ -28,8 +27,7 @@ struct SwiftOutputValidator {
             + documentsWriter.topLevelDeclarations
             + schemaWriter.topLevelDeclarations
         self.schemaTypeNames = Set(schemaWriter.topLevelDeclarations.map(\.name))
-        self.externalScalarNames = schemaWriter.externalScalarNames
-        self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped)).union(externalScalarNames.map(\.unescaped))
+        self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
     mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
@@ -42,12 +40,6 @@ struct SwiftOutputValidator {
     private func validateTopLevelDeclarations() throws {
         var declarationByTypeName: [SwiftTypeIdentifier: GeneratedTypeDeclaration] = [:]
         for declaration in topLevelDeclarations {
-            if externalScalarNames.contains(declaration.name) {
-                throw Codegen.Error(description: """
-                \(declaration.origin) shadows the mapped scalar '\(declaration.name.source)'.
-                Rename the conflicting definition or use a different Swift type for the scalar.
-                """)
-            }
             if let conflictingDeclaration = declarationByTypeName[declaration.name] {
                 throw conflictingTopLevelDeclarationsError(
                     declaration,
@@ -71,6 +63,14 @@ struct SwiftOutputValidator {
                     throw Codegen.Error(description: """
                     Scalar '\(name)' generates a typealias that references itself.
                     Set prefix: true on the mapping's module or use a different Swift type name.
+                    """)
+                }
+                if let module = output.schema.scalars.scalarMapping[name]?.module,
+                   !module.prefix,
+                   output.typeNames.isShadowed(target) {
+                    throw Codegen.Error(description: """
+                    A generated type shadows '\(target)' from '\(module.name)' in the mapping for scalar '\(name)'.
+                    Set prefix: true on the mapping's module.
                     """)
                 }
             case .inputObject(let input) where input.ast.isOneOf && input.ast.inputFields.isEmpty:
@@ -155,6 +155,13 @@ struct SwiftOutputValidator {
     private mutating func validateDocumentScopes() throws {
         for documentPlan in documentPlans {
             for definition in documentPlan.definitions {
+                let declaration = definition.declaration
+                if output.typeNames.isUnqualifiedScalar(declaration.name.unescaped) {
+                    throw Codegen.Error(description: """
+                    \(declaration.origin) shadows the mapped scalar '\(declaration.name.source)'.
+                    Qualify the scalar mapping with its module or rename the conflicting definition.
+                    """)
+                }
                 switch definition {
                 case .operation(let operation, _):
                     try validate(operation, in: documentPlan.document)
@@ -332,7 +339,7 @@ struct SwiftOutputValidator {
     }
 
     private func requiresUnqualifiedReference(_ name: SwiftTypeIdentifier) -> Bool {
-        schemaTypeNames.contains(name) || externalScalarNames.contains(name)
+        schemaTypeNames.contains(name) || output.typeNames.isUnqualifiedScalar(name.unescaped)
     }
 
     private func conflictingTopLevelDeclarationsError(
@@ -396,14 +403,17 @@ struct SwiftOutputValidator {
         conflictingSource: NestedTypeSource,
         documentURL: URL,
     ) -> Codegen.Error {
-        Codegen.Error(description: """
+        let resolution = output.typeNames.isUnqualifiedScalar(reference.unescaped)
+            ? "Qualify the scalar mapping with its module or use a GraphQL field alias to avoid the conflict."
+            : "Use a GraphQL field alias or rename the referenced GraphQL definition so the generated names are distinct."
+        return Codegen.Error(description: """
         A generated nested Swift type shadows a type referenced by generated code.
         \(conflictingSource.description)
         Reference source: \(source)
         Swift type name: \(reference.source)
         File: \(documentURL)
 
-        Use a GraphQL field alias or rename the referenced GraphQL definition so the generated names are distinct.
+        \(resolution)
         """)
     }
 

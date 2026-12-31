@@ -26,9 +26,12 @@ struct CodegenOutputPlan {
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
             topLevel: shadowed,
-            passThroughScalars: schemaWriter.passThroughScalars,
+            directScalars: schemaWriter.directScalars,
             integerType: configuration.output.schema.scalars.integerType,
         )
+        let modules = schemaWriter.directScalars.values.compactMap(\.module?.name)
+        configuration.output.schema.importedModules += modules
+        configuration.output.documents.importedModules += modules
         let supportWriter = SupportWriter(
             configuration: configuration,
             httpPlan: httpPlan,

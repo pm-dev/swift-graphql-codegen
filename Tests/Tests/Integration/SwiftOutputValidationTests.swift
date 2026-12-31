@@ -196,25 +196,15 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func requiresPrefixForSelfReferencingAlias() async throws {
-        let schema = "scalar Token type Query { token: Token! }"
-        let document = "query Viewer { token }"
-        await expectCodegenError(containing: ["Token", "references itself", "prefix: true"]) {
-            try await CodegenFixture.generate(document: document, schema: schema) {
-                $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Token", module: .module(name: "Models"))
+    func requiresPrefixForShadowedImportedAliasTarget() async {
+        await expectCodegenError(containing: ["Token", "Models", "prefix: true"]) {
+            try await CodegenFixture.generate(
+                document: "query Viewer { ...Token } fragment Token on Query { value }",
+                schema: "scalar Value type Query { value: Value! }",
+            ) {
+                $0.output.schema.scalars.scalarMapping["Value"] = .scalar(typeName: "Token", module: .module(name: "Models"))
             }
         }
-        let output = try await CodegenFixture.generate(
-            document: document,
-            schema: schema,
-            outputRelativePath: "SchemaTypes/Schema.swift",
-        ) {
-            $0.output.schema.scalars.scalarMapping["Token"] = .scalar(
-                typeName: "Token",
-                module: .module(name: "Models", prefix: true),
-            )
-        }
-        #expect(output.contains("typealias Token = Models.Token"))
     }
 
     @Test

@@ -16,22 +16,18 @@ struct SchemaWriter {
     }
 
     let typePlans: [TypePlan]
-    let passThroughScalars: [String: String]
-    let externalScalarNames: Set<SwiftTypeIdentifier>
+    let directScalars: [String: Configuration.Output.Schema.Scalars.Scalar]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
-        var passThroughScalars: [String: String] = [:]
-        var externalScalarNames: Set<SwiftTypeIdentifier> = []
+        var directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                guard let mapping = scalars.scalarMapping[name] else { return .scalar(scalar) }
-                switch mapping.representation(for: name) {
-                case .alias: return .scalar(scalar)
-                case .swiftType: passThroughScalars[name] = mapping.typeName
-                case .externalType: externalScalarNames.insert(SwiftTypeIdentifier(swiftName: name))
+                guard let mapping = scalars.scalarMapping[name], mapping.representation(for: name) != .alias else {
+                    return .scalar(scalar)
                 }
+                directScalars[name] = mapping
                 return nil
             }
             if let `enum` = schema.typeCache.enums[name] {
@@ -39,8 +35,7 @@ struct SchemaWriter {
             }
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
-        self.passThroughScalars = passThroughScalars
-        self.externalScalarNames = externalScalarNames
+        self.directScalars = directScalars
         self.topLevelDeclarations = typePlans.map { type in
             GeneratedTypeDeclaration(
                 name: SwiftTypeIdentifier(swiftName: type.name),

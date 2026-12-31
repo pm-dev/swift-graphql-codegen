@@ -3,8 +3,12 @@ struct SwiftTypeNames: Sendable {
     // Descending into a nested type should only copy local names.
     var topLevel: Set<String> = []
     var nested: Set<String> = []
-    var passThroughScalars: [String: String] = [:]
+    var directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
     var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
+
+    func isUnqualifiedScalar(_ name: String) -> Bool {
+        directScalars[name]?.representation(for: name) == .unqualified
+    }
 
     func isShadowed(_ name: String) -> Bool {
         nested.contains(name) || topLevel.contains(name)
@@ -40,12 +44,9 @@ struct SwiftTypeNames: Sendable {
         case "Float": return self[.double]
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
-        case "ID": return name
         default:
-            guard let spelling = passThroughScalars[name] else { return nil }
-            if spelling == name, !isShadowed(name) { return name }
-            if spelling.hasPrefix("Swift::") { return spelling }
-            return qualifiedName(name, in: "Swift")
+            guard let scalar = directScalars[name], scalar.representation(for: name) == .qualified else { return nil }
+            return scalar.qualifiedTypeName(using: self)
         }
     }
 }

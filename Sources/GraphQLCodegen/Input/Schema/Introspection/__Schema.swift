@@ -18,7 +18,7 @@ struct __Schema: Decodable {
             let specifiedByURL: String?
 
             var requiresGeneratedTypeDefinition: Bool {
-                name == "ID" || SwiftTypeNames().nativeType(for: name) == nil
+                SwiftTypeNames().nativeType(for: name) == nil
             }
         }
 

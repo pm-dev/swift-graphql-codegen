@@ -95,23 +95,34 @@ type Query { status: Status! }
 You can keep the default `include` policy, add a non-deprecated case or stop selecting
 `status`. Codegen skips unused enums.
 
-### A scalar alias refers to itself
+### Custom scalar mappings
 
-Set `prefix: true` to generate `typealias Token = Models.Token`.
-Importing `Models` alone would produce `typealias Token = Token`.
+When a scalar and its Swift type share a name, codegen uses the mapped type directly.
+For example, `.scalar(typeName: "Double")` works until a fragment or nested response
+type named `Double` hides the type. Codegen then reports the conflict. It only chooses a module
+automatically for types it owns, such as the `Double` used for GraphQL `Float`.
+
+Qualify the mapping explicitly, or rename the conflicting definition. For a nested type,
+a GraphQL field alias changes the generated name. A property alone can share the scalar's name.
 
 ```swift
 Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
-    "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
+    "Double": .scalar(typeName: "Swift.Double"),
+    "Int64": .scalar(typeName: "Swift.Int64"),
+    "Date": .scalar(typeName: "Date", module: .module(name: "Foundation", prefix: true)),
+    "UserID": .scalar(typeName: "UserID", module: .module(name: "Models", prefix: true)),
 ])
 ```
 
-Mapping `Double` to `.scalar(typeName: "Double")` uses Swift's type directly.
-Codegen automatically qualifies same-name Foundation mappings such as `Foundation.Date`.
+The `module` option adds an import. Set `prefix: true` to emit a qualified name such as
+`Models.UserID`. If you write the qualifier in `typeName` yourself, make sure the module
+is available through the relevant schema and document `importedModules` settings.
 
-If you supply your own `UserID` type and map the `UserID` scalar to it without a module,
-codegen needs to refer to it by its unqualified name. If a generated type hides it,
-rename the conflicting fragment or use a field alias to change the nested type name.
+**Upgrading.** Same-name mappings to imported types no longer generate a schema typealias.
+If handwritten code used that alias, import the defining module there too. Mappings to
+differently named types still generate aliases. For example, mapping `ErrorPayload` to
+`Error` can refer to a generated fragment named `Error`. To select an imported type
+instead, supply its module and set `prefix: true`.
 
 ## Access levels and HTTP support
 
