@@ -2,6 +2,48 @@ import GraphQLCodegen
 import Testing
 
 struct ScalarMappingTests {
+    @Test
+    func requiresExplicitModuleWhenNestedTypeShadowsQualifier() async throws {
+        let schema = "scalar Date type Query { createdAt: Date! viewer: Query! name: String! }"
+        let document = "query Viewer { createdAt foundation: viewer { name } }"
+        await expectCodegenError(containing: ["Foundation", "Date", "foundation", "prefix: true"]) {
+            try await CodegenFixture.generate(document: document, schema: schema) {
+                $0.output.documents.importedModules = ["Foundation"]
+                $0.output.schema.scalars.scalarMapping["Date"] = .scalar(typeName: "Foundation.Date")
+            }
+        }
+        let fields = try await CodegenFixture.generate(document: document, schema: schema) {
+            $0.output.schema.scalars.scalarMapping["Date"] = .scalar(
+                typeName: "Date",
+                module: .module(name: "Foundation", prefix: true),
+            )
+        }
+        #expect(fields.contains("let createdAt: Foundation::Date"))
+    }
+
+    @Test(arguments: ["JSONValue", "Payload"])
+    func requiresPrefixForImportedTypeHiddenBySupport(_ name: String) async throws {
+        let schema = "scalar \(name) type Query { payload: \(name)! }"
+        let document = "query Viewer { payload }"
+        await expectCodegenError(containing: ["JSONValue", "Models", name, "prefix: true"]) {
+            try await CodegenFixture.generate(document: document, schema: schema) {
+                $0.output.schema.scalars.scalarMapping[name] = .scalar(typeName: "JSONValue", module: .module(name: "Models"))
+            }
+        }
+        let direct = name == "JSONValue"
+        let source = try await CodegenFixture.generate(
+            document: document,
+            schema: schema,
+            outputRelativePath: direct ? "Operations/Viewer.graphql.swift" : "SchemaTypes/Schema.swift",
+        ) {
+            $0.output.schema.scalars.scalarMapping[name] = .scalar(
+                typeName: "JSONValue",
+                module: .module(name: "Models", prefix: true),
+            )
+        }
+        #expect(source.contains(direct ? "let payload: Models.JSONValue" : "typealias Payload = Models.JSONValue"))
+    }
+
     @Test(arguments: ["Double", "Int64", "Date", "UserID"])
     func requiresQualificationForShadowedScalars(_ name: String) async {
         let schema = "scalar \(name) type Query { value: \(name)! viewer: Query! }"
@@ -43,18 +85,19 @@ struct ScalarMappingTests {
         #expect(fields.contains("let id: Key"))
     }
 
-    @Test
-    func decodesUnqualifiedScalarHiddenByAProperty() async throws {
+    @Test(arguments: [("UserID", "UserID"), ("Models", "Models.UserID")])
+    func decodesScalarHiddenByAProperty(property: String, type: String) async throws {
         let fields = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { UserID: id ...Details @include(if: $show) }
+            query Viewer($show: Boolean!) { \(property): id ...Details @include(if: $show) }
             fragment Details on Query { id }
             """,
             schema: "scalar UserID type Query { id: UserID! }",
         ) {
-            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "UserID")
+            $0.output.documents.importedModules = ["Models"]
+            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: type)
         }
-        #expect(fields.contains("typealias __Decoded_UserID = UserID"))
+        #expect(fields.contains("typealias __Decoded_\(property) = \(type)"))
         #expect(!fields.contains("Swift.UserID"))
     }
 

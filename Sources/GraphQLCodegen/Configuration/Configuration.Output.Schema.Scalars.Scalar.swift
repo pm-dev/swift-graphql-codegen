@@ -1,12 +1,6 @@
 extension Configuration.Output.Schema.Scalars {
     /// The Swift type and optional module used to represent a GraphQL scalar.
     public struct Scalar: Sendable {
-        enum Representation {
-            case alias
-            case qualified
-            case unqualified
-        }
-
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
@@ -20,21 +14,26 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
-        func representation(for name: String) -> Representation {
-            if typeName == name {
-                return module?.prefix == true ? .qualified : .unqualified
-            }
-            return typeName.hasSuffix(".\(name)") || typeName.hasSuffix("::\(name)") ? .qualified : .alias
+        func requiresAlias(for name: String) -> Bool {
+            typeName != name && !typeName.hasSuffix(".\(name)") && !typeName.hasSuffix("::\(name)")
+        }
+
+        private var moduleQualification: (module: String, type: String)? {
+            if let module, module.prefix { return (module.name, typeName) }
+            guard typeName.hasPrefix("Swift.") else { return nil }
+            return ("Swift", String(typeName.dropFirst("Swift.".count)))
+        }
+
+        /// A dotted spelling may start with a type or a module. Only a known module
+        /// or an explicit module selector can bypass Swift's local name lookup.
+        var unqualifiedRoot: SwiftTypeIdentifier? {
+            guard moduleQualification == nil, !typeName.contains("::") else { return nil }
+            return SwiftTypeIdentifier(swiftName: String(typeName.prefix { $0 != "." }))
         }
 
         func qualifiedTypeName(using types: SwiftTypeNames) -> String {
-            if let module, module.prefix {
-                return types.qualifiedName(typeName, in: module.name)
-            }
-            if typeName.hasPrefix("Swift.") {
-                return types.qualifiedName(String(typeName.dropFirst("Swift.".count)), in: "Swift")
-            }
-            return typeName
+            guard let qualification = moduleQualification else { return typeName }
+            return types.qualifiedName(qualification.type, in: qualification.module)
         }
     }
 }

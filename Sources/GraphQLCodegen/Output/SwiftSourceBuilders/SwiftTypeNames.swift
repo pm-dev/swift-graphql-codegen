@@ -1,13 +1,22 @@
 struct SwiftTypeNames: Sendable {
     var fragmentAliases: [SwiftTypeIdentifier: String] = [:]
     // Descending into a nested type should only copy local names.
-    var topLevel: Set<String> = []
+    let topLevel: Set<String>
     var nested: Set<String> = []
-    var directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
-    var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
+    let scalarRoots: [String: SwiftTypeIdentifier]
+    let integerType: Configuration.Output.Schema.Scalars.IntegerType
 
-    func isUnqualifiedScalar(_ name: String) -> Bool {
-        directScalars[name]?.representation(for: name) == .unqualified
+    private let directScalars: [String: Configuration.Output.Schema.Scalars.Scalar]
+
+    init(
+        topLevel: Set<String> = [],
+        directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:],
+        integerType: Configuration.Output.Schema.Scalars.IntegerType = .int,
+    ) {
+        self.topLevel = topLevel
+        self.directScalars = directScalars
+        self.scalarRoots = directScalars.compactMapValues(\.unqualifiedRoot)
+        self.integerType = integerType
     }
 
     func isShadowed(_ name: String) -> Bool {
@@ -45,8 +54,8 @@ struct SwiftTypeNames: Sendable {
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
         default:
-            guard let scalar = directScalars[name], scalar.representation(for: name) == .qualified else { return nil }
-            return scalar.qualifiedTypeName(using: self)
+            let target = directScalars[name]?.qualifiedTypeName(using: self)
+            return target == name ? nil : target
         }
     }
 }

@@ -115,8 +115,12 @@ Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
 ```
 
 The `module` option adds an import. Set `prefix: true` to emit a qualified name such as
-`Models.UserID`. If you write the qualifier in `typeName` yourself, make sure the module
-is available through the relevant schema and document `importedModules` settings.
+`Models.UserID`. This also disambiguates imported types that share a name with generated
+support types such as `JSONValue`.
+
+If you write `Foundation.Date` in `typeName`, import Foundation through the relevant
+`importedModules` settings. A nested type named `Foundation` would hide that qualifier.
+Use `Foundation::Date` or the explicit module configuration above in that case.
 
 **Upgrading.** Same-name mappings to imported types no longer generate a schema typealias.
 If handwritten code used that alias, import the defining module there too. Mappings to

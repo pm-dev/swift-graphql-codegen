@@ -155,7 +155,8 @@ extension SwiftStructBuilder {
             let property = identifier(properties.masks[responseKey]?.storage ?? responseKey)
             let type = field.type.sourceTypeName(responseKey: responseKey, types: decodingTypes)
             var typeName = type.required.formatted()
-            if propertyNames.contains(type.namedType) {
+            let root = type.namedType.prefix { $0 != "." }
+            if propertyNames.contains(String(root)) {
                 // Resolve the type outside the expression where a property can hide it.
                 var alias = "__Decoded_\(responseKey)"
                 while decodingTypes.isShadowed(alias) { alias = "_" + alias }

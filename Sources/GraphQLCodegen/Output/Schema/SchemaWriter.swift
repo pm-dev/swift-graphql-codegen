@@ -24,7 +24,7 @@ struct SchemaWriter {
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                guard let mapping = scalars.scalarMapping[name], mapping.representation(for: name) != .alias else {
+                guard let mapping = scalars.scalarMapping[name], !mapping.requiresAlias(for: name) else {
                     return .scalar(scalar)
                 }
                 directScalars[name] = mapping
