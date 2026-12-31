@@ -69,6 +69,20 @@ struct DocumentGenerationTests {
     }
 
     @Test
+    func documentsRenamedParametersByTheirLocalNames() async throws {
+        let output = try await CodegenFixture.generate(
+            document: """
+            query Viewer("Start offset." $self: Int!, "End offset." $self_: Int!) {
+              count(start: $self, end: $self_)
+            }
+            """,
+            schema: "type Query { count(start: Int!, end: Int!): Int! }",
+        )
+        #expect(output.contains("///   - self_: Start offset."))
+        #expect(output.contains("///   - self__: End offset."))
+    }
+
+    @Test
     func preservesDocumentFormattingByDefault() async throws {
         let output = try await CodegenFixture.generate(
             document: """

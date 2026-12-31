@@ -200,7 +200,7 @@ struct OperationBuilder {
                 defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue),
                 description: description,
             )
-            let label = identifier(name, as: .argumentLabel)
+            let label = argumentLabel(name)
             let comma = index == variableDefinitions.count - 1 ? "" : ","
             body.append("\(indentation)\(label): \(local)\(comma)")
         }

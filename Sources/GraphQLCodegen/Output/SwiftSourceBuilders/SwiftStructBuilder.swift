@@ -94,13 +94,14 @@ struct SwiftStructBuilder {
     ) -> String {
         let local = SwiftTypeNames.availableAlias(name, avoiding: initializerLocals.contains)
         initializerLocals.insert(local)
-        let binding = local == name ? identifier(name) : "\(identifier(name, as: .argumentLabel)) \(identifier(local))"
+        let localIdentifier = identifier(local)
+        let binding = local == name ? localIdentifier : "\(argumentLabel(name)) \(localIdentifier)"
         builder.addPropertyInitializerArguments(
             "\(binding): \(type)".addingDefaultValue(defaultValue),
-            name: name,
+            name: local,
             description: description,
         )
-        return identifier(local)
+        return localIdentifier
     }
 
     mutating func addInitializerBody(_ lines: [String]) {

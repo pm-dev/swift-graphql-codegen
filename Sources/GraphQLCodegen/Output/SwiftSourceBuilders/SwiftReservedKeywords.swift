@@ -1,20 +1,15 @@
-enum SwiftIdentifierRole {
-    case name
-    case argumentLabel
-    case member(prefix: String)
+func identifier(_ name: String) -> String {
+    swiftReservedKeywords.contains(name) ? "`\(name)`" : name
 }
 
-func identifier(_ name: String, as role: SwiftIdentifierRole = .name) -> String {
-    switch role {
-    case .name:
-        swiftReservedKeywords.contains(name) ? "`\(name)`" : name
-    case .argumentLabel:
-        // Swift accepts keywords as argument labels except for these two spellings.
-        name == "_" || name == "inout" ? identifier(name) : name
-    case .member(let prefix):
-        // An unqualified `self` always refers to the enclosing instance.
-        (prefix.isEmpty && name == "self" ? "self." : prefix) + identifier(name)
-    }
+func argumentLabel(_ name: String) -> String {
+    // An unescaped _ omits the label, and Swift reserves inout even in argument lists.
+    name == "_" || name == "inout" ? identifier(name) : name
+}
+
+func memberReference(_ name: String, prefix: String = "") -> String {
+    // An unqualified `self` always refers to the enclosing instance.
+    (prefix.isEmpty && name == "self" ? "self." : prefix) + identifier(name)
 }
 
 private let swiftReservedKeywords: Set = [
