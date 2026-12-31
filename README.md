@@ -15,9 +15,13 @@
 
 # Swift GraphQL Codegen
 
-Swift GraphQL Codegen turns your GraphQL schema and operations into Swift types.
-By default, it also generates a `URLSession` client. Your app doesn’t need any extra packages
-at runtime.
+Swift GraphQL Codegen turns your GraphQL schema and operations into type-safe Swift code.
+
+- Native Swift response structs and enums that conform to `Codable`, `Sendable` and `Hashable` by default
+- Zero runtime package dependencies
+- [HTTP support](docs/HTTP.md) through an extension on `URLSession`
+- Reusable Swift types for [named fragments](docs/Selections.md#named-and-inline-fragments)
+- Exhaustive `switch` statements for [interfaces and unions](docs/Selections.md#switching-on-concrete-types)
 
 This query asks the [Star Wars API](StarwarsExample/server/src/schema.graphql) for the hero
 of a particular episode.
