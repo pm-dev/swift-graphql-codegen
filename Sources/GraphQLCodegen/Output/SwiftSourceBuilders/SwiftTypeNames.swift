@@ -3,29 +3,25 @@ struct SwiftTypeNames: Sendable {
     // Descending into a nested type should only copy local names.
     let topLevel: Set<String>
     var nested: Set<String> = []
-    let scalarRoots: [String: SwiftTypeIdentifier]
+    var schemaTypes: Set<String> = []
+    var sameNameScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
     let integerType: Configuration.Output.Schema.Scalars.IntegerType
 
-    private let directScalars: [String: String]
+    /// Properties hide metatypes in decoder expressions, but leave typealiases usable.
+    private var properties: Set<String> = []
 
-    init(
-        topLevel: Set<String> = [],
-        directScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:],
-        integerType: Configuration.Output.Schema.Scalars.IntegerType = .int,
-    ) {
+    init(topLevel: Set<String> = [], integerType: Configuration.Output.Schema.Scalars.IntegerType = .int) {
         self.topLevel = topLevel
-        self.directScalars = directScalars.mapValues { $0.reference() }
-        self.scalarRoots = directScalars.compactMapValues(\.unqualifiedRoot)
         self.integerType = integerType
     }
 
     func isShadowed(_ name: String) -> Bool {
-        nested.contains(name) || topLevel.contains(name)
+        nested.contains(name) || topLevel.contains(name) || properties.contains(name)
     }
 
     func shadowing(_ names: some Sequence<String>) -> Self {
         var types = self
-        types.nested.formUnion(names)
+        types.properties.formUnion(names)
         return types
     }
 
@@ -40,6 +36,11 @@ struct SwiftTypeNames: Sendable {
         return self[type]
     }
 
+    func directScalar(for name: String, shadowed: Bool) -> Configuration.Output.Schema.Scalars.Scalar? {
+        if !shadowed, schemaTypes.contains(name) { return nil }
+        return sameNameScalars[name]
+    }
+
     func nativeType(for name: String) -> String? {
         switch name {
         case "Boolean": return self[.bool]
@@ -47,7 +48,7 @@ struct SwiftTypeNames: Sendable {
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
         default:
-            let target = directScalars[name]
+            let target = directScalar(for: name, shadowed: nested.contains(name))?.reference()
             return target == name ? nil : target
         }
     }

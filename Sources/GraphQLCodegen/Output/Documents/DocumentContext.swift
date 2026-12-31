@@ -7,6 +7,10 @@ struct DocumentContext {
     private var fragments: [String: FragmentProjection] = [:]
 
     init(_ documents: [DocumentsWriter.DocumentPlan], configuration: Configuration) {
+        var configuration = configuration
+        if !configuration.output.documentsCanUseSchema {
+            configuration.output.typeNames.schemaTypes = []
+        }
         self.configuration = configuration
         let types = configuration.output.typeNames
         for document in documents {

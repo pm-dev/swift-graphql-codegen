@@ -13,7 +13,8 @@ struct FragmentProjection {
         self.type = types.fragmentAliases[declaration] ?? declaration.source
         self.keyCase = identifier(name.lowercasedFirst)
         self.keyType = SwiftTypeNames.availableAlias("Key") { candidate in
-            types.topLevel.contains(candidate) || types.scalarRoots.values.contains(SwiftTypeIdentifier(swiftName: candidate))
+            types.topLevel.contains(candidate)
+                || types.sameNameScalars.values.contains { $0.unqualifiedRoot?.unescaped == candidate }
                 || selection[candidate] != nil || selection[candidate.lowercased()] != nil
                 || selection.responseCases.contains { $0.typeName == candidate }
         }

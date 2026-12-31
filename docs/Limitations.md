@@ -112,26 +112,26 @@ Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
 ])
 ```
 
-The `module` option adds an import. With `prefix: true`, codegen uses a module selector
-such as `Models::UserID` even when a generated type has the same name as the module.
-Codegen also renders `Swift.Double` as `Swift::Double`.
+For the `Date` mapping above, `Schema.swift` imports Foundation and declares
+`typealias Date = Foundation::Date` at the configured schema access level. Generated inputs
+and responses use `Date` wherever the alias is visible, even inside a type named `Foundation`.
 
-For the `Date` mapping above, `Schema.swift` declares `typealias Date = Foundation::Date`
-at the configured schema access level. Fields use `Foundation::Date` directly, so a nested
-response type named `Date` can coexist with the alias. If a top-level declaration such as
-a fragment needs the name `Date`, codegen omits the alias.
+| When the alias is unavailable | How codegen refers to the scalar |
+| --- | --- |
+| A nested type is named `Date` | Only references in that scope use `Foundation::Date`. The schema alias stays available elsewhere. |
+| A top-level fragment is named `Date` | Codegen omits the alias and uses `Foundation::Date` directly. |
+| A public document would expose an internal alias | The public document uses `Foundation::Date`. Schema inputs can still use `Date`. |
 
 With `prefix: false`, codegen qualifies the alias target to avoid a self-reference.
-Fields use the bare name, so a conflicting declaration requires explicit qualification.
-A public field that uses an internal alias requires a public schema or a qualified mapping.
+If a field cannot use that alias, set `prefix: true`, rename the conflicting type, or
+make the schema public if access is the issue. A bare `URL` mapping with Foundation
+imported into the schema keeps its existing `URL` alias.
 
-If you write `Foundation.Date` in `typeName`, include `Foundation` in schema or document
-`importedModules`. If a type hides the qualifier, use `Foundation::Date` or the explicit
-module configuration above.
-
-Mappings to differently named types require their aliases. For example, mapping
-`ErrorPayload` to `Error` can refer to a generated fragment named `Error`. To select an
-imported type instead, supply its module and set `prefix: true`.
+A dotted name can refer to a generated type. For example, mapping `Payload` to
+`Profile.Details` generates `typealias Payload = Profile.Details` for a nested type
+in the `Profile` fragment. For a module such as Foundation, supply `module` as shown
+above or include it in `importedModules` when writing `Foundation.Date` directly.
+If both names are hidden, use `Foundation::Date` or `prefix: true`.
 
 ## Access levels and HTTP support
 

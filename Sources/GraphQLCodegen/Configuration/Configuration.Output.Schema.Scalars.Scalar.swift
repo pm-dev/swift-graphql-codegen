@@ -1,13 +1,6 @@
 extension Configuration.Output.Schema.Scalars {
     /// The Swift type and optional module used to represent a GraphQL scalar.
     public struct Scalar: Sendable {
-        enum Alias {
-            case required
-            /// Expose the imported type under its schema name when that name is available.
-            case optional
-            case none
-        }
-
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
@@ -21,6 +14,13 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
+        /// A known Foundation type can supply an alias target, but only an explicit
+        /// qualification can replace that alias in a scope that hides it.
+        var aliasModule: String? {
+            if let module { return module.name }
+            return StandardLibraryType(rawValue: typeName)?.module == "Foundation" ? "Foundation" : nil
+        }
+
         /// A dotted name can start with a nested type. Only a module selector bypasses local lookup.
         var unqualifiedRoot: SwiftTypeIdentifier? {
             guard !reference().contains("::") else { return nil }
@@ -29,8 +29,8 @@ extension Configuration.Output.Schema.Scalars {
 
         func reference(forAlias alias: String? = nil) -> String {
             // An alias must qualify its own name even when fields use the bare imported type.
-            if let module, module.prefix || alias == typeName {
-                return "\(module.name)::\(typeName)"
+            if let aliasModule, module?.prefix == true || alias == typeName {
+                return "\(aliasModule)::\(typeName)"
             }
             if typeName.hasPrefix("Swift.") {
                 return "Swift::\(typeName.dropFirst("Swift.".count))"
@@ -38,13 +38,11 @@ extension Configuration.Output.Schema.Scalars {
             return typeName
         }
 
-        func alias(for name: String) -> Alias {
-            if typeName == name {
-                guard let module, module.name != "Swift" else { return .none }
-                return .optional
-            }
-            if typeName[...].withoutSwiftModulePrefix == name { return .none }
-            return typeName.hasSuffix(".\(name)") || typeName.hasSuffix("::\(name)") ? .optional : .required
+        /// A dotted spelling can also refer to a nested type such as Profile.Details.
+        func importedModule(in imports: [String]) -> String? {
+            if let module { return module.name }
+            let root = String(typeName.prefix { $0 != "." && $0 != ":" })
+            return root != typeName && imports.contains(root) ? root : nil
         }
     }
 }

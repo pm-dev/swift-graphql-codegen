@@ -3,12 +3,25 @@ import Testing
 
 struct ScalarMappingTests {
     @Test
-    func requiresExplicitModuleWhenNestedTypeShadowsQualifier() async throws {
+    func usesAliasWhenOnlyTheModuleIsShadowed() async throws {
+        let fields = try await CodegenFixture.generate(
+            document: "query Viewer { createdAt foundation: viewer { createdAt } }",
+            schema: "scalar Date type Query { createdAt: Date! viewer: Query! }",
+        ) {
+            $0.output.schema.importedModules = ["Foundation"]
+            $0.output.schema.scalars.scalarMapping["Date"] = .scalar(typeName: "Foundation.Date")
+        }
+        #expect(fields.contains("let createdAt: Date"))
+        #expect(!fields.contains("import Foundation"))
+    }
+
+    @Test
+    func requiresExplicitModuleWhenBothNamesAreHidden() async throws {
         let schema = "scalar Date type Query { createdAt: Date! viewer: Query! name: String! }"
-        let document = "query Viewer { createdAt foundation: viewer { name } }"
+        let document = "query Viewer { createdAt date: viewer { name } foundation: viewer { name } }"
         await expectCodegenError(containing: ["Foundation", "Date", "foundation", "prefix: true"]) {
             try await CodegenFixture.generate(document: document, schema: schema) {
-                $0.output.documents.importedModules = ["Foundation"]
+                $0.output.schema.importedModules = ["Foundation"]
                 $0.output.schema.scalars.scalarMapping["Date"] = .scalar(typeName: "Foundation.Date")
             }
         }
@@ -21,8 +34,20 @@ struct ScalarMappingTests {
         #expect(fields.contains("let createdAt: Foundation::Date"))
     }
 
+    @Test
+    func mapsScalarToNestedFragmentType() async throws {
+        let schema = try await CodegenFixture.generate(
+            document: "query Viewer { payload ...Profile } fragment Profile on Query { details { name } }",
+            schema: "scalar Payload type Query { payload: Payload! details: Query! name: String! }",
+            outputRelativePath: "SchemaTypes/Schema.swift",
+        ) {
+            $0.output.schema.scalars.scalarMapping["Payload"] = .scalar(typeName: "Profile.Details")
+        }
+        #expect(schema.contains("typealias Payload = Profile.Details"))
+    }
+
     @Test(arguments: ["Data", "Variables"])
-    func selectsModulesHiddenByOperationTypes(_ module: String) async throws {
+    func usesAliasesWhenOperationTypesHideTheModule(_ module: String) async throws {
         let fields = try await CodegenFixture.generate(
             document: "query Viewer($id: UserID!) { user(id: $id) }",
             schema: "scalar UserID type Query { user(id: UserID!): UserID! }",
@@ -32,9 +57,9 @@ struct ScalarMappingTests {
                 module: .module(name: module, prefix: true),
             )
         }
-        #expect(fields.contains("import \(module)"))
-        #expect(fields.contains("let id: \(module)::UserID"))
-        #expect(fields.contains("let user: \(module)::UserID"))
+        #expect(!fields.contains("import \(module)"))
+        #expect(fields.contains("let id: UserID"))
+        #expect(fields.contains("let user: UserID"))
     }
 
     @Test(arguments: ["JSONValue", "Payload"])
@@ -101,11 +126,11 @@ struct ScalarMappingTests {
         #expect(fields.contains("let id: Key"))
     }
 
-    @Test(arguments: [("UserID", "UserID"), ("Models", "Models.UserID")])
-    func decodesScalarHiddenByAProperty(property: String, type: String) async throws {
+    @Test(arguments: ["UserID", "Models.UserID"])
+    func decodesScalarHiddenByAProperty(_ type: String) async throws {
         let fields = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { \(property): id ...Details @include(if: $show) }
+            query Viewer($show: Boolean!) { UserID: id ...Details @include(if: $show) }
             fragment Details on Query { id }
             """,
             schema: "scalar UserID type Query { id: UserID! }",
@@ -113,7 +138,7 @@ struct ScalarMappingTests {
             $0.output.documents.importedModules = ["Models"]
             $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: type)
         }
-        #expect(fields.contains("typealias __Decoded_\(property) = \(type)"))
+        #expect(fields.contains("typealias __Decoded_UserID = UserID"))
         #expect(!fields.contains("Swift::UserID"))
     }
 
@@ -136,28 +161,31 @@ struct ScalarMappingTests {
     @Test
     func preservesPublicAliasesForImportedScalars() async throws {
         let schema = try await CodegenFixture.generate(
-            document: "query Viewer { createdAt token }",
-            schema: "scalar Date scalar Token type Query { createdAt: Date! token: Token! }",
+            document: "query Viewer { createdAt token link }",
+            schema: "scalar Date scalar Token scalar URL type Query { createdAt: Date! token: Token! link: URL! }",
             outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.accessLevel = .public
+            $0.output.schema.importedModules = ["Foundation"]
             $0.output.schema.scalars.scalarMapping = [
+                "URL": .scalar(typeName: "URL"),
                 "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
                 "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
             ]
         }
-        #expect(schema.contains("import Foundation"))
+        #expect(schema.contains("import Models"))
+        #expect(schema.contains("public typealias URL = Foundation::URL"))
         #expect(schema.contains("public typealias Date = Foundation::Date"))
         #expect(schema.contains("public typealias Token = Models::Token"))
     }
 
     @Test(arguments: [
-        ("SchemaTypes/Schema.swift", "typealias Date = Foundation.Date"),
-        ("Operations/Viewer.graphql.swift", "let createdAt: Foundation.Date"),
+        ("SchemaTypes/Schema.swift", ["typealias Date = Foundation.Date"]),
+        ("Operations/Viewer.graphql.swift", ["let ordinary: Date", "let createdAt: Foundation.Date"]),
     ])
-    func nestedTypeKeepsTheAliasInSchema(path: String, expected: String) async throws {
+    func nestedTypeKeepsTheAliasInSchema(path: String, expected: [String]) async throws {
         let output = try await CodegenFixture.generate(
-            document: "query Viewer { date: viewer { createdAt } }",
+            document: "query Viewer { ordinary: createdAt viewer { date: viewer { createdAt } } }",
             schema: "scalar Date type Query { viewer: Query! createdAt: Date! }",
             outputRelativePath: path,
         ) {
@@ -165,7 +193,7 @@ struct ScalarMappingTests {
             $0.output.schema.scalars.scalarMapping["Date"] = .scalar(typeName: "Foundation.Date")
         }
         #expect(output.contains("import Foundation"))
-        #expect(output.contains(expected))
+        for declaration in expected { #expect(output.contains(declaration)) }
     }
 
     @Test

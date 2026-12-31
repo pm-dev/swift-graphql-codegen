@@ -6,11 +6,12 @@ struct SwiftOutputValidator {
         let responseKey: String?
     }
 
+    private(set) var documentImports: Set<String> = []
+
     private let output: Configuration.Output
     private let documentPlans: [DocumentsWriter.DocumentPlan]
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
-    private let schemaTypeNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
     private var reservedNames: Set<String>
 
@@ -27,10 +28,6 @@ struct SwiftOutputValidator {
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
             + schemaDeclarations
-        // A qualified reference bypasses the schema alias and its access level.
-        self.schemaTypeNames = Set(schemaDeclarations.map(\.name).filter {
-            output.typeNames.nativeType(for: $0.unescaped) == nil
-        })
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
@@ -52,15 +49,13 @@ struct SwiftOutputValidator {
             }
             declarationByTypeName[declaration.name] = declaration
         }
-        for (name, root) in output.typeNames.scalarRoots.sorted(by: { $0.key < $1.key }) {
-            guard let declaration = declarationByTypeName[root] else { continue }
-            if case .schema = declaration.origin, root.unescaped == name { continue }
+        for name in output.typeNames.sameNameScalars.keys.sorted() {
+            guard let mapping = output.typeNames.directScalar(for: name, shadowed: false),
+                  let root = mapping.unqualifiedRoot,
+                  root.unescaped == name || mapping.importedModule(in: output.schema.importedModules) != nil,
+                  let declaration = declarationByTypeName[root] else { continue }
             // A bare name can intentionally refer to a support type such as JSONValue.
-            if case .support = declaration.origin,
-               root.unescaped == name,
-               output.schema.scalars.scalarMapping[name]?.module == nil {
-                continue
-            }
+            if case .support = declaration.origin, mapping.module == nil, mapping.typeName == name { continue }
             throw scalarShadowingError(name, root: root, source: declaration.origin.description)
         }
     }
@@ -93,7 +88,7 @@ struct SwiftOutputValidator {
                 if let mapping = output.schema.scalars.scalarMapping[name],
                    mapping.typeName != name,
                    let root = mapping.unqualifiedRoot,
-                   mapping.module != nil || root.unescaped != target,
+                   mapping.importedModule(in: output.schema.importedModules) != nil,
                    reservedNames.contains(root.unescaped) {
                     throw scalarShadowingError(name, root: root, source: "Typealias: \(name) = \(target)")
                 }
@@ -306,30 +301,36 @@ struct SwiftOutputValidator {
         }
     }
 
-    private func validateReferences(
+    private mutating func validateReferences(
         _ references: Set<SwiftTypeIdentifier>,
         shadowedBy declarations: [SwiftTypeIdentifier: NestedTypeSource],
         source: String,
         documentURL: URL,
     ) throws {
         for reference in references {
-            if output.documents.accessLevel == .public,
-               output.schema.accessLevel == .internal,
-               schemaTypeNames.contains(reference) {
+            let name = reference.unescaped
+            let inaccessible = !output.documentsCanUseSchema && output.typeNames.schemaTypes.contains(name)
+            if let mapping = output.typeNames.directScalar(for: name, shadowed: inaccessible || declarations[reference] != nil) {
+                if let module = mapping.importedModule(in: output.schema.importedModules) {
+                    documentImports.insert(module)
+                }
+                let root = mapping.unqualifiedRoot
+                if let root, let conflict = declarations[root] {
+                    throw scalarShadowingError(
+                        name,
+                        root: root,
+                        source: "\(conflict.description)\nReference source: \(source)\nFile: \(documentURL)",
+                    )
+                }
+                if root != reference { continue }
+            }
+            if inaccessible {
                 throw Codegen.Error(description: """
                 \(documentURL.path)
                 Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
                 """)
             }
-            let scalarRoot = output.typeNames.scalarRoots[reference.unescaped]
-            guard let conflictingSource = declarations[scalarRoot ?? reference] else { continue }
-            if let scalarRoot {
-                throw scalarShadowingError(
-                    reference.unescaped,
-                    root: scalarRoot,
-                    source: "\(conflictingSource.description)\nReference source: \(source)\nFile: \(documentURL)",
-                )
-            }
+            guard let conflictingSource = declarations[reference] else { continue }
             throw generatedReferenceConflictError(
                 reference: reference,
                 source: source,
@@ -344,7 +345,7 @@ struct SwiftOutputValidator {
         case .scalar(let typeName, let isEnum):
             let typeName = SwiftTypeIdentifier(swiftName: typeName)
             var references: Set<SwiftTypeIdentifier> = []
-            if requiresUnqualifiedReference(typeName) {
+            if isSchemaReference(typeName) {
                 references.insert(typeName)
             }
             if isEnum {
@@ -360,11 +361,11 @@ struct SwiftOutputValidator {
 
     private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
         let name = SwiftTypeIdentifier(swiftName: type.namedType)
-        return requiresUnqualifiedReference(name) ? [name] : []
+        return isSchemaReference(name) ? [name] : []
     }
 
-    private func requiresUnqualifiedReference(_ name: SwiftTypeIdentifier) -> Bool {
-        schemaTypeNames.contains(name) || output.typeNames.scalarRoots[name.unescaped] != nil
+    private func isSchemaReference(_ name: SwiftTypeIdentifier) -> Bool {
+        output.typeNames.schemaTypes.contains(name.unescaped) || output.typeNames.sameNameScalars[name.unescaped] != nil
     }
 
     private func conflictingTopLevelDeclarationsError(

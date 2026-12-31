@@ -19,25 +19,15 @@ struct CodegenOutputPlan {
         var schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
-            scalars: configuration.output.schema.scalars,
+            output: configuration.output,
         )
         var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         shadowed.formUnion(schemaWriter.typePlans.map(\.name))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
             topLevel: shadowed,
-            directScalars: schemaWriter.directScalars,
             integerType: configuration.output.schema.scalars.integerType,
         )
-        // A qualified mapping can appear in both the schema alias and a document.
-        let imports = Set(configuration.output.schema.importedModules + configuration.output.documents.importedModules)
-        let modules = schemaWriter.directScalars.values.compactMap { mapping -> String? in
-            if let module = mapping.module { return module.name }
-            let root = String(mapping.typeName.prefix { $0 != "." && $0 != ":" })
-            return root != mapping.typeName && imports.contains(root) ? root : nil
-        }
-        configuration.output.schema.importedModules += modules
-        configuration.output.documents.importedModules += modules
         let supportWriter = SupportWriter(
             configuration: configuration,
             httpPlan: httpPlan,
@@ -46,6 +36,9 @@ struct CodegenOutputPlan {
         )
         // Removing a redundant alias leaves the same name occupied by the document or support type.
         schemaWriter.omitConflictingAliases(reserving: documentsWriter.topLevelDeclarations + supportWriter.topLevelDeclarations)
+        configuration.output.typeNames.schemaTypes = Set(schemaWriter.typePlans.map(\.name))
+        configuration.output.typeNames.sameNameScalars = schemaWriter.sameNameScalars
+        configuration.output.schema.importedModules += schemaWriter.importedModules
         var validator = SwiftOutputValidator(
             output: configuration.output,
             documentsWriter: documentsWriter,
@@ -53,6 +46,7 @@ struct CodegenOutputPlan {
             supportWriter: supportWriter,
         )
         configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
+        configuration.output.documents.importedModules += validator.documentImports
 
         self.supportWriter = supportWriter
         self.configuration = configuration
