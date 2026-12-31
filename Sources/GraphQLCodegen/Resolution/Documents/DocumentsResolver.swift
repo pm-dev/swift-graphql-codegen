@@ -165,7 +165,7 @@ struct DocumentsResolver {
                 if case .field(let field, _) = selection {
                     switch field.type.leaf {
                     case .map(let nested): selectionSets.append(nested)
-                    case .scalar(let name): usage.usedTypes.insert(name)
+                    case .scalar(let name, _): usage.usedTypes.insert(name)
                     }
                 }
             }

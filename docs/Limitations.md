@@ -60,7 +60,8 @@ Define each fragment in one file. You can reuse it in as many operations as you 
 | Object aliases `user` and `User` both generate `User` | Change one alias to `profile`. |
 | A nested type hides a schema type or generated `CodingKeys` | Change the object alias. |
 | An operation variable or ordinary input field named `CodingKeys` prevents Swift from synthesizing encoding or decoding | Rename the variable or schema field. |
-| A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
+| A schema type clashes with `Data` or `Variables` in the same scope | Rename the schema type or qualify a same-name custom scalar. |
+| A nested type named `GraphQLEnum` hides the wrapper for an enum field such as `GraphQLEnum<Status>` | Change the object alias. Qualifying a custom scalar named `GraphQLEnum` only affects fields of that scalar type. |
 
 **Built-in scalars.** When a generated type shadows a Swift scalar, codegen uses a module
 selector such as `Swift::String` or `Swift::Int`. The selector works even if a generated
@@ -136,6 +137,11 @@ directly in `typeName`, add `Foundation` to `output.schema.importedModules`. Thi
 both for `Date` and for a differently named scalar such as `Timestamp`, which generates
 `typealias Timestamp = Foundation.Date` in `Schema.swift`. If generated types hide both
 `Date` and `Foundation`, use `Foundation::Date` or `prefix: true`.
+
+If the fragment `Details` uses an unqualified scalar named `Key`, even in a nested
+selection, codegen names its fragment key `Details.Key_` to keep the scalar visible.
+Other fragments keep their usual key names. If `Details` uses the schema alias `UserID`
+for `Key.UserID`, the fragment keeps `Details.Key` because only the schema refers to `Key`.
 
 ## Access levels and HTTP support
 

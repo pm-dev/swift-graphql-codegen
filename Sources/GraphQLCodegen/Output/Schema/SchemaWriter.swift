@@ -16,8 +16,7 @@ struct SchemaWriter {
     }
 
     private(set) var typePlans: [TypePlan]
-    let importedModules: Set<String>
-    let sameNameScalars: [String: Configuration.Output.Schema.Scalars.Scalar]
+    private(set) var scalarPlans: [String: ScalarPlan]
 
     var topLevelDeclarations: [GeneratedTypeDeclaration] {
         typePlans.map { type in
@@ -29,20 +28,15 @@ struct SchemaWriter {
     }
 
     init(schema: Schema, resolvedDocuments: ResolvedDocuments, output: Configuration.Output) {
-        let imports = output.schema.importedModules + output.documents.importedModules
-        var importedModules: Set<String> = []
-        var sameNameScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
+        let imports = Set(output.schema.importedModules + output.documents.importedModules)
+        var scalars: [String: ScalarPlan] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                guard let mapping = output.schema.scalars.scalarMapping[name] else { return .scalar(scalar) }
-                if let module = mapping.importedModule(in: imports) { importedModules.insert(module) }
-                let type = mapping.typeName
-                guard type == name || type.hasSuffix(".\(name)") || type.hasSuffix("::\(name)") else { return .scalar(scalar) }
-                sameNameScalars[name] = mapping
-                if type[...].withoutSwiftModulePrefix == name {
-                    guard let module = mapping.aliasModule, module != "Swift" else { return nil }
-                    importedModules.insert(module)
+                if let mapping = output.schema.scalars.scalarMapping[name] {
+                    let plan = ScalarPlan(name: name, mapping: mapping, imports: imports)
+                    scalars[name] = plan
+                    if plan.aliasTarget == nil { return nil }
                 }
                 return .scalar(scalar)
             }
@@ -51,13 +45,16 @@ struct SchemaWriter {
             }
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
-        self.importedModules = importedModules
-        self.sameNameScalars = sameNameScalars
+        self.scalarPlans = scalars
     }
 
     mutating func omitConflictingAliases(reserving declarations: [GeneratedTypeDeclaration]) {
         let reserved = Set(declarations.map(\.name.unescaped))
-        typePlans.removeAll { sameNameScalars[$0.name] != nil && reserved.contains($0.name) }
+        typePlans.removeAll { type in
+            guard reserved.contains(type.name), scalarPlans[type.name]?.directReference != nil else { return false }
+            scalarPlans[type.name]?.aliasTarget = nil
+            return true
+        }
     }
 
     func write(configuration: Configuration, using fileOutput: FileOutput) throws {
@@ -65,7 +62,8 @@ struct SchemaWriter {
         let schemaDirectory = schemaConfiguration.directory
         fileOutput.createDirectory(at: schemaDirectory)
 
-        var file = SwiftFileWriter(header: schemaConfiguration.header, importedModules: schemaConfiguration.importedModules)
+        let imports = schemaConfiguration.importedModules + scalarPlans.values.compactMap(\.importedModule)
+        var file = SwiftFileWriter(header: schemaConfiguration.header, importedModules: imports)
         for type in typePlans {
             switch type {
             case .enum(let `enum`):
@@ -73,7 +71,8 @@ struct SchemaWriter {
             case .inputObject(let inputObject):
                 file.addType(SchemaInputObjectBuilder(inputObject: inputObject))
             case .scalar(let scalar):
-                file.addType(SchemaScalarBuilder(scalar: scalar))
+                let target = scalarPlans[type.name]?.aliasTarget ?? configuration.output.typeNames[.string]
+                file.addType(SchemaScalarBuilder(scalar: scalar, target: target))
             }
         }
         try file.source(configuration: configuration).body.write(

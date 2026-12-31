@@ -3,7 +3,8 @@ struct CodegenOutputPlan {
     let documentsWriter: DocumentsWriter
     let schemaWriter: SchemaWriter
 
-    let configuration: Configuration
+    private let schemaConfiguration: Configuration
+    private let documentConfiguration: Configuration
 
     init(
         configuration: Configuration,
@@ -36,29 +37,29 @@ struct CodegenOutputPlan {
         )
         // Removing a redundant alias leaves the same name occupied by the document or support type.
         schemaWriter.omitConflictingAliases(reserving: documentsWriter.topLevelDeclarations + supportWriter.topLevelDeclarations)
-        configuration.output.typeNames.schemaTypes = Set(schemaWriter.typePlans.map(\.name))
-        configuration.output.typeNames.sameNameScalars = schemaWriter.sameNameScalars
-        configuration.output.schema.importedModules += schemaWriter.importedModules
+        configuration.output.typeNames.scalarPlans = schemaWriter.scalarPlans
+        self.schemaConfiguration = configuration
+
         var validator = SwiftOutputValidator(
             output: configuration.output,
             documentsWriter: documentsWriter,
             schemaWriter: schemaWriter,
             supportWriter: supportWriter,
         )
-        configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
+        configuration.output.typeNames = try validator.validateDocuments()
         configuration.output.documents.importedModules += validator.documentImports
 
         self.supportWriter = supportWriter
-        self.configuration = configuration
+        self.documentConfiguration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
     }
 
     func write() async throws {
-        let obsolete = try documentsWriter.obsoleteFileURLs(configuration: configuration)
+        let obsolete = try documentsWriter.obsoleteFileURLs(configuration: documentConfiguration)
         try await FileOutput.transaction(removing: obsolete) { fileOutput in
-            try await documentsWriter.write(configuration: configuration, using: fileOutput)
-            try schemaWriter.write(configuration: configuration, using: fileOutput)
+            try await documentsWriter.write(configuration: documentConfiguration, using: fileOutput)
+            try schemaWriter.write(configuration: schemaConfiguration, using: fileOutput)
             try supportWriter.write(using: fileOutput)
         }
     }

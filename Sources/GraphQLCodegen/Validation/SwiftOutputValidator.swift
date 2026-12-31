@@ -10,6 +10,8 @@ struct SwiftOutputValidator {
 
     private let output: Configuration.Output
     private let documentPlans: [DocumentsWriter.DocumentPlan]
+    private var types: SwiftTypeNames
+    private let schemaTypeNames: Set<String>
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
@@ -22,20 +24,24 @@ struct SwiftOutputValidator {
         supportWriter: SupportWriter,
     ) {
         self.output = output
+        self.types = output.typeNames
+        types.canUseSchema = output.documentsCanUseSchema
         self.documentPlans = documentsWriter.documentPlans
         self.schemaTypePlans = schemaWriter.typePlans
         let schemaDeclarations = schemaWriter.topLevelDeclarations
+        self.schemaTypeNames = Set(schemaDeclarations.map(\.name.unescaped))
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
             + schemaDeclarations
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
-    mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
+    mutating func validateDocuments() throws -> SwiftTypeNames {
         try validateTopLevelDeclarations()
         try validateSchemaTypes()
         try validateDocumentScopes()
-        return SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
+        types.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
+        return types
     }
 
     private func validateTopLevelDeclarations() throws {
@@ -49,13 +55,17 @@ struct SwiftOutputValidator {
             }
             declarationByTypeName[declaration.name] = declaration
         }
-        for name in output.typeNames.sameNameScalars.keys.sorted() {
-            guard let mapping = output.typeNames.directScalar(for: name, shadowed: false),
-                  let root = mapping.unqualifiedRoot,
-                  root.unescaped == name || mapping.importedModule(in: output.schema.importedModules) != nil,
-                  let declaration = declarationByTypeName[root] else { continue }
-            // A bare name can intentionally refer to a support type such as JSONValue.
-            if case .support = declaration.origin, mapping.module == nil, mapping.typeName == name { continue }
+        for (name, plan) in types.scalarPlans.sorted(by: { $0.key < $1.key }) {
+            guard let root = plan.unqualifiedRoot, let declaration = declarationByTypeName[root] else { continue }
+            if let target = plan.aliasTarget {
+                guard plan.importedModule != nil, !target.contains("::") else { continue }
+                throw scalarShadowingError(name, root: root, source: "Typealias: \(name) = \(target)")
+            }
+            // A bare mapping may intentionally name a support type or a fragment's nested type.
+            if plan.importedModule == nil {
+                if case .support = declaration.origin { continue }
+                if root.unescaped != name { continue }
+            }
             throw scalarShadowingError(name, root: root, source: declaration.origin.description)
         }
     }
@@ -77,20 +87,13 @@ struct SwiftOutputValidator {
                 try validateEnum(type)
             case .scalar(let scalar):
                 let name = scalar.ast.name
-                let target = SchemaScalarBuilder(scalar: scalar).aliasTarget(in: output)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let alias = types.scalarPlans[name]?.aliasTarget else { continue }
+                let target = alias.trimmingCharacters(in: .whitespacesAndNewlines)
                 if target == name || target == "`\(name)`" {
                     throw Codegen.Error(description: """
                     Scalar '\(name)' generates a typealias that references itself.
                     Set prefix: true on the mapping's module or use a different Swift type name.
                     """)
-                }
-                if let mapping = output.schema.scalars.scalarMapping[name],
-                   mapping.typeName != name,
-                   let root = mapping.unqualifiedRoot,
-                   mapping.importedModule(in: output.schema.importedModules) != nil,
-                   reservedNames.contains(root.unescaped) {
-                    throw scalarShadowingError(name, root: root, source: "Typealias: \(name) = \(target)")
                 }
             case .inputObject(let input) where input.ast.isOneOf && input.ast.inputFields.isEmpty:
                 throw Codegen.Error(description: """
@@ -177,10 +180,11 @@ struct SwiftOutputValidator {
                 switch definition {
                 case .operation(let operation, _):
                     try validate(operation, in: documentPlan.document)
-                case .fragment(let fragment, _):
+                case .fragment(let fragment, let declaration):
                     try validateSelectionSet(
                         fragment.resolvedSelectionSet,
                         visibleNestedTypes: [:],
+                        fragment: declaration.name,
                         in: documentPlan.document.url,
                     )
                 }
@@ -222,8 +226,8 @@ struct SwiftOutputValidator {
                 Rename the variable and its references, for example to $inputExtensions.
                 """)
             }
-            try validateReferences(
-                generatedTypeReferences(in: variableDefinition.type.typeName),
+            try validateReference(
+                variableDefinition.type.typeName.namedType,
                 shadowedBy: operationTypes,
                 source: "Operation variable: \(variableDefinition.variable.name.value)",
                 documentURL: document.url,
@@ -239,6 +243,7 @@ struct SwiftOutputValidator {
     private mutating func validateSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
+        fragment: SwiftTypeIdentifier? = nil,
         in documentURL: URL,
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
@@ -278,10 +283,21 @@ struct SwiftOutputValidator {
             case .field(let field, _):
                 // A property can hide the alias in a decoder call even when it declares no nested type.
                 if responseKey.hasPrefix("__") { reservedNames.insert(responseKey) }
-                try validateReferences(
-                    generatedTypeReferences(in: field.type),
+                guard case .scalar(let name, let isEnum) = field.type.leaf else { continue }
+                let source = "Response key: \(responseKey)"
+                if isEnum, let conflict = typesVisibleInScope[.graphQLEnum] {
+                    throw generatedReferenceConflictError(
+                        reference: .graphQLEnum,
+                        source: source,
+                        conflictingSource: conflict,
+                        documentURL: documentURL,
+                    )
+                }
+                try validateReference(
+                    name,
                     shadowedBy: typesVisibleInScope,
-                    source: "Response key: \(responseKey)",
+                    fragment: fragment,
+                    source: source,
                     documentURL: documentURL,
                 )
             case .membership: break
@@ -296,76 +312,49 @@ struct SwiftOutputValidator {
             try validateSelectionSet(
                 nested.selection,
                 visibleNestedTypes: typesVisibleInScope,
+                fragment: fragment,
                 in: documentURL,
             )
         }
     }
 
-    private mutating func validateReferences(
-        _ references: Set<SwiftTypeIdentifier>,
+    private mutating func validateReference(
+        _ name: String,
         shadowedBy declarations: [SwiftTypeIdentifier: NestedTypeSource],
+        fragment: SwiftTypeIdentifier? = nil,
         source: String,
         documentURL: URL,
     ) throws {
-        for reference in references {
-            let name = reference.unescaped
-            let inaccessible = !output.documentsCanUseSchema && output.typeNames.schemaTypes.contains(name)
-            if let mapping = output.typeNames.directScalar(for: name, shadowed: inaccessible || declarations[reference] != nil) {
-                if let module = mapping.importedModule(in: output.schema.importedModules) {
-                    documentImports.insert(module)
-                }
-                let root = mapping.unqualifiedRoot
-                if let root, let conflict = declarations[root] {
-                    throw scalarShadowingError(
-                        name,
-                        root: root,
-                        source: "\(conflict.description)\nReference source: \(source)\nFile: \(documentURL)",
-                    )
-                }
-                if root != reference { continue }
+        let reference = SwiftTypeIdentifier(swiftName: name)
+        let conflict = declarations[reference]
+        if let scalar = types.directScalar(for: name, shadowed: conflict != nil) {
+            if let module = scalar.importedModule { documentImports.insert(module) }
+            guard let root = scalar.unqualifiedRoot else { return }
+            if let conflict = declarations[root] {
+                throw scalarShadowingError(
+                    name,
+                    root: root,
+                    source: "\(conflict.description)\nReference source: \(source)\nFile: \(documentURL)",
+                )
             }
-            if inaccessible {
-                throw Codegen.Error(description: """
-                \(documentURL.path)
-                Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
-                """)
-            }
-            guard let conflictingSource = declarations[reference] else { continue }
+            if let fragment { types.fragmentScalarRoots[fragment, default: []].insert(root.unescaped) }
+            if root != reference { return }
+        }
+        guard schemaTypeNames.contains(name) else { return }
+        if !types.canUseSchema {
+            throw Codegen.Error(description: """
+            \(documentURL.path)
+            Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
+            """)
+        }
+        if let conflict {
             throw generatedReferenceConflictError(
                 reference: reference,
                 source: source,
-                conflictingSource: conflictingSource,
+                conflictingSource: conflict,
                 documentURL: documentURL,
             )
         }
-    }
-
-    private func generatedTypeReferences(in type: ResolvedFieldType) -> Set<SwiftTypeIdentifier> {
-        switch type {
-        case .scalar(let typeName, let isEnum):
-            let typeName = SwiftTypeIdentifier(swiftName: typeName)
-            var references: Set<SwiftTypeIdentifier> = []
-            if isSchemaReference(typeName) {
-                references.insert(typeName)
-            }
-            if isEnum {
-                references.insert(SwiftTypeIdentifier(swiftName: "GraphQLEnum"))
-            }
-            return references
-        case .map:
-            return []
-        case .list(let innerType), .optional(let innerType):
-            return generatedTypeReferences(in: innerType)
-        }
-    }
-
-    private func generatedTypeReferences(in type: SourceTypeName) -> Set<SwiftTypeIdentifier> {
-        let name = SwiftTypeIdentifier(swiftName: type.namedType)
-        return isSchemaReference(name) ? [name] : []
-    }
-
-    private func isSchemaReference(_ name: SwiftTypeIdentifier) -> Bool {
-        output.typeNames.schemaTypes.contains(name.unescaped) || output.typeNames.sameNameScalars[name.unescaped] != nil
     }
 
     private func conflictingTopLevelDeclarationsError(

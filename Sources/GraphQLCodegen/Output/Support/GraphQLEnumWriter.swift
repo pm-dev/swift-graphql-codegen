@@ -1,7 +1,7 @@
 struct GraphQLEnumWriter: SupportOutput {
     let configuration: Configuration
 
-    let topLevelTypeNames = [SwiftTypeIdentifier(swiftName: "GraphQLEnum")]
+    let topLevelTypeNames = [SwiftTypeIdentifier.graphQLEnum]
 
     var source: String {
         """

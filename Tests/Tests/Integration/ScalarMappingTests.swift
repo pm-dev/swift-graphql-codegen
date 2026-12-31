@@ -113,17 +113,54 @@ struct ScalarMappingTests {
         #expect(fields.contains("let payload: JSONValue"))
     }
 
-    @Test
-    func avoidsHidingUnqualifiedScalarWithFragmentKey() async throws {
+    @Test(arguments: ["id", "viewer { id }"])
+    func avoidsHidingUnqualifiedScalarWithFragmentKey(_ selection: String) async throws {
         let fields = try await CodegenFixture.generate(
-            document: "query Viewer { ...Details } fragment Details on Query { id }",
-            schema: "scalar Key type Query { id: Key! }",
+            document: """
+            query Viewer { ...Details ...Summary }
+            fragment Details on Query { \(selection) }
+            fragment Summary on Query { name }
+            """,
+            schema: "scalar Key type Query { id: Key! name: String! viewer: Query! }",
         ) {
             $0.output.schema.scalars.scalarMapping["Key"] = .scalar(typeName: "Key")
         }
         #expect(fields.contains("enum Key_ { case details }"))
         #expect(fields.contains("func fragment(_: Details.Key_) -> Details"))
         #expect(fields.contains("let id: Key"))
+        #expect(fields.contains("func fragment(_: Summary.Key) -> Summary"))
+    }
+
+    @Test
+    func fragmentKeyDoesNotHideAnAliasTargetInTheSchema() async throws {
+        let fields = try await CodegenFixture.generate(
+            document: "query Viewer { ...Details } fragment Details on Query { id }",
+            schema: "scalar UserID type Query { id: UserID! }",
+        ) {
+            $0.output.schema.importedModules = ["Key"]
+            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "Key.UserID")
+        }
+        #expect(fields.contains("let id: UserID"))
+        #expect(fields.contains("func fragment(_: Details.Key) -> Details"))
+    }
+
+    @Test
+    func qualifiedScalarDoesNotQualifyTheEnumWrapper() async {
+        await expectCodegenError(containing: ["GraphQLEnum", "Response key: status", "shadows a type referenced"]) {
+            try await CodegenFixture.generate(
+                document: "query Viewer { payload status graphQLEnum: viewer { name } }",
+                schema: """
+                scalar GraphQLEnum
+                enum Status { ACTIVE }
+                type Query { payload: GraphQLEnum! status: [Status!]! viewer: Query! name: String! }
+                """,
+            ) {
+                $0.output.schema.scalars.scalarMapping["GraphQLEnum"] = .scalar(
+                    typeName: "GraphQLEnum",
+                    module: .module(name: "Models", prefix: true),
+                )
+            }
+        }
     }
 
     @Test(arguments: ["UserID", "Models.UserID"])

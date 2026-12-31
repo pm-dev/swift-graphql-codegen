@@ -3,8 +3,9 @@ struct SwiftTypeNames: Sendable {
     // Descending into a nested type should only copy local names.
     let topLevel: Set<String>
     var nested: Set<String> = []
-    var schemaTypes: Set<String> = []
-    var sameNameScalars: [String: Configuration.Output.Schema.Scalars.Scalar] = [:]
+    var scalarPlans: [String: ScalarPlan] = [:]
+    var fragmentScalarRoots: [SwiftTypeIdentifier: Set<String>] = [:]
+    var canUseSchema = true
     let integerType: Configuration.Output.Schema.Scalars.IntegerType
 
     /// Properties hide metatypes in decoder expressions, but leave typealiases usable.
@@ -36,9 +37,9 @@ struct SwiftTypeNames: Sendable {
         return self[type]
     }
 
-    func directScalar(for name: String, shadowed: Bool) -> Configuration.Output.Schema.Scalars.Scalar? {
-        if !shadowed, schemaTypes.contains(name) { return nil }
-        return sameNameScalars[name]
+    func directScalar(for name: String, shadowed: Bool) -> ScalarPlan? {
+        guard let plan = scalarPlans[name], plan.directReference != nil else { return nil }
+        return plan.aliasTarget == nil || shadowed || !canUseSchema ? plan : nil
     }
 
     func nativeType(for name: String) -> String? {
@@ -48,7 +49,7 @@ struct SwiftTypeNames: Sendable {
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
         default:
-            let target = directScalar(for: name, shadowed: nested.contains(name))?.reference()
+            let target = directScalar(for: name, shadowed: nested.contains(name))?.directReference
             return target == name ? nil : target
         }
     }
