@@ -167,11 +167,16 @@ struct SelectionProjectionBuilder {
                 arguments.append("\(marker): \(value)")
             }
         }
-        let compact = ".init(" + arguments.joined(separator: ", ") + ")"
+        let inlineArguments = arguments.joined(separator: ", ")
+        let compact = ".init(\(inlineArguments))"
         if compact.count <= Self.lineLimit, !compact.contains("\n") {
             return compact
         }
-        return ".init(\n" + arguments.map { space + indent + $0 }.joined(separator: ",\n") + "\n" + space + ")"
+        let argumentIndent = space + indent
+        let multilineArguments = arguments
+            .map { argumentIndent + $0 }
+            .joined(separator: ",\n")
+        return ".init(\n\(multilineArguments)\n\(space))"
     }
 
     private func project(
@@ -192,7 +197,8 @@ struct SelectionProjectionBuilder {
             }
             let space = String(repeating: indent, count: depth)
             let item = "item\(depth)"
-            var lines = ["{ [selection = \(value)] in", space + indent + "switch selection {"]
+            let switchIndent = space + indent
+            var lines = ["{ [selection = \(value)] in", switchIndent + "switch selection {"]
             for payload in cases {
                 let expression = try projectPayload(
                     fields,
@@ -202,10 +208,12 @@ struct SelectionProjectionBuilder {
                     discriminator: stored["__typename"]?.condition,
                 )
                 let binding = payloadBinding(item, in: expression)
-                lines.append(space + indent + "case .\(payload.caseName)\(binding):")
-                lines.append(space + indent + indent + "return " + expression)
+                lines.append("\(switchIndent)case .\(payload.caseName)\(binding):")
+                lines.append("\(switchIndent)\(indent)return \(expression)")
             }
-            return (lines + [space + indent + "}", space + "}()"]).joined(separator: "\n")
+            lines.append(switchIndent + "}")
+            lines.append(space + "}()")
+            return lines.joined(separator: "\n")
         case .list(let inner), .optional(let inner):
             let space = String(repeating: indent, count: depth)
             let mapped = try project(inner, from: source, value: "$0", depth: depth + 1)

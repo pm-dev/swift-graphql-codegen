@@ -33,10 +33,14 @@ struct GraphQLCodegenPlugin: BuildToolPlugin {
             excluding: schemaURL,
             requiringUniqueFilenames: true,
         )
-        return try [
+        let executable = try context.tool(named: "graphql-codegen").url
+        let documentOutputs = documents
+            .map(context.outputDocumentURL(for:))
+            .sorted { $0.path < $1.path }
+        return [
             .buildCommand(
                 displayName: "Generate GraphQL sources for \(target.name)",
-                executable: context.tool(named: "graphql-codegen").url,
+                executable: executable,
                 arguments: [
                     "--file-configuration",
                     configurationURL.path,
@@ -44,11 +48,7 @@ struct GraphQLCodegenPlugin: BuildToolPlugin {
                     context.pluginWorkDirectoryURL.path,
                 ],
                 inputFiles: [configurationURL, schemaURL] + documents.map(\.url),
-                outputFiles: [
-                    context.outputSchemaURL,
-                    context.outputSupportURL,
-                ] + documents.map(context.outputDocumentURL(for:))
-                    .sorted { $0.path < $1.path },
+                outputFiles: [context.outputSchemaURL, context.outputSupportURL] + documentOutputs,
             ),
         ]
     }

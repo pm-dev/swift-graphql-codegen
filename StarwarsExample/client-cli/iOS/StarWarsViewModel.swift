@@ -58,22 +58,22 @@ final class StarWarsViewModel {
             case .jedi(let payload):
                 let jedi = payload.fragment(.jedi)
                 let character = jedi.fragment(.character)
-                heroStatus = .succeeded(
-                    "Name: \(character.name)\n"
-                        + "ID: \(character.id)\n"
-                        + "Type: \(hero.__typename)\n"
-                        + "Lightsaber: \(jedi.lightSaberColor)",
-                )
+                heroStatus = .succeeded("""
+                Name: \(character.name)
+                ID: \(character.id)
+                Type: \(hero.__typename)
+                Lightsaber: \(jedi.lightSaberColor)
+                """)
             case .droid(let payload):
                 let droid = payload.fragment(.droid)
                 let character = droid.fragment(.character)
-                heroStatus = .succeeded(
-                    "Name: \(character.name)\n"
-                        + "ID: \(character.id)\n"
-                        + "Type: \(hero.__typename)\n"
-                        + "Primary function: \(droid.primaryFunction ?? "Unknown")\n"
-                        + "Operator: \(droid.operator ?? "Unknown")",
-                )
+                heroStatus = .succeeded("""
+                Name: \(character.name)
+                ID: \(character.id)
+                Type: \(hero.__typename)
+                Primary function: \(droid.primaryFunction ?? "Unknown")
+                Operator: \(droid.operator ?? "Unknown")
+                """)
             case .other:
                 heroStatus = .failed("The server returned an unsupported hero type: \(hero.__typename).")
             }

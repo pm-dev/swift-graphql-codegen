@@ -18,11 +18,13 @@ struct ResponseSelectionTests {
         let query = ProjectedCrewQuery(show: show)
         let decoder = JSONDecoder()
         decoder.userInfo[.graphQLResponseDecodingContext] = query.responseDecodingContext
-        let data = try decoder.decode(ProjectedCrewQuery.Data.self, from: Data(#"{"heroes":[\#(hero)]}"#.utf8))
+        let json = Data(#"{"heroes":[\#(hero)]}"#.utf8)
+        let data = try decoder.decode(ProjectedCrewQuery.Data.self, from: json)
         let summary = try #require(data.heroes.first?.fragment(.crewSummary))
         #expect(summary.__typename == (show ? "Human" : nil))
         #expect(try decoder.decode(CrewSummary.self, from: Data(hero.utf8)) == summary)
-        #expect(try decoder.decode(CrewSummary.self, from: JSONEncoder().encode(summary)) == summary)
+        let encoded = try JSONEncoder().encode(summary)
+        #expect(try decoder.decode(CrewSummary.self, from: encoded) == summary)
     }
 
     @Test(arguments: [true, false])
@@ -158,7 +160,8 @@ struct ResponseSelectionTests {
         let expectedTypes: [String?] = show ? ["Human", "Droid"] : [nil, nil]
         #expect(heroes.map(\.__typename) == expectedTypes)
         #expect(heroes.map { $0.fragment(.crewKind)?.__typename } == expectedTypes)
-        #expect(heroes.map { $0.fragment(.crewMember)?.name } == (show ? ["Luke", "R2"] : [nil, nil]))
+        let expectedNames: [String?] = show ? ["Luke", "R2"] : [nil, nil]
+        #expect(heroes.map { $0.fragment(.crewMember)?.name } == expectedNames)
     }
 
     @Test(arguments: [true, false])
@@ -204,15 +207,17 @@ struct ResponseSelectionTests {
             Issue.record("Expected a human")
             return
         }
-        let contact: String = try #require(human.fragment(.humanDetails).companion.contacts?[1]).name
+        let companion = human.fragment(.humanDetails).companion
+        let contact: String = try #require(companion.contacts?[1]).name
         #expect(contact == "Han")
         #expect(data.heroes[0].companion.parent?.id == "4")
         #expect(data.heroes[1].companion.contacts?[0]?.id == "5")
-        #expect(human.fragment(.humanDetails).companion.contacts?.map { $0?.name } == [nil, "Han"])
-        let name: String = human.fragment(.humanDetails).companion.name
+        #expect(companion.contacts?.map { $0?.name } == [nil, "Han"])
+        let name: String = companion.name
         #expect(name == "Leia")
         #expect(data.heroes.map { $0.companion.id } == ["1", "2"])
-        #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: JSONEncoder().encode(data)) == data)
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try JSONDecoder().decode(HumanCompanionsQuery.Data.self, from: encoded) == data)
     }
 
     @Test(arguments: [true, false])
@@ -225,7 +230,8 @@ struct ResponseSelectionTests {
         }
         let viewer = try #require(response.data?.viewer)
         #expect(viewer.fragment(.companionDetails).name == "Leia")
-        #expect(viewer.fragment(.summary).fragment(.companionDetails)?.name == (show ? "Leia" : nil))
+        let summary = viewer.fragment(.summary)
+        #expect(summary.fragment(.companionDetails)?.name == (show ? "Leia" : nil))
     }
 
     @Test(arguments: [true, false])
@@ -291,9 +297,13 @@ struct ResponseSelectionTests {
         #expect(pilot.name == member.fragment(.crewMember).name)
         #expect(pilot.name == human.fragment(.characterDetails).name)
         #expect(droid.__typename == "Droid")
-        #expect(data.heroes.map { $0.fragment(.pilotDetails)?.callSign } == ["Red Five", nil, "Falcon", nil])
-        #expect(data.fragment(.roster).heroes.map { $0.fragment(.crewMember).name } == ["Luke", "R2", "Chewie", "Tarfful"])
-        #expect(try JSONDecoder().decode(CrewQuery.Data.self, from: JSONEncoder().encode(data)) == data)
+        let callSigns = data.heroes.map { $0.fragment(.pilotDetails)?.callSign }
+        #expect(callSigns == ["Red Five", nil, "Falcon", nil])
+        let roster = data.fragment(.roster)
+        let names = roster.heroes.map { $0.fragment(.crewMember).name }
+        #expect(names == ["Luke", "R2", "Chewie", "Tarfful"])
+        let encoded = try JSONEncoder().encode(data)
+        #expect(try JSONDecoder().decode(CrewQuery.Data.self, from: encoded) == data)
     }
 
     @Test
@@ -380,12 +390,14 @@ struct ResponseSelectionTests {
         let selected = try query.response(from: empty)
         let cached = try JSONEncoder().encode(selected)
         #expect(cached == empty)
-        #expect(try query.response(from: cached).viewer.fragment(.friendNames)?.friends?.isEmpty == true)
+        let restored = try query.response(from: cached)
+        #expect(restored.viewer.fragment(.friendNames)?.friends?.isEmpty == true)
 
         let skipped = try FriendListQuery(show: false).response(from: cached)
         #expect(skipped.viewer.fragment(.friendNames) == nil)
         let partial = try FriendListQuery(show: true, list: .value(false)).response(from: cached)
-        #expect(try #require(partial.viewer.fragment(.friendNames)).friends == nil)
+        let fragment = try #require(partial.viewer.fragment(.friendNames))
+        #expect(fragment.friends == nil)
     }
 
     @Test
@@ -421,7 +433,8 @@ struct ResponseSelectionTests {
     func decodesMarkerInsideFragmentWithoutOtherFields() throws {
         let json = Data(#"{"results":[{"__matchesNamed_ResultFields":"Employee","name":"Ada"},{}]}"#.utf8)
         let results = try JSONDecoder().decode(IndirectQuery.Data.self, from: json).results
-        #expect(results.map { $0.fragment(.resultFields).fragment(.label)?.name } == ["Ada", nil])
+        let names = results.map { $0.fragment(.resultFields).fragment(.label)?.name }
+        #expect(names == ["Ada", nil])
     }
 
     @Test
@@ -657,15 +670,17 @@ struct ResponseSelectionTests {
     func decodesConditionalSubfieldsOfARequiredObject() throws {
         let decoder = JSONDecoder()
         decoder.userInfo[.graphQLResponseDecodingContext] = MergedViewerQuery(details: false).responseDecodingContext
-        let basic = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
+        let idOnly = Data(#"{"viewer":{"id":"1"}}"#.utf8)
+        let basic = try decoder.decode(MergedViewerQuery.Data.self, from: idOnly)
         #expect(basic.viewer.id == "1")
         #expect(basic.viewer.name == nil)
 
         decoder.userInfo[.graphQLResponseDecodingContext] = MergedViewerQuery(details: true).responseDecodingContext
         #expect(throws: DecodingError.self) {
-            try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1"}}"#.utf8))
+            try decoder.decode(MergedViewerQuery.Data.self, from: idOnly)
         }
-        let full = try decoder.decode(MergedViewerQuery.Data.self, from: Data(#"{"viewer":{"id":"1","name":"Leia"}}"#.utf8))
+        let withName = Data(#"{"viewer":{"id":"1","name":"Leia"}}"#.utf8)
+        let full = try decoder.decode(MergedViewerQuery.Data.self, from: withName)
         #expect(full.viewer.name == "Leia")
     }
 
@@ -702,13 +717,15 @@ struct ResponseSelectionTests {
     @Test(arguments: [true, false], [true, false])
     func projectsNestedConditionalFragmentsAcrossFiles(show: Bool, list: Bool) throws {
         let query = CrossFileNamesQuery(show: show, list: .value(list))
-        let friend = show && list ? #"{"id":"2","displayName":"Leia"}"# : #"{"id":"2"}"#
+        let includesDisplayName = show && list
+        let friend = includesDisplayName ? #"{"id":"2","displayName":"Leia"}"# : #"{"id":"2"}"#
         let bytes = Data(#"{"viewer":{"id":"1","friends":[\#(friend)]}}"#.utf8)
         let data = try query.response(from: bytes)
-        let restored = try query.response(from: JSONEncoder().encode(data))
+        let encoded = try JSONEncoder().encode(data)
+        let restored = try query.response(from: encoded)
         let names = restored.viewer.fragment(.sharedNames).fragment(.friendNames)
         #expect((names != nil) == show)
-        #expect(names?.friends?.map(\.displayName) == (show && list ? ["Leia"] : nil))
+        #expect(names?.friends?.map(\.displayName) == (includesDisplayName ? ["Leia"] : nil))
         #expect(restored == data)
     }
 }

@@ -30,9 +30,10 @@ struct ResolvedField {
         conditions: SelectionMergeConditions,
     ) throws -> ResolvedField {
         // A merged property is deprecated only if every selection is deprecated.
-        let mergedReasons = coordinatesByDeprecationReason.isEmpty || other.coordinatesByDeprecationReason.isEmpty
-            ? [:]
-            : coordinatesByDeprecationReason.merging(other.coordinatesByDeprecationReason) { $0.union($1) }
+        let bothDeprecated = !coordinatesByDeprecationReason.isEmpty && !other.coordinatesByDeprecationReason.isEmpty
+        let mergedReasons = bothDeprecated
+            ? coordinatesByDeprecationReason.merging(other.coordinatesByDeprecationReason) { $0.union($1) }
+            : [:]
         var descriptions = OrderedSet<String>()
         if let description {
             descriptions.append(description)

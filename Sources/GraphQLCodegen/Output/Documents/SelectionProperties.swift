@@ -39,7 +39,10 @@ struct SelectionProperties {
         for (key, item) in selection {
             markers.formUnion(item.markerKeys())
             guard selection.needsSelectionFlag(item) else { continue }
-            let suffix = key.split(separator: ".").map { String($0).capitalizedFirst }.joined(separator: "_")
+            let suffix = key
+                .split(separator: ".")
+                .map { String($0).capitalizedFirst }
+                .joined(separator: "_")
             // Expansion scopes the first use. Shorter names only change the Swift spelling.
             var flag = candidates[item.condition] ?? Flag(key: key, suffix: suffix)
             if suffix.count < flag.suffix.count { flag.suffix = suffix }
@@ -58,8 +61,11 @@ struct SelectionProperties {
         var masks: [String: Mask] = [:]
         for (key, item) in selection {
             guard case .field(let field, _) = item, field.isMasked else { continue }
-            let direct = selection[directFieldPath(key)] != nil
-            let storage = direct ? reserve(key.hasPrefix("__") ? key : "__" + key) : key
+            var storage = key
+            if selection[directFieldPath(key)] != nil {
+                let preferred = key.hasPrefix("__") ? key : "__" + key
+                storage = reserve(preferred)
+            }
             masks[key] = Mask(
                 storage: storage,
                 reader: reserve("__read" + key.capitalizedFirst),

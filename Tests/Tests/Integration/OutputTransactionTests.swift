@@ -38,8 +38,10 @@ struct OutputTransactionTests {
         )
         try await Codegen(configuration).run()
 
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["value.graphql.swift"])
-        #expect(try Data(contentsOf: directory.appending(path: "value.graphql.swift")) == original)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(files == ["value.graphql.swift"])
+        let renamed = directory.appending(path: "value.graphql.swift")
+        #expect(try Data(contentsOf: renamed) == original)
     }
 
     @Test

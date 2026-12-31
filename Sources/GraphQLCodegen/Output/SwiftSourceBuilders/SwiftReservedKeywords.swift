@@ -9,7 +9,8 @@ func argumentLabel(_ name: String) -> String {
 
 func memberReference(_ name: String, prefix: String = "") -> String {
     // An unqualified `self` always refers to the enclosing instance.
-    (prefix.isEmpty && name == "self" ? "self." : prefix) + identifier(name)
+    let qualifier = prefix.isEmpty && name == "self" ? "self." : prefix
+    return qualifier + identifier(name)
 }
 
 private let swiftReservedKeywords: Set = [

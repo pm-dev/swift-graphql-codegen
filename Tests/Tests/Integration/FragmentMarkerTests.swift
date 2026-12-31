@@ -77,13 +77,17 @@ struct FragmentMarkerTests {
         configuration.output.documents.operations.minifyDocument = minified
         let url = fixture.directory.appending(path: "manifest.json")
         try await Codegen(configuration).generatePersistedOperationManifestFile(at: url)
-        let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: url))
+        let manifestData = try Data(contentsOf: url)
+        let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: manifestData)
         let search = try #require(manifest.operations.first { $0.name == "Search" })
         let viewer = try #require(manifest.operations.first { $0.name == "Viewer" })
         #expect(!viewer.body.contains("__matches"))
-        #expect(search.body.contains(minified ? "__matchesNamed_2:__typename" : "__matchesNamed_2: __typename"))
+        let marker = minified ? "__matchesNamed_2:__typename" : "__matchesNamed_2: __typename"
+        #expect(search.body.contains(marker))
         #expect(search.body.contains("🌙") == !minified)
-        #expect(search.id == SHA256.hash(data: Data(search.body.utf8)).map { String(format: "%02x", $0) }.joined())
+        let digest = SHA256.hash(data: Data(search.body.utf8))
+        let expectedID = digest.map { String(format: "%02x", $0) }.joined()
+        #expect(search.id == expectedID)
 
         let document = search.body.replacingOccurrences(of: "\n", with: "\n    ")
         let sourceURL = fixture.operationsDirectory.appending(path: "Search.graphql.swift")

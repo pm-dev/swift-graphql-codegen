@@ -19,9 +19,15 @@ extension SelectionCondition {
         case .include(let variable): return "__directive_\(variable)"
         case .skip(let variable): return "!__directive_\(variable)"
         case .and(let conditions):
-            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " && ") + ")"
+            let predicate = conditions
+                .map { $0.decodingSource(using: properties) }
+                .joined(separator: " && ")
+            return "(\(predicate))"
         case .or(let conditions):
-            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " || ") + ")"
+            let predicate = conditions
+                .map { $0.decodingSource(using: properties) }
+                .joined(separator: " || ")
+            return "(\(predicate))"
         }
     }
 

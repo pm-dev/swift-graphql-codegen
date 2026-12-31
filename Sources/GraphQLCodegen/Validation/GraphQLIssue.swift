@@ -14,6 +14,7 @@ struct GraphQLIssue: Decodable, CustomStringConvertible {
     let locations: [Location]?
 
     var description: String {
-        ([message] + (locations ?? []).map(\.description)).joined(separator: "\n")
+        let details = locations?.map(\.description) ?? []
+        return ([message] + details).joined(separator: "\n")
     }
 }

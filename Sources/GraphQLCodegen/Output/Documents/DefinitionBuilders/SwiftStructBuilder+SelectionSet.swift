@@ -101,17 +101,20 @@ extension SwiftStructBuilder {
             return identifier(key)
         } + Array(properties.markerKeys)
         // The enum already checked its payload. Even an empty standalone selection must decode an object.
-        let needsDecoder = (keys.isEmpty && payload == nil) || !properties.flags.isEmpty || selectionSet.values.contains {
-            guard case .field(let field, let condition) = $0 else { return false }
-            return condition != .always || needsAncestorContext(field)
-        }
+        let isEmptyStandaloneSelection = keys.isEmpty && payload == nil
+        let needsDecoder = isEmptyStandaloneSelection ||
+            !properties.flags.isEmpty ||
+            selectionSet.values.contains { selection in
+                guard case .field(let field, let condition) = selection else { return false }
+                return condition != .always || needsAncestorContext(field)
+            }
         guard needsDecoder || hasAliases else { return }
         let indent = configuration.output.indentation.string
         let rawType = hasAliases ? types[.string] + ", " : ""
-        addExtensionMember(
-            ["private enum CodingKeys: \(rawType)\(types[.codingKey]) {"] +
-                keys.map { indent + "case " + $0 } + ["}"],
-        )
+        var codingKeys = ["private enum CodingKeys: \(rawType)\(types[.codingKey]) {"]
+        codingKeys += keys.map { "\(indent)case \($0)" }
+        codingKeys.append("}")
+        addExtensionMember(codingKeys)
         guard needsDecoder else { return }
         addDecodableInitializer(
             selectionSet,

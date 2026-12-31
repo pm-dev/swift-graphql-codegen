@@ -26,6 +26,10 @@ struct SwiftConformanceName {
 }
 
 extension Sequence where Element == String {
+    var includesSendable: Bool {
+        contains { SwiftConformanceName(source: $0).includesSendable }
+    }
+
     var includesEncodable: Bool {
         contains { SwiftConformanceName(source: $0).includesEncodable }
     }

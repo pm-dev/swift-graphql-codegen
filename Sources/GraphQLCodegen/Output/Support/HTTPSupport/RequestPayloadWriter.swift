@@ -55,7 +55,9 @@ struct RequestPayloadWriter: SupportOutput {
     }
 
     var source: String {
-        let declarations = fields.map { accessLevel + $0.declaration(types: types) }.joined(separator: "\n")
+        let declarations = fields
+            .map { accessLevel + $0.declaration(types: types) }
+            .joined(separator: "\n")
         let bodyItems = fields.map(\.bodyItem).joined(separator: "\n")
         return """
         /// The GraphQL fields to send, with persistence already applied.
