@@ -63,9 +63,10 @@ Define each fragment in one file. You can reuse it in as many operations as you 
 | A schema type clashes with `Data` or `Variables` in the same scope | Rename the schema type or qualify a same-name custom scalar. |
 | A nested type named `GraphQLEnum` hides the wrapper for an enum field such as `GraphQLEnum<Status>` | Change the object alias. Qualifying a custom scalar named `GraphQLEnum` only affects fields of that scalar type. |
 
-**Built-in scalars.** When a generated type shadows a Swift scalar, codegen uses a module
-selector such as `Swift::String` or `Swift::Int`. The selector works even if a generated
-type is named `Swift`. You can use the same syntax in handwritten code.
+**Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the
+scalar reference, such as `Swift.String` or `Swift.Int`. If a type also shadows the module name,
+codegen uses a module selector such as `Swift::String`. Use the same qualification in handwritten
+code in the same module.
 
 ### Invalid or duplicate enum cases
 
@@ -99,7 +100,7 @@ You can keep the default `include` policy, add a non-deprecated case or stop sel
 
 A bare mapping such as `.scalar(typeName: "Double")` works until a fragment or nested response
 type named `Double` hides the Swift type. Codegen then reports the conflict. Built-in GraphQL
-scalars such as `Float` use `Swift::Double` automatically when needed.
+scalars such as `Float` still receive automatic qualification.
 
 Qualify the mapping explicitly, or rename the conflicting definition. For a nested type,
 a GraphQL field alias changes the generated name. A property alone can share the scalar's name.

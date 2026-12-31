@@ -45,7 +45,7 @@ struct GraphQLOperationWriter: SupportOutput {
             ///   - data: The JSON object under the response’s `data` key or a saved encoding of that model.
             ///   - configureDecoder: Configures a fresh decoder before the operation supplies its decoding context.
             \(accessLevel)func response(
-                from data: Foundation::Data,
+                from data: \(types.qualifiedName("Data", in: "Foundation")),
                 configureDecoder: \(configureDecoder)
             ) throws -> Self.Data {
                 try responseDecoder(configureDecoder).decode(Self.Data.self, from: data)
@@ -66,7 +66,7 @@ struct GraphQLOperationWriter: SupportOutput {
             sections.append("""
             extension \(owner) {
                 \(accessLevel)static func computeOperationIdentifier(for document: \(types[.string])) -> \(types[.string]) {
-                    CryptoKit::SHA256.hash(data: \(types[.array])(document.utf8))
+                    \(types.qualifiedName("SHA256", in: "CryptoKit")).hash(data: \(types[.array])(document.utf8))
                         .map { \(types[.string])(format: "%02x", $0) }
                         .joined()
                 }

@@ -29,7 +29,11 @@ struct SwiftTypeNames: Sendable {
 
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
-        return isShadowed(name) ? "\(type.module)::\(name)" : name
+        return isShadowed(name) ? qualifiedName(name, in: type.module) : name
+    }
+
+    func qualifiedName(_ name: String, in module: String) -> String {
+        isShadowed(module) ? "\(module)::\(name)" : "\(module).\(name)"
     }
 
     func conformance(_ name: String) -> String {

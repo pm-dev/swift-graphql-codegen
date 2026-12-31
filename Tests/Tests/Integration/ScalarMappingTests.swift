@@ -207,8 +207,21 @@ struct ScalarMappingTests {
         let flagOnly = try await CodegenFixture.generate(document: "query Viewer { flag }", schema: schema)
         #expect(flagOnly.contains("let flag: Bool"))
         let both = try await CodegenFixture.generate(document: "query Viewer { flag choice }", schema: schema)
-        #expect(both.contains("let flag: Swift::Bool"))
+        #expect(both.contains("let flag: Swift.Bool"))
         #expect(both.contains("let choice: GraphQLEnum<Bool>"))
+    }
+
+    @Test
+    func scalarAliasesCanShadowHTTPModules() async throws {
+        let support = try await CodegenFixture.generate(
+            document: "query Viewer { first second }",
+            schema: "scalar Foundation scalar CryptoKit type Query { first: Foundation! second: CryptoKit! }",
+            outputRelativePath: "Support/Support.swift",
+        ) {
+            $0.output.support.HTTPSupport?.persistedOperations = .automatic()
+        }
+        #expect(support.contains("from data: Foundation::Data"))
+        #expect(support.contains("CryptoKit::SHA256.hash("))
     }
 
     @Test
