@@ -301,7 +301,7 @@ extension GraphQLOperation {
     ///   - data: The JSON object under the response’s `data` key or a saved encoding of that model.
     ///   - configureDecoder: Configures a fresh decoder before the operation supplies its decoding context.
     func response(
-        from data: Foundation.Data,
+        from data: Foundation::Data,
         configureDecoder: (JSONDecoder) -> Void = { _ in }
     ) throws -> Self.Data {
         try responseDecoder(configureDecoder).decode(Self.Data.self, from: data)
@@ -320,7 +320,7 @@ extension GraphQLOperation where Variables == Never? {
 
 extension GraphQLSingleResponseOperation {
     static func computeOperationIdentifier(for document: String) -> String {
-        CryptoKit.SHA256.hash(data: Array(document.utf8))
+        CryptoKit::SHA256.hash(data: Array(document.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
     }

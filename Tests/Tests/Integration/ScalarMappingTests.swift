@@ -21,6 +21,22 @@ struct ScalarMappingTests {
         #expect(fields.contains("let createdAt: Foundation::Date"))
     }
 
+    @Test(arguments: ["Data", "Variables"])
+    func selectsModulesHiddenByOperationTypes(_ module: String) async throws {
+        let fields = try await CodegenFixture.generate(
+            document: "query Viewer($id: UserID!) { user(id: $id) }",
+            schema: "scalar UserID type Query { user(id: UserID!): UserID! }",
+        ) {
+            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(
+                typeName: "UserID",
+                module: .module(name: module, prefix: true),
+            )
+        }
+        #expect(fields.contains("import \(module)"))
+        #expect(fields.contains("let id: \(module)::UserID"))
+        #expect(fields.contains("let user: \(module)::UserID"))
+    }
+
     @Test(arguments: ["JSONValue", "Payload"])
     func requiresPrefixForImportedTypeHiddenBySupport(_ name: String) async throws {
         let schema = "scalar \(name) type Query { payload: \(name)! }"
@@ -41,7 +57,7 @@ struct ScalarMappingTests {
                 module: .module(name: "Models", prefix: true),
             )
         }
-        #expect(source.contains(direct ? "let payload: Models.JSONValue" : "typealias Payload = Models.JSONValue"))
+        #expect(source.contains(direct ? "let payload: Models::JSONValue" : "typealias Payload = Models::JSONValue"))
     }
 
     @Test(arguments: ["Double", "Int64", "Date", "UserID"])
@@ -98,7 +114,7 @@ struct ScalarMappingTests {
             $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: type)
         }
         #expect(fields.contains("typealias __Decoded_\(property) = \(type)"))
-        #expect(!fields.contains("Swift.UserID"))
+        #expect(!fields.contains("Swift::UserID"))
     }
 
     @Test
@@ -113,7 +129,7 @@ struct ScalarMappingTests {
         let flagOnly = try await CodegenFixture.generate(document: "query Viewer { flag }", schema: schema)
         #expect(flagOnly.contains("let flag: Bool"))
         let both = try await CodegenFixture.generate(document: "query Viewer { flag choice }", schema: schema)
-        #expect(both.contains("let flag: Swift.Bool"))
+        #expect(both.contains("let flag: Swift::Bool"))
         #expect(both.contains("let choice: GraphQLEnum<Bool>"))
     }
 
@@ -131,8 +147,8 @@ struct ScalarMappingTests {
             ]
         }
         #expect(schema.contains("import Foundation"))
-        #expect(schema.contains("public typealias Date = Foundation.Date"))
-        #expect(schema.contains("public typealias Token = Models.Token"))
+        #expect(schema.contains("public typealias Date = Foundation::Date"))
+        #expect(schema.contains("public typealias Token = Models::Token"))
     }
 
     @Test(arguments: [
@@ -168,12 +184,12 @@ struct ScalarMappingTests {
             try await CodegenFixture.generate(document: document, schema: schema) { configure(&$0, prefix: false) }
         }
         let fields = try await CodegenFixture.generate(document: document, schema: schema) { configure(&$0, prefix: true) }
-        #expect(fields.contains("public let createdAt: Foundation.Date"))
+        #expect(fields.contains("public let createdAt: Foundation::Date"))
     }
 
     @Test(arguments: [
-        ("Operations/Viewer.graphql.swift", "let date: Foundation.Date"),
-        ("SchemaTypes/Schema.swift", "since: Foundation.Date"),
+        ("Operations/Viewer.graphql.swift", "let date: Foundation::Date"),
+        ("SchemaTypes/Schema.swift", "since: Foundation::Date"),
     ])
     func omitsAliasWhenFragmentTakesItsName(path: String, expected: String) async throws {
         let schema = """
@@ -222,8 +238,12 @@ struct ScalarMappingTests {
         #expect(output.contains("typealias Alias = \(target)"))
     }
 
-    @Test(arguments: ["Double", "Swift.Double", "Swift::Double"])
-    func skipsAliasesForPassThroughSwiftScalars(_ spelling: String) async throws {
+    @Test(arguments: [
+        ("Double", "Double"),
+        ("Swift.Double", "Swift::Double"),
+        ("Swift::Double", "Swift::Double"),
+    ])
+    func skipsAliasesForPassThroughSwiftScalars(spelling: String, expected: String) async throws {
         let schema = "scalar Double scalar Bool type Query { score: Float! amount: Double! flag: Boolean! choice: Bool! }"
         let document = "query Viewer { score amount flag choice }"
         func mapScalars(_ configuration: inout Configuration) {
@@ -244,8 +264,8 @@ struct ScalarMappingTests {
 
         let fields = try await CodegenFixture.generate(document: document, schema: schema, configure: mapScalars)
         #expect(fields.contains("let score: Double"))
-        #expect(fields.contains("let amount: \(spelling)"))
+        #expect(fields.contains("let amount: \(expected)"))
         #expect(fields.contains("let flag: Bool"))
-        #expect(fields.contains("let choice: Swift.Bool"))
+        #expect(fields.contains("let choice: Swift::Bool"))
     }
 }

@@ -21,17 +21,21 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
-        /// A dotted spelling may start with a type or a module. Only a known module
-        /// or an explicit module selector can bypass Swift's local name lookup.
+        /// A dotted name can start with a nested type. Only a module selector bypasses local lookup.
         var unqualifiedRoot: SwiftTypeIdentifier? {
-            guard moduleQualification == nil, !typeName.contains("::") else { return nil }
+            guard !reference().contains("::") else { return nil }
             return SwiftTypeIdentifier(swiftName: String(typeName.prefix { $0 != "." }))
         }
 
-        private var moduleQualification: (module: String, type: String)? {
-            if let module, module.prefix { return (module.name, typeName) }
-            guard typeName.hasPrefix("Swift.") else { return nil }
-            return ("Swift", String(typeName.dropFirst("Swift.".count)))
+        func reference(forAlias alias: String? = nil) -> String {
+            // An alias must qualify its own name even when fields use the bare imported type.
+            if let module, module.prefix || alias == typeName {
+                return "\(module.name)::\(typeName)"
+            }
+            if typeName.hasPrefix("Swift.") {
+                return "Swift::\(typeName.dropFirst("Swift.".count))"
+            }
+            return typeName
         }
 
         func alias(for name: String) -> Alias {
@@ -41,11 +45,6 @@ extension Configuration.Output.Schema.Scalars {
             }
             if typeName[...].withoutSwiftModulePrefix == name { return .none }
             return typeName.hasSuffix(".\(name)") || typeName.hasSuffix("::\(name)") ? .optional : .required
-        }
-
-        func qualifiedTypeName(using types: SwiftTypeNames) -> String {
-            guard let qualification = moduleQualification else { return typeName }
-            return types.qualifiedName(qualification.type, in: qualification.module)
         }
     }
 }

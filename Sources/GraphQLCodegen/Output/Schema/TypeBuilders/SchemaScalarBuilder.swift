@@ -4,11 +4,7 @@ struct SchemaScalarBuilder: SwiftTypeBuildable {
     func aliasTarget(in output: Configuration.Output) -> String {
         let name = scalar.ast.name
         let mapping = output.schema.scalars.scalarMapping[name]
-        if let mapping, mapping.typeName == name, let module = mapping.module {
-            // The alias would otherwise refer to itself, even for an import without a prefix.
-            return output.typeNames.qualifiedName(name, in: module.name)
-        }
-        return mapping?.qualifiedTypeName(using: output.typeNames) ?? output.typeNames[.string]
+        return mapping?.reference(forAlias: name) ?? output.typeNames[.string]
     }
 
     func build(configuration: Configuration) -> [String] {

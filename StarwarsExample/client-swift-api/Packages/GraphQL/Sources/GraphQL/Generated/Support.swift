@@ -299,7 +299,7 @@ extension GraphQLOperation {
     ///   - data: The JSON object under the response’s `data` key or a saved encoding of that model.
     ///   - configureDecoder: Configures a fresh decoder before the operation supplies its decoding context.
     public func response(
-        from data: Foundation.Data,
+        from data: Foundation::Data,
         configureDecoder: (JSONDecoder) -> Void = { _ in }
     ) throws -> Self.Data {
         try responseDecoder(configureDecoder).decode(Self.Data.self, from: data)

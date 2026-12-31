@@ -170,7 +170,7 @@ struct OutputTransactionTests {
 
         let updatedSource = try String(contentsOf: schemaURL, encoding: .utf8)
         #expect(updatedSource.contains("import Foundation\n"))
-        #expect(updatedSource.contains("typealias Custom = Foundation.URL"))
+        #expect(updatedSource.contains("typealias Custom = Foundation::URL"))
         #expect(updatedSource.contains("typealias ID = Int"))
         #expect(try String(contentsOf: unrelatedURL, encoding: .utf8) == unrelatedContents)
     }

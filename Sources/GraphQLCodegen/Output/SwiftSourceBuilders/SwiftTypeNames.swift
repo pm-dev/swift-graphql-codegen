@@ -6,7 +6,7 @@ struct SwiftTypeNames: Sendable {
     let scalarRoots: [String: SwiftTypeIdentifier]
     let integerType: Configuration.Output.Schema.Scalars.IntegerType
 
-    private let directScalars: [String: Configuration.Output.Schema.Scalars.Scalar]
+    private let directScalars: [String: String]
 
     init(
         topLevel: Set<String> = [],
@@ -14,7 +14,7 @@ struct SwiftTypeNames: Sendable {
         integerType: Configuration.Output.Schema.Scalars.IntegerType = .int,
     ) {
         self.topLevel = topLevel
-        self.directScalars = directScalars
+        self.directScalars = directScalars.mapValues { $0.reference() }
         self.scalarRoots = directScalars.compactMapValues(\.unqualifiedRoot)
         self.integerType = integerType
     }
@@ -31,20 +31,13 @@ struct SwiftTypeNames: Sendable {
 
     subscript(type: StandardLibraryType) -> String {
         let name = type.rawValue
-        return isShadowed(name) ? qualifiedName(name, in: type.module) : name
-    }
-
-    func qualifiedName(_ name: String) -> String {
-        guard let type = StandardLibraryType(rawValue: name) else { return name }
-        return self[type]
-    }
-
-    func qualifiedName(_ name: String, in module: String) -> String {
-        isShadowed(module) ? "\(module)::\(name)" : "\(module).\(name)"
+        return isShadowed(name) ? "\(type.module)::\(name)" : name
     }
 
     func conformance(_ name: String) -> String {
-        name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
+        if name == "@unchecked Sendable" { return "@unchecked \(self[.sendable])" }
+        guard let type = StandardLibraryType(rawValue: name) else { return name }
+        return self[type]
     }
 
     func nativeType(for name: String) -> String? {
@@ -54,7 +47,7 @@ struct SwiftTypeNames: Sendable {
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
         default:
-            let target = directScalars[name]?.qualifiedTypeName(using: self)
+            let target = directScalars[name]
             return target == name ? nil : target
         }
     }
