@@ -163,9 +163,6 @@ struct GraphQLRequestWriter: SupportOutput {
         } else if plan.allowsUnregisteredOperations {
             parameters.append("useRegisteredOperation: \(types[.bool]) = true")
         }
-        if !entry.isSubscription {
-            parameters.append("accept: \(types[.string]) = \"application/graphql-response+json, application/json;q=0.9\"")
-        }
         parameters.append("configure: (inout \(types[.urlRequest])) throws -> \(types[.void]) = { _ in }")
         return """
         \(accessLevel)init(
@@ -178,11 +175,11 @@ struct GraphQLRequestWriter: SupportOutput {
 
     private func initializerBody(for entry: EntryPoint) -> String {
         let encoder = entry.usesMethod ? "method" : postArgument
-        let accept = entry.isSubscription ? "\"text/event-stream\"" : "accept"
+        let accept = entry.isSubscription ? "text/event-stream" : "application/graphql-response+json, application/json;q=0.9"
         var body = [
             "self.operation = \(entry.name)",
             "var request = \(types[.urlRequest])(url: endpoint)",
-            "request.setValue(\(accept), forHTTPHeaderField: \"Accept\")",
+            "request.setValue(\"\(accept)\", forHTTPHeaderField: \"Accept\")",
             "try configure(&request)",
         ]
         var arguments = entry.name

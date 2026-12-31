@@ -795,12 +795,11 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         method: Method = .get(),
         automaticPersistedOperations: AutomaticPersistedOperations = .enabled(),
-        accept: String = "application/graphql-response+json, application/json;q=0.9",
         configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLQuery {
         self.operation = query
         var request = URLRequest(url: endpoint)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("application/graphql-response+json, application/json;q=0.9", forHTTPHeaderField: "Accept")
         try configure(&request)
         self.retry = automaticPersistedOperations.retryMethod(for: method).map { (request, $0) }
         let payload = GraphQLRequestPayload(query, mode: retry == nil ? .document : .hashOnly)
@@ -813,12 +812,11 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
         automaticPersistedOperations: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9",
         configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLMutation {
         self.operation = operation
         var request = URLRequest(url: endpoint)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("application/graphql-response+json, application/json;q=0.9", forHTTPHeaderField: "Accept")
         try configure(&request)
         self.retry = automaticPersistedOperations ? (request, .post(bodyEncoder)) : nil
         let payload = GraphQLRequestPayload(operation, mode: retry == nil ? .document : .hashOnly)

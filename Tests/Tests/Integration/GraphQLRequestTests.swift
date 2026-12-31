@@ -258,11 +258,14 @@ struct GraphQLRequestTests {
         let request = try GraphQLRequest(query: operation, endpoint: endpoint) {
             configurations += 1
             $0.url = destination
+            $0.setValue("application/json", forHTTPHeaderField: "Accept")
             $0.setValue("Bearer token", forHTTPHeaderField: "authorization")
         }
 
         let urlRequest = try #require(try request.persistedOperationRetry())
         #expect(configurations == 1)
+        #expect(request.urlRequest.value(forHTTPHeaderField: "Accept") == "application/json")
+        #expect(urlRequest.value(forHTTPHeaderField: "Accept") == "application/json")
         let initialURL = try #require(request.urlRequest.url)
         #expect(initialURL.absoluteString.hasPrefix(destination.absoluteString + "&"))
         #expect(urlRequest.url == destination)
@@ -289,6 +292,7 @@ struct GraphQLRequestTests {
         for attempt in [request.urlRequest, retry] {
             #expect(attempt.url == destination)
             #expect(attempt.timeoutInterval == 12)
+            #expect(attempt.value(forHTTPHeaderField: "Accept") == "application/graphql-response+json, application/json;q=0.9")
         }
     }
 

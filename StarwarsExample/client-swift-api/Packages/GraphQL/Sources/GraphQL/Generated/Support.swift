@@ -735,12 +735,11 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         method: Method = .get(),
         useRegisteredOperation: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9",
         configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLQuery {
         self.operation = query
         var request = URLRequest(url: endpoint)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("application/graphql-response+json, application/json;q=0.9", forHTTPHeaderField: "Accept")
         try configure(&request)
         let payload = GraphQLRequestPayload(query, useRegisteredOperation: useRegisteredOperation)
         try Self.encode(payload, using: method, into: &request)
@@ -752,12 +751,11 @@ public struct GraphQLRequest<Operation: GraphQLOperation> {
         endpoint: URL,
         bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder(),
         useRegisteredOperation: Bool = true,
-        accept: String = "application/graphql-response+json, application/json;q=0.9",
         configure: (inout URLRequest) throws -> Void = { _ in }
     ) throws where Operation: GraphQLMutation {
         self.operation = operation
         var request = URLRequest(url: endpoint)
-        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("application/graphql-response+json, application/json;q=0.9", forHTTPHeaderField: "Accept")
         try configure(&request)
         let payload = GraphQLRequestPayload(operation, useRegisteredOperation: useRegisteredOperation)
         try Self.encode(payload, using: .post(bodyEncoder), into: &request)
