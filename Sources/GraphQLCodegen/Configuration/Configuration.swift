@@ -1,16 +1,8 @@
 import Foundation
 
-/// A `Configuration` controls the behavior of `Codegen.run`. Recommended
-/// defaults are provided where applicable, however the options here may be adjusted to
-/// your specific needs and provides flexibility over the Swift code generated.
-/// Please open an issue on the Github repo if you'd like to add a new configuration option.
+/// The schema, operations and Swift output settings for a code generation run.
 public struct Configuration: Sendable {
-    /// Call this function to create a new `Configuration` instance.
-    ///
-    /// - Parameters:
-    ///   - input: Options controlling how to ingest the GraphQL schema and GraphQL operations.
-    ///   - output: Options controlling the code that is output by this codegen.
-    /// - Returns: A `Configuration` to be passed to `Codegen.run`
+    /// Combines GraphQL inputs with Swift output settings.
     public static func configuration(
         input: Input,
         output: Output,

@@ -4,21 +4,19 @@ extension Configuration.Output {
     /// Operations and input objects have initializers for building requests. Decode response
     /// models from JSON. By default, read named fragments through projections such as `hero.fragment(.details)`.
     public struct Documents: Sendable {
-        /// Call this function to create a new `Documents` instance.
+        /// Controls how operations and fragments appear in Swift.
         ///
         /// - Parameters:
-        ///   - directory: Where generated document files will be located. Obsolete files ending in `.graphql.swift`
-        ///   are removed from document output directories while other files are preserved.
+        ///   - directory: Where to write generated files. By default, each file goes next to its
+        ///     GraphQL document. Codegen removes obsolete `.graphql.swift` files from these directories.
         ///   - header: An optional string to include at the top of generated document files.
-        ///   - importedModules: A list of modules to import into generated document files.
-        ///   Just include the module name, the "import" keyword will be added automatically.
-        ///   - operations: Options controlling generated code for operation definitions (which exist inside documents).
+        ///   - importedModules: Module names to import, without the `import` keyword.
+        ///   - operations: Settings for operation types and their variables.
         ///   - fragmentMode: How to expose fields selected by named fragments. Defaults to `.masked`.
         ///   - modelConformances: Additional protocols for immutable response and named fragment models.
         ///     All models conform to `Decodable`. The default adds `Encodable`, `Sendable` and `Hashable`.
         ///     Keep `Sendable` for HTTP support and `Encodable` to save decoded models.
-        ///   - accessLevel: The `AccessLevel` for the generated swift code representing operation and fragment types.
-        /// - Returns: A new `Documents` instance to be passed to the `Output.output` factory function.
+        ///   - accessLevel: Visibility of operation and fragment types.
         public static func documents(
             directory: DocumentOutputLocation = .definition,
             header: String? = "// @generated",

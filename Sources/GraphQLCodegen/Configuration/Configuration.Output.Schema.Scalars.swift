@@ -1,7 +1,5 @@
 extension Configuration.Output.Schema {
-    /// Options controlling the code generated to represent scalar types.
-    ///
-    /// Configure custom Swift types with `scalarMapping`. Unmapped custom scalars default to `String`.
+    /// Swift types for GraphQL scalars.
     public struct Scalars: Sendable {
         /// The Swift representation of the built-in GraphQL `Int` scalar.
         public enum IntegerType: String, Sendable {
@@ -12,12 +10,8 @@ extension Configuration.Output.Schema {
             case int32
         }
 
-        /// Call this function to create a new `Scalars` instance.
-        ///
-        /// - Parameters:
-        ///   - scalarMapping: Swift type mappings keyed by custom GraphQL scalar name.
-        ///   - integerType: The type for GraphQL `Int` inputs and responses. Defaults to Swift `Int`.
-        /// - Returns: A new `Scalars` instance to be passed to the `Schema.schema` factory function.
+        /// Map custom scalar names to Swift types. Unmapped custom scalars default to `String`.
+        /// Use `integerType` to choose `Int` or `Int32` for GraphQL `Int` inputs and results.
         public static func scalars(
             scalarMapping: [String: Scalar] = [:],
             integerType: IntegerType = .int,

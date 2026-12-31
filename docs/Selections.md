@@ -2,42 +2,53 @@
 
 ## Named and inline fragments
 
-Each response key has one stored value, even when several fragments select it.
-Call `hero.fragment(.details)` to project the named spread `...details` from those values.
-The generated keys let code completion suggest the fragments available on `hero`.
+In the [Star Wars schema](../StarwarsExample/server/src/schema.graphql), every character has
+an ID and a name. The `details` fragment selects both. The inline fragments ask for a Jedi’s
+lightsaber color or a droid’s primary function.
 
 ```graphql
-query Hero {
+query HeroDetails {
   hero {
     ...details
-    ... on Human { height }
+    ... on Jedi { lightSaberColor }
     ... on Droid { primaryFunction }
   }
 }
 fragment details on Character { id name }
 ```
 
+Once you’ve decoded the response into `data` (`HeroDetailsQuery.Data`), use
+`hero.fragment(.details)` to read the fields every character shares. Switch on `hero`
+to read the fields specific to a Jedi or a droid.
+
 ```swift
+let hero = data.hero
 let details = hero.fragment(.details)
 print(details.id, details.name)
 switch hero {
-case .human(let human): print(human.height)
-case .droid(let droid): print(droid.primaryFunction)
+case .jedi(let jedi): print(jedi.lightSaberColor)
+case .droid(let droid): print(droid.primaryFunction ?? "Unknown")
 case .other(let other): print(other.__typename)
 }
 ```
 
-A directive on `hero` can make `hero` optional. Once you have a hero, an unconditional
-`...details` spread still returns `Details` directly. The projection is optional when
-directives or type conditions can exclude the fragment while the object is present.
-If several paths spread the same fragment, the projection returns `nil` only when none match.
-Projecting a list of objects can visit every element. Save the result in a local
-constant when you use it more than once.
+In this query, every hero has `details`, so `hero.fragment(.details)` returns `Details`.
+Where you put a directive determines which value becomes optional.
 
-Use `output.documents.fragmentMode` to choose how Swift exposes named fragments.
-For the query above, all three modes send the same GraphQL document and use the same
-persisted operation identifier. See [fragment type conditions](Limitations.md#fragment-type-conditions)
-for the fields codegen adds to the operation document and when to regenerate a manifest.
+- Add `@include` to `hero` and you’ll need to unwrap the hero. Once you do, its details are always available.
+- Add `@include` to `...details` and you can get a hero without its details. Then `hero.fragment(.details)` returns `nil`.
+
+A type condition can also make a fragment optional. If you spread the same fragment several
+times, you’ll get its value whenever at least one spread applies.
+
+The generated model stores each response key once, even if several fragments select it.
+Building a fragment can involve reading every item in a list, so save the result if you’ll
+use it more than once.
+
+### Choosing a fragment mode
+
+Use `output.documents.fragmentMode` to choose how you read named fragments in Swift.
+All three modes send the same GraphQL document and use the same persisted operation ID.
 
 | Mode | Read the name with | Generates a reusable `Details` type |
 | --- | --- | --- |
@@ -45,35 +56,30 @@ for the fields codegen adds to the operation document and when to regenerate a m
 | `unmasked` | `hero.name` or `hero.fragment(.details).name` | Yes |
 | `mergedOnly` | `hero.name` | No |
 
-If you use fragments only to organize GraphQL documents, choose
+If you use fragments just to organize your GraphQL documents, try
 `.documents(fragmentMode: .mergedOnly)` in Swift or set `"fragmentMode": "mergedOnly"`
-under `output.documents` in JSON. This omits the fragment types, `fragment(_:)` methods
-and any selection flags used solely by those methods.
+under `output.documents` in JSON. Codegen skips the Swift fragment types and methods.
 
-If you previously set `fragmentMasking: false`, use `fragmentMode: .unmasked` in Swift or
-`"fragmentMode": "unmasked"` in JSON. Omit the option to keep the default masking behavior.
+With masking, you can still read nested fragments directly. If `details` also includes
+`...identity`, both `hero.fragment(.identity)` and `details.fragment(.identity)` work.
 
-Masking hides fields but keeps nested fragment projections available on the same object.
-For example, if `details` also spreads `...identity` on the hero, you can call either
-`hero.fragment(.identity)` or `details.fragment(.identity)`.
+### Switching on concrete types
 
-Inline fragments always expose their fields directly. Read `height` on the Human payload
-and `primaryFunction` on the Droid payload. Only concrete types distinguished
-by the selection get a case. Other implementations, including future ones, share `.other`.
-Selections that never distinguish a concrete type keep a struct.
+The example above has a case for each type the query singles out. If the server adds
+another kind of character, you’ll get `.other`. If your query asks for the same fields on
+every character without any type conditions, codegen generates a struct. See
+[fragment type conditions](Limitations.md#fragment-type-conditions) for how the decoder
+tells types apart.
 
-For nested selections, if all characters select `companion { id }` and an inline fragment
-adds `... on Human { companion { name } }`, `hero.companion` exposes just `id`.
-The Human payload exposes both `id` and `name` on its companion.
-
-Response models and named fragments have no public memberwise initializers. Decode a sample
-response to create a test fixture. To edit a value, copy it into local state and pass the
-updated value to a mutation.
+To create a test fixture, decode a sample response. Response models and named fragments
+don’t have public memberwise initializers. If you need to edit a value, copy it into local
+state and pass the updated value to a mutation.
 
 ## Conditional selections
 
-In all three fragment modes, codegen omits selections marked with `@skip(if: true)` or
-`@include(if: false)` from Swift models. This applies to fields, inline fragments and named spreads.
+These examples use the [test schema](../Tests/Fixtures/Plugin/schema.graphqls).
+When codegen can tell that a field or fragment will always be skipped, it leaves it out
+of the Swift model. This works the same way in all three fragment modes.
 
 ```graphql
 query Viewer {
@@ -86,15 +92,14 @@ query Viewer {
 fragment Details on Viewer { friends { id } }
 ```
 
-The Swift model for `viewer` only exposes `id`. Another selection can still request
-`name`, and another spread can still use `Details`. If every spread is statically
-skipped, codegen omits the Swift fragment type. The GraphQL document still includes
-the directives and fragment definition.
+Here, `viewer` exposes only `id`. The query always skips `name` and never includes `Details`.
+If every use of `Details` is skipped this way, codegen omits the Swift type too.
+The GraphQL document still contains the directives and the fragment definition.
 
 ### Overlapping selections
 
-A response key can be present even when a particular selection was skipped. In this query,
-either the direct selection or the fragment can request `displayName`.
+The query below asks for `displayName` twice, once directly and once through `FriendName`.
+What happens if you skip one of those selections?
 
 ```graphql
 query SharedName($show: Boolean!, $hide: Boolean!) {
@@ -110,52 +115,69 @@ query SharedName($show: Boolean!, $hide: Boolean!) {
 fragment FriendName on Viewer { displayName: name }
 ```
 
-When both variables are `true`, the direct selection is skipped and the fragment is selected.
-In the default `masked` mode, `friend.displayName` is `nil` and the fragment exposes the name.
-In `unmasked` and `mergedOnly` modes, `friend.displayName` returns the name whenever either
-selection requests it.
+With `hide` and `show` both set to `true`, the query skips the first `displayName` but
+includes `FriendName`. The server still returns the name.
+
+- In `masked` mode, `friend.displayName` is `nil`. Read the name with `friend.fragment(.friendName)?.displayName`.
+- In `unmasked` and `mergedOnly` modes, `friend.displayName` returns the name if either part of the query asks for it.
 
 ### Decoding conditional fields
 
-When every selection of a field is skipped at runtime, the decoder assigns `nil` without
-reading the response value. Selected nullable fields use `decodeIfPresent`, so missing and null values
-both decode as `nil`.
-
-Selected non-null fields use Swift’s standard decoding errors. For a missing field,
-`DecodingError.keyNotFound` carries the response key separately from the parent’s coding path.
-For an explicit `null`, `DecodingError.valueNotFound` includes the field in the coding path.
-
-When decoding needs an `@include` or `@skip` variable, the generated operation provides a
-`responseDecodingContext` with the effective Boolean values, including defaults. In `mergedOnly`
-mode, the decoder can ignore variables used solely for fragment projections. In `unmasked`
-mode, an unconditional sibling can make a variable unnecessary for decoding a fragment field.
-The operation still sends these variables to the server.
-
-If a required variable is missing from the context, decoding throws `DecodingError.dataCorrupted`
-with the variable name and the coding path of the model that needs it.
-The default HTTP decoder supplies this context automatically. When decoding the `data` object
-yourself, pass the context through `userInfo`. This example uses the default `masked` mode.
+The HTTP client passes directive variables and their defaults to the decoder for you.
+If you’re decoding just the JSON under `data`, call `response(from:)` on the original query.
+Here’s what you’ll see in the default `masked` mode.
 
 ```swift
 import Foundation
 
 let query = SharedNameQuery(show: true, hide: true)
 let json = Foundation.Data(#"{"viewer":{"friends":[{"id":"1","displayName":"Leia"}]}}"#.utf8)
-let decoder = Foundation.JSONDecoder()
-decoder.userInfo[.graphQLResponseDecodingContext] = query.responseDecodingContext
-let responseData = try decoder.decode(SharedNameQuery.Data.self, from: json)
+let responseData = try query.response(from: json)
 let friend = responseData.viewer.friends[0]
 assert(friend.displayName == nil)
 assert(friend.fragment(.friendName)?.displayName == "Leia")
 ```
 
-With `mergedOnly`, use the same decoder and read the merged field directly. The decoder
-still needs both variables to decide whether the response must include `displayName`.
+If the query skips a field everywhere, the decoder sets it to `nil` without reading it.
+For fields the query requests, the result depends on whether the field is nullable.
+
+- **Nullable** — A missing key and an explicit null both decode as `nil`.
+- **Non-null** — A missing key throws `DecodingError.keyNotFound`. An explicit null throws `DecodingError.valueNotFound`.
+
+### Restoring saved response data
+
+Response models and fragments conform to `Encodable` by default. The saved JSON contains
+`"displayName":"Leia"` just once. It doesn’t say which part of the query asked for the name.
+Use the original query and variable values to restore the response.
 
 ```swift
-assert(friend.displayName == "Leia")
+let bytes = try Foundation.JSONEncoder().encode(responseData)
+let restored = try query.response(from: bytes)
+let restoredFriend = restored.viewer.friends[0]
+assert(restoredFriend.displayName == nil)
+assert(restoredFriend.fragment(.friendName)?.displayName == "Leia")
 ```
 
-A handwritten operation that reuses this response type must supply its effective directive
-values in `responseDecodingContext`. You can also use the manual decoding approach above
-for subscriptions when `subscriptionSupport` is disabled.
+Each call creates a fresh decoder. To customize it, use a trailing closure such as
+`try query.response(from: bytes) { $0.dateDecodingStrategy = .iso8601 }`.
+For a full response including top-level errors and extensions, use
+`try GraphQLRequest<SharedNameQuery>.defaultDecoder(query, responseBytes)`.
+
+### Custom decoders
+
+If you use your own decoder or turn off HTTP support, pass the query’s decoding context
+through `userInfo`. That’s how the decoder knows which fields and fragments to include.
+
+```swift
+let decoder = Foundation.JSONDecoder()
+decoder.userInfo[.graphQLResponseDecodingContext] = query.responseDecodingContext
+let decoded = try decoder.decode(SharedNameQuery.Data.self, from: json)
+```
+
+The decoder needs only the variables that affect the Swift model. For example, in
+`mergedOnly` mode it can ignore variables used only by `fragment(_:)` methods.
+If a required variable is missing, you’ll get a `DecodingError.dataCorrupted` error with
+the variable name and the coding path to the affected model.
+
+If you reuse this response type in a handwritten operation, apply any defaults before you
+pass the directive variables to `responseDecodingContext`.

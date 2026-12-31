@@ -1,21 +1,10 @@
 import Foundation
 
 extension Configuration.Output {
-    /// Options controlling generated schema types.
-    /// A GraphQL schema defines scalars, enums and input objects which can be used by your operations.
-    /// Codegen writes all generated schema types to `Schema.swift` inside the configured directory.
+    /// Settings for the scalars, enums and input objects in `Schema.swift`.
     public struct Schema: Sendable {
-        /// Call this function to create a new `Schema` instance.
-        ///
-        /// - Parameters:
-        ///   - directory: The directory containing the generated `Schema.swift` file.
-        ///   - header: An optional string to include at the top of `Schema.swift`.
-        ///   - importedModules: Modules to import into `Schema.swift`. The `import` keyword is added automatically.
-        ///   - scalars: Options controlling the code generated to represent scalar types.
-        ///   - enums: Options controlling the code generated to represent enum types
-        ///   - inputObjects: Options controlling the code generated to represent input object types.
-        ///   - accessLevel: The `AccessLevel` for the generated swift code representing schema types.
-        /// - Returns: A new `Schema` instance to be passed to the `Output.output` factory function.
+        /// Writes `Schema.swift` in the specified directory. Supply module names without
+        /// the `import` keyword. Pass `nil` for `header` to omit the file header.
         public static func schema(
             directory: URL,
             header: String? = "// @generated",

@@ -1,31 +1,22 @@
 extension Configuration.Output.Support {
-    /// Options controlling generated support for HTTP requests to GraphQL servers.
+    /// Settings for HTTP requests and response decoding.
     ///
-    /// This support ensures requests conform to the GraphQL over HTTP spec:
-    /// https://graphql.github.io/graphql-over-http/draft/#sec-GraphQL-over-HTTP
-    ///
-    /// HTTP support always declares the same operation protocol hierarchy. Only operations
-    /// that can run over HTTP contribute transport helpers. For example, a mutation-only
-    /// client uses POST and has no GET encoder or method parameter.
-    ///
-    /// The default decoder supplies the Boolean variables used by `@include` and `@skip`
-    /// on fields and fragments, including defaults from the operation definition.
+    /// The available request methods depend on which operations your client can run.
+    /// The default decoder uses the values of `@include` and `@skip` variables and applies
+    /// any defaults you set in the operation.
     public struct HTTPSupport: Sendable {
-        /// Call this function to create a new `HTTPSupport` instance.
+        /// Configures request methods, persistence and subscriptions.
         ///
         /// - Parameters:
-        ///   - enableGETQueries: When enabled, queries and supported subscriptions default to GET
-        ///   and accept `method: .post()`. Use `init(query:endpoint:...)` for GET-enabled queries.
-        ///   Otherwise, queries use the same POST initializer as mutations, `init(operation:endpoint:...)`.
+        ///   - enableGETQueries: Use GET by default for queries and subscriptions. Pass `method: .post()`
+        ///     to send an individual request by POST. When GET is enabled, use the `query:` label
+        ///     for queries. Otherwise, use `operation:` for both queries and mutations.
         ///   - persistedOperations: By default (`nil`), requests include the full operation document.
-        ///   Choose `.automatic()` for servers that support automatic persisted queries or `.registered()`
-        ///   for operations registered with the server.
-        ///   - subscriptionSupport: Pass `true` to enable support for subscription operations via GraphQL over Server-Sent Events:
-        ///   https://github.com/enisdenjo/graphql-sse/blob/master/PROTOCOL.md#distinct-connections-mode. If your
-        ///   graphql documents include one or more subscription operations, this will add a `subscribe` function to the generated URLSession
-        ///   extension. The generated function bounds SSE lines, complete event payloads, and decoded results waiting for the consumer.
-        ///   Subscription support requires version 26 or newer of macOS, iOS, tvOS, watchOS, or visionOS.
-        /// - Returns: A new `HTTPSupport` instance to be passed to the `Support.support` factory function.
+        ///     Choose `.automatic()` for servers that support automatic persisted queries or `.registered()`
+        ///     for operations registered with the server.
+        ///   - subscriptionSupport: Generate `URLSession.subscribe` for subscriptions over server-sent events.
+        ///     The client limits line and event sizes as well as the number of results it buffers.
+        ///     Requires version 26 or newer of macOS, iOS, tvOS, watchOS or visionOS.
         public static func httpSupport(
             enableGETQueries: Bool = false,
             persistedOperations: PersistedOperations? = nil,
