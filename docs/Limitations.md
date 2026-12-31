@@ -129,9 +129,13 @@ imported into the schema keeps its existing `URL` alias.
 
 A dotted name can refer to a generated type. For example, mapping `Payload` to
 `Profile.Details` generates `typealias Payload = Profile.Details` for a nested type
-in the `Profile` fragment. For a module such as Foundation, supply `module` as shown
-above or include it in `importedModules` when writing `Foundation.Date` directly.
-If both names are hidden, use `Foundation::Date` or `prefix: true`.
+in the `Profile` fragment.
+
+For an imported type, supply `module` as shown above. If you write `Foundation.Date`
+directly in `typeName`, add `Foundation` to `output.schema.importedModules`. This works
+both for `Date` and for a differently named scalar such as `Timestamp`, which generates
+`typealias Timestamp = Foundation.Date` in `Schema.swift`. If generated types hide both
+`Date` and `Foundation`, use `Foundation::Date` or `prefix: true`.
 
 ## Access levels and HTTP support
 
