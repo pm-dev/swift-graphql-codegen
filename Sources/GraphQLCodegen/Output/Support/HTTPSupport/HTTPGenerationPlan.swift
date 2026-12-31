@@ -4,14 +4,12 @@ struct HTTPGenerationPlan: Sendable {
         case query
         case operation(mutationOnly: Bool)
         case subscription(usesMethod: Bool)
-        case singleResponse
 
         var name: String {
             switch self {
             case .query: "query"
             case .operation: "operation"
             case .subscription: "subscription"
-            case .singleResponse: "singleResponse"
             }
         }
 
@@ -20,13 +18,13 @@ struct HTTPGenerationPlan: Sendable {
             case .query: GraphQLAST.OperationType.query.protocolName
             case .subscription: GraphQLAST.OperationType.subscription.protocolName
             case .operation(mutationOnly: true): GraphQLAST.OperationType.mutation.protocolName
-            case .operation(mutationOnly: false), .singleResponse: "GraphQLSingleResponseOperation"
+            case .operation(mutationOnly: false): "GraphQLSingleResponseOperation"
             }
         }
 
         var usesMethod: Bool {
             switch self {
-            case .query, .singleResponse: true
+            case .query: true
             case .operation: false
             case .subscription(let usesMethod): usesMethod
             }
@@ -34,11 +32,6 @@ struct HTTPGenerationPlan: Sendable {
 
         var isSubscription: Bool {
             if case .subscription = self { return true }
-            return false
-        }
-
-        var isSharedInitializer: Bool {
-            if case .singleResponse = self { return true }
             return false
         }
     }
@@ -89,10 +82,6 @@ struct HTTPGenerationPlan: Sendable {
     var usesGET: Bool { entryPoints.contains(where: \.usesMethod) }
     var includesSubscriptions: Bool { kinds.contains(.subscription) }
     var includesSingleResponses: Bool { kinds.contains(.query) || kinds.contains(.mutation) }
-
-    var sharesSingleResponseInitializer: Bool {
-        entryPoints.contains(where: \.isSharedInitializer)
-    }
 
     var retry: Retry? { persistence.retry }
 
@@ -145,9 +134,6 @@ struct HTTPGenerationPlan: Sendable {
         }
         if hasMutations || (hasQueries && !getQueries) {
             entries.append(.operation(mutationOnly: getQueries))
-            if persistence.retry == .method {
-                entries.append(.singleResponse)
-            }
         }
         if kinds.contains(.subscription) {
             entries.append(.subscription(usesMethod: http.enableGETQueries))
