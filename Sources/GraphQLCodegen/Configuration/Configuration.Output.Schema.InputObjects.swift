@@ -1,14 +1,8 @@
 extension Configuration.Output.Schema {
-    /// Options controlling the code generated to represent input object types.
+    /// Settings for generated input objects.
     public struct InputObjects: Sendable {
-        /// Call this function to create a new `InputObjects` instance.
-        ///
-        /// - Parameters:
-        ///   - immutable: Pass `true` to make input objects immutable, meaning `let` will be used
-        ///   for all properties. Pass `false` to make input objects mutable, meaning `var` will be used
-        ///   for all properties.
-        ///   - conformances: A list of protocols each generated input object will conform to.
-        /// - Returns: A new `InputObjects` instance to be passed to the `Schema.schema` factory function.
+        /// Pass `immutable: false` to generate `var` properties in input structs.
+        /// An `@oneOf` input always generates an enum.
         public static func inputObjects(
             immutable: Bool = true,
             conformances: [String] = ["Encodable", "Hashable", "Sendable"],

@@ -1,16 +1,10 @@
 import Foundation
 
 extension Configuration {
-    /// Options controlling how to ingest the GraphQL schema and GraphQL operations.
+    /// The schema and operation documents to read.
     public struct Input: Sendable {
-        /// Call this function to create a new `Input` instance.
-        ///
-        /// - Parameters:
-        ///   - schemaSource: The method controlling how to ingest the GraphQL schema used in codegen.
-        ///   - documentDirectories: A list of URLs to directories on the local file-system. Codegen will
-        ///   recursively search these directories for GraphQL documents (files using a .graphql extension)
-        ///   - deprecationPolicy: Controls whether deprecated schema members remain available to generated code.
-        /// - Returns: A new `Input` instance to be passed to the `Configuration.configuration` factory function.
+        /// Searches each document directory recursively for `.graphql` files.
+        /// The deprecation policy controls which schema members are available.
         public static func input(
             schemaSource: SchemaSource,
             documentDirectories: [URL],

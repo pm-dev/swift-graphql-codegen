@@ -42,11 +42,8 @@ These markers also let the decoder identify selected fields in `mergedOnly` mode
 [fragment mode](Selections.md#named-and-inline-fragments) preserves the operation document and
 its persisted identifier.
 
-Upgrading codegen can change persisted identifiers even when your GraphQL files stay the same.
-Codegen now omits injected `__typename` fields inside statically skipped selections. It also
-chooses type markers before expanding named fragments, so it can keep a marker even when a
-fragment already supplies `__typename`. If you use [registered operations](../README.md#when-to-hash-operation-documents),
-regenerate the manifest and publish any changed identifiers before deploying the updated client.
+For [registered operations](HTTP.md#registered-operations), publish a new manifest whenever
+the generated document changes, even if the source `.graphql` file stays the same.
 
 ### Duplicate fragment names
 
@@ -79,7 +76,11 @@ Converting macro case to lower camel case can change which names are valid.
 | `_` | Empty | Disable conversion to preserve `_` as an escaped Swift case, or rename it. |
 | `NEW_HOPE` and `NEW__HOPE` | Both become `newHope` | Use distinct words or disable conversion. |
 
-### Every enum value is deprecated
+### Deprecated members
+
+The default `include` policy keeps deprecated members. Codegen warns about deprecated directives
+and arguments. Swift warns when you use a deprecated property, enum case or `@oneOf` case.
+If you request `CaseIterable`, `allCases` includes deprecated enum cases in declaration order.
 
 With `input.deprecationPolicy` set to `exclude`, selecting `status` would leave no cases.
 Swift requires at least one case in a raw-value enum.
@@ -89,7 +90,7 @@ enum Status { LEGACY @deprecated(reason: "Retired") }
 type Query { status: Status! }
 ```
 
-Keep the default `include` policy, add a non-deprecated value, or stop selecting `status`.
+Keep `include`, add a non-deprecated value, or stop selecting `status`.
 Unused enums are skipped. The `exclude` policy also rejects direct use of deprecated members.
 
 ### A scalar alias refers to itself
@@ -126,7 +127,9 @@ A field of type `[String]` uses `[GraphQLNullable<String>]` because an element c
 The generator checks conformances only for operations it can execute over HTTP.
 Subscriptions count only when `subscriptionSupport` is enabled.
 
-- Response data always conforms to `Decodable`. Include `Sendable` in `output.documents.modelConformances` for HTTP.
+- Response models and named fragments always conform to `Decodable`. By default,
+  `output.documents.modelConformances` adds `Encodable`, `Sendable` and `Hashable`.
+  For a decode-only scalar, omit `Encodable`. Keep `Sendable` for HTTP.
 - If any of these operations declares variables, its variables type needs `Encodable` and `Sendable`.
 
 With HTTP support enabled, `GraphQLQuery` and `GraphQLMutation` always refine
@@ -134,30 +137,20 @@ With HTTP support enabled, `GraphQLQuery` and `GraphQLMutation` always refine
 refine `GraphQLOperation`. Adding or removing an operation does not change this hierarchy.
 Transport helpers are generated only for the operations the client can execute.
 
-The generated protocols also accept handwritten operations. Supply `operationName` and `variables`
-even when every generated operation is anonymous or has no variables. For an anonymous operation,
+Handwritten operations must provide a `Data` type conforming to `Decodable` and `Sendable`,
+an `extensions` property, `operationName` and `variables`. A static `document` is required
+except for registered-only operations. For an anonymous operation,
 use `static let operationName: String? = nil`. For an operation without variables, use
 `let variables: Never? = nil`. When the protocol requires `operationIdentifier`, supply a static string.
 
 For APQ, use the lowercase hexadecimal SHA-256 digest of the exact UTF-8 document sent on retry,
 including fragments and whitespace. For registered operations, use the ID in the server's manifest.
-Registered-only handwritten operations can supply the manifest ID without declaring a document.
 With runtime hashing, a handwritten operation can use
 `static let operationIdentifier = computeOperationIdentifier(for: document)` to hash its `document` once.
 With codegen hashing, supply the identifier yourself. Formatting or minification can change the hash.
 
-If you supply your own transport, set `HTTPSupport: nil` to disable these HTTP requirements.
-
-### Encoding responses and named fragments
-
-With `Encodable` enabled, generated models encode merged fields under their GraphQL response
-keys, including the server’s type markers. Fragment projections and selection flags
-are omitted. A field returned by one selection can be present even when another selection
-of that field was skipped.
-
-[Restore saved data](../README.md#restoring-saved-response-data) with the same operation and
-variable values. When decoding a fragment separately, supply the original operation’s decoding
-context if the fragment depends on directive variables.
+See [custom transports](HTTP.md#custom-transports) to disable HTTP support and
+[restoring saved response data](Selections.md#restoring-saved-response-data) for model encoding.
 
 ## Files and schema sources
 
@@ -173,6 +166,7 @@ context if the fragment depends on directive variables.
 The SwiftPM build-tool plugin cannot fetch a remote schema. Point `schemaSource` at a checked-in
 SDL or introspection JSON file.
 
+The CLI accepts remote endpoints in `input.schemaSource` and request headers in `input.schemaHeaders`.
 Remote endpoints must support September 2026 introspection. For older servers, supply SDL.
 When exporting JSON, request `directives(includeDeprecated: true)` with `isDeprecated` and
 `deprecationReason` to preserve directive deprecations.

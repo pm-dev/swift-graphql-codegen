@@ -15,20 +15,10 @@
 
 # Swift GraphQL Codegen
 
-Swift GraphQL Codegen generates type-safe Swift models and optional networking helpers from GraphQL schemas and operation documents.
+Swift GraphQL Codegen turns a GraphQL schema and your operations into Swift types.
+The generated code has no runtime package dependency. It includes a `URLSession` client by default.
 
-The generator supports the [September 2026 GraphQL specification](https://spec.graphql.org/September2026/), including `@oneOf` input objects,
-empty selection sets, executable-document descriptions, schema coordinates, and deprecated directives and input values.
-
-- Response models that use Swift structs and enums to represent the fields you select
-- Exhaustive switching over concrete types selected on interfaces and unions
-- GraphQL enums and `@oneOf` input objects represented as Swift enums
-- Reusable [named fragments](docs/Selections.md#named-and-inline-fragments) with read-only projections
-- [Conditional selections](docs/Selections.md#conditional-selections) with `@include` and `@skip`
-- Native `Codable` generation and `Sendable` defaults
-- No runtime package dependency in client applications
-
-Given this GraphQL operation:
+This query uses the [Star Wars schema](StarwarsExample/server/src/schema.graphql).
 
 ```graphql
 query Hero($episode: Episode!) {
@@ -39,148 +29,74 @@ query Hero($episode: Episode!) {
 }
 ```
 
-Codegen produces an operation type with nested variables and response models:
-
-```swift
-struct HeroQuery: GraphQLQuery {
-    static let operationName: String? = "Hero"
-
-    static let document = #"""
-    query Hero($episode: Episode!) {
-      hero(episode: $episode) {
-        id
-        name
-      }
-    }
-    """#
-
-    let variables: Variables
-    let extensions: [String: AnyEncodable]?
-
-    struct Variables: Encodable, Sendable {
-        let episode: Episode
-    }
-
-    struct Data: Codable, Sendable, Hashable {
-        let hero: Hero
-
-        struct Hero: Codable, Sendable, Hashable {
-            let id: ID
-            let name: String
-        }
-    }
-}
-```
-
-- Construct operations and inputs with their initializers. Decode response models from JSON.
-- Operations, variables, response models, and named fragments are immutable. Each response key is stored once per object.
-- For nullable inputs, `nil` omits a variable or input field and `.null` sends an explicit null.
-  List positions cannot be omitted. For example, `[Int]!` accepts `[GraphQLNullable<Int>]`, such as `[.value(5), .null]`.
-- By default, each named fragment an operation can select generates a reusable Swift type.
-- Only schema types referenced by an operation are generated.
-
-See [Code generation requirements and limitations](docs/Limitations.md) for valid GraphQL that needs
-a different name, selection or Swift configuration before it can be generated.
-
-The [Star Wars example](StarwarsExample) demonstrates the generator. The
-[generated Node query](Tests/Fixtures/Generated/Operations/NodeQuery.graphql.swift) shows a complete generated operation.
-
-## Usage
-
-Swift GraphQL Codegen supports three integration options:
-
-1. **Swift API:** Configure and run `Codegen` directly. [Example](StarwarsExample/README.md#swift-api-client).
-2. **SwiftPM build-tool plugin:** Generate Swift sources automatically during package builds. [Example](StarwarsExample/README.md#build-tool-plugin-client).
-3. **Standalone CLI:** Generate Swift sources manually or from a script. [Example](StarwarsExample/README.md#standalone-cli-client).
-
-### 1. Swift API
-
-Add `GraphQLCodegen` as a dependency of an executable target. The package example pins
-`1.0.0-beta.4`. See the [README for that release](https://github.com/pm-dev/swift-graphql-codegen/blob/1.0.0-beta.4/README.md)
-for its API. The response model and fragment examples below describe the code on this branch.
-
-```swift
-// swift-tools-version: 6.4
-import PackageDescription
-
-let package = Package(
-    name: "MyCodegenCLI",
-    platforms: [
-        .macOS(.v26),
-    ],
-    products: [
-        .executable(name: "my-codegen-cli", targets: ["MyCodegenCLI"]),
-    ],
-    dependencies: [
-        .package(url: "https://github.com/pm-dev/swift-graphql-codegen", exact: "1.0.0-beta.4"),
-    ],
-    targets: [
-        .executableTarget(
-            name: "MyCodegenCLI",
-            dependencies: [
-                .product(name: "GraphQLCodegen", package: "swift-graphql-codegen"),
-            ]
-        ),
-    ]
-)
-```
-
-Configure the executable with a schema, GraphQL operation directory, and generated output directory:
+The generated `HeroQuery` has an `Episode` parameter and a nested `Data` model.
+With the default settings, `fetchHero()` prints the ID and name of R2-D2.
 
 ```swift
 import Foundation
-import GraphQLCodegen
 
-@main
-struct MyCodegenCLI {
-    private static let sourceDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+func fetchHero() async throws {
+    let endpoint = URL(string: "https://swift-graphql-codegen-starwars.petermeyers.workers.dev/graphql")!
+    let query = HeroQuery(episode: .NEW_HOPE)
+    let request = try GraphQLRequest(operation: query, endpoint: endpoint)
+    let result = try await URLSession.shared.request(request)
 
-    static func main() async throws {
-        let generatedDirectory = sourceDirectory.appending(path: "Generated", directoryHint: .isDirectory)
-
-        try await Codegen(
-            .configuration(
-                input: .input(
-                    schemaSource: .SDLSchemaFile(
-                        sourceDirectory.appending(path: "schema.sdl", directoryHint: .notDirectory)
-                    ),
-                    documentDirectories: [
-                        sourceDirectory.appending(path: "Operations", directoryHint: .isDirectory),
-                    ]
-                ),
-                output: .output(
-                    schema: .schema(directory: generatedDirectory),
-                    support: .support(directory: generatedDirectory)
-                )
-            )
-        ).run()
+    if let hero = result.data?.hero {
+        print(hero.id, hero.name)
+    }
+    for error in result.errors ?? [] {
+        print(error.message)
     }
 }
 ```
 
-Run the generator from the package directory:
+The [Star Wars clients](StarwarsExample) enable GET queries and convert enum cases to lower camel case,
+so they use `try GraphQLRequest(query: query, endpoint: endpoint)` and `.newHope`.
+They also demonstrate fragments, mutations and subscriptions.
+See the [generated Node query](Tests/Fixtures/Generated/Operations/NodeQuery.graphql.swift) for a complete operation.
 
-```bash
-swift run my-codegen-cli
+## Requirements
+
+- Swift 6.4 and macOS 26 or later to run the generator
+- iOS 15, macOS 12, tvOS 15, watchOS 8, or visionOS 1 or later for generated HTTP support
+- Version 26 or later of those platforms for generated subscription support
+
+Codegen supports the [September 2026 GraphQL specification](https://spec.graphql.org/September2026/),
+including `@oneOf` input objects, empty selection sets, executable-document descriptions,
+schema coordinates and deprecated directives and input values.
+
+## Installation and generation
+
+Choose one integration. All three examples use a Swift 6.4 package with a `MyAPI` target.
+Save the schema as `Sources/MyAPI/schema.graphqls`, the query as `Sources/MyAPI/GraphQL/Hero.graphql`
+and the Swift function as `Sources/MyAPI/Hero.swift`.
+
+| Integration | When to use it | Example |
+| --- | --- | --- |
+| [SwiftPM plugin](#swiftpm-plugin) | Generate sources during each build as needed. | [Plugin client](StarwarsExample/README.md#build-tool-plugin-client) |
+| [Standalone CLI](#standalone-cli) | Run generation from a script or CI. | [CLI client](StarwarsExample/README.md#standalone-cli-client) |
+| [Swift API](#swift-api) | Configure generation in Swift or export a persisted operation manifest. | [Swift API client](StarwarsExample/README.md#swift-api-client) |
+
+For the plugin or Swift API, add this dependency to your package’s `dependencies` array.
+
+```swift
+.package(url: "https://github.com/pm-dev/swift-graphql-codegen", from: "1.0.0")
 ```
 
-### 2. SwiftPM Build-Tool Plugin
+### SwiftPM plugin
 
-Add `GraphQLCodegenPlugin` to the Swift package target containing your GraphQL operations:
+Attach the build-tool plugin to the target that uses the generated types.
 
 ```swift
 .target(
     name: "MyAPI",
     plugins: [
-        .plugin(
-            name: "GraphQLCodegenPlugin",
-            package: "swift-graphql-codegen"
-        ),
+        .plugin(name: "GraphQLCodegenPlugin", package: "swift-graphql-codegen"),
     ]
 )
 ```
 
-Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/graphql-codegen.json`:
+Create `Sources/MyAPI/graphql-codegen.json`. Paths are relative to this file.
 
 ```json
 {
@@ -195,169 +111,110 @@ Add `graphql-codegen.json` to the target's directory, such as `Sources/MyAPI/gra
 }
 ```
 
-Paths are relative to `graphql-codegen.json`. See [schema sources for the plugin](docs/Limitations.md#schema-sources).
+Build the target. SwiftPM compiles the generated files from the plugin’s work directory.
+The plugin requires a local schema and chooses the output directories.
 
-If you misspell a required key such as `schemaSource`, the plugin and CLI report it as missing.
-After `graphql-codegen.json` decodes successfully, they reject unknown options and report the full
-key path, such as `output.documents.fragmentMod`. They ignore unknown options whose value is `null`.
+### Standalone CLI
 
-### 3. Standalone CLI
+Use the same JSON file with a checkout of `swift-graphql-codegen`. From your client package root,
+point `--package-path` at that checkout.
 
-The `graphql-codegen` executable accepts the same `graphql-codegen.json` configuration shown above:
-
-```bash
-swift run graphql-codegen --file-configuration /path/to/graphql-codegen.json --output-directory /path/to/generated
+```sh
+swift run --package-path /path/to/swift-graphql-codegen graphql-codegen \
+  --file-configuration "$PWD/Sources/MyAPI/graphql-codegen.json" \
+  --output-directory "$PWD/Sources/MyAPI/Generated"
 ```
 
-If the schema generates an enum named `Bool`, GraphQL `Boolean` fields use `Swift.Bool`.
-Likewise, `Float` fields use `Swift.Double` when a generated type is named `Double`, and
-HTTP requests use `Foundation.URL` when the schema generates a `URL` type.
+To choose separate destinations, omit `--output-directory` and set `output.schema.directory`
+and `output.support.directory` in the JSON file. Operation files go beside their definitions
+unless you also set `output.documents.directory`.
 
-If you explicitly map a scalar to a Swift type of the same name, codegen uses that type
-directly. For example, mapping `Double` to `.scalar(typeName: "Double")` lets both `Double`
-and `Float` fields use Swift’s `Double` without generating a typealias. Mappings that import
-Foundation or another external module keep their typealiases.
+### Swift API
 
-Instead of using `--output-directory`, you can configure separate output locations for schema, support, and operation files.
-The standalone CLI also supports remote introspection endpoints and custom request headers.
-See [schema source requirements](docs/Limitations.md#schema-sources).
-
-By default, codegen warns when an operation uses a deprecated directive or argument. Swift warns when you use a
-deprecated property, enum case, or `@oneOf` case. If you request `CaseIterable` for schema enums, `allCases` includes
-deprecated cases in declaration order. See [excluding deprecated values](docs/Limitations.md#every-enum-value-is-deprecated).
-
-### Restoring saved response data
-
-For operations with generated HTTP support, `response(from:)` decodes the JSON for the
-operation’s `Data` model. To save the model, keep `Encodable` in `output.documents.modelConformances`
-(the default). In the [conditional selections example](docs/Selections.md#decoding-conditional-fields),
-`responseData` is a decoded `SharedNameQuery.Data` value. Restore it with the same operation and variables.
+Add a separate executable target to the package alongside `MyAPI`. Set the package’s macOS
+deployment target to `.macOS(.v26)`. Only the executable needs the generator library.
 
 ```swift
-let bytes = try Foundation.JSONEncoder().encode(responseData)
-let restored = try query.response(from: bytes)
-let restoredFriend = restored.viewer.friends[0]
-assert(restoredFriend.displayName == nil)
-assert(restoredFriend.fragment(.friendName)?.displayName == "Leia")
-```
-
-The saved JSON contains `displayName` once. It cannot tell you which selection requested
-the field. The operation supplies that information again from its directive variables and
-defaults. Each call creates a fresh decoder. To customize it, use a trailing closure such as
-`try query.response(from: bytes) { $0.dateDecodingStrategy = .iso8601 }`.
-
-Use `GraphQLRequest<SharedNameQuery>.defaultDecoder` to decode a full GraphQL response
-that includes the top-level `data`, `errors` or `extensions` keys.
-
-## Configuration
-
-[Configuration](Sources/GraphQLCodegen/Configuration/Configuration.swift) supports:
-
-- Schema sources: SDL files, introspection JSON files, or remote introspection endpoints with custom request headers.
-- GraphQL document directories and whether to include or exclude deprecated schema members.
-- Separate output locations for generated schema types, operations and fragments, and shared support code.
-- Generated file indentation, headers, imported modules, and access levels.
-- Custom scalar mappings, including imported modules and optional module-qualified type names.
-- Choose Swift `Int` (default) or `Int32` for GraphQL’s `Int` scalar.
-- Enum protocol conformances and case conversion.
-- Input object property mutability and protocol conformances.
-- Operation document minification and protocol conformances for operations and their variables.
-- [Named fragment projections and field visibility](docs/Selections.md#named-and-inline-fragments) via `output.documents.fragmentMode`.
-- Shared protocol conformances for responses and named fragments via `output.documents.modelConformances`.
-  Both always conform to `Decodable`. The default adds `Encodable`, `Sendable`, and `Hashable`.
-  To disable encoding for models that use decode-only custom scalars, pass `["Sendable", "Hashable"]`.
-- Optional `URLSession` networking, GET queries, and server-sent event (SSE) subscriptions.
-- [Automatic persisted queries](https://the-guild.dev/graphql/yoga-server/docs/features/automatic-persisted-queries) or
-  [registered operations](https://the-guild.dev/graphql/yoga-server/docs/features/persisted-operations), with optional support for
-  unregistered operations.
-
-### Automatic persisted queries
-
-Generated HTTP requests send the full operation document by default. If your server supports
-automatic persisted queries (APQ), you can send a hash first. On a cache miss, the generated
-`URLSession` helper retries with the document and hash. APQ applies only to queries and mutations.
-
-POST requests reuse their body encoder on retry. For mutations and POST-only queries, pass
-`automaticPersistedOperations: false` to send the document immediately.
-
-With `enableGETQueries: true`, the built-in GET encoder retries with POST using the same JSON
-encoder to keep long documents out of the URL. Custom GET encoders retry with GET by default.
-To override the retry method or encoder for a GET-enabled query,
-pass `automaticPersistedOperations: .enabled(retryWith: .post(bodyEncoder))`.
-
-In the Swift example above, pass `.automatic()` when configuring the support output.
-
-```swift
-support: .support(
-    directory: generatedDirectory,
-    HTTPSupport: .httpSupport(persistedOperations: .automatic())
+.executableTarget(
+    name: "GenerateAPI",
+    dependencies: [
+        .product(name: "GraphQLCodegen", package: "swift-graphql-codegen"),
+    ]
 )
 ```
 
-For the build-tool plugin or CLI, set the strategy in `output.support` in `graphql-codegen.json`.
+In `Sources/GenerateAPI/GenerateAPI.swift`, direct all three outputs to the client target.
 
-```json
-{
-  "httpSupport": {
-    "persistedOperations": { "strategy": "automatic" }
-  }
+```swift
+import Foundation
+import GraphQLCodegen
+
+@main
+struct GenerateAPI {
+    static func main() async throws {
+        let client = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "MyAPI", directoryHint: .isDirectory)
+        let generated = client.appending(path: "Generated", directoryHint: .isDirectory)
+        let codegen = Codegen(
+            .configuration(
+                input: .input(
+                    schemaSource: .SDLSchemaFile(client.appending(path: "schema.graphqls")),
+                    documentDirectories: [client.appending(path: "GraphQL", directoryHint: .isDirectory)]
+                ),
+                output: .output(
+                    schema: .schema(directory: generated),
+                    documents: .documents(directory: .directory(generated)),
+                    support: .support(directory: generated)
+                )
+            )
+        )
+        try await codegen.run()
+    }
 }
 ```
 
-### When to hash operation documents
+Run `swift run GenerateAPI` from the package root before building `MyAPI`.
 
-Both `.automatic()` and `.registered()` default to `operationIdentifierGeneration: .runtime`.
-Generated operations keep their document and use CryptoKit to compute the SHA-256 identifier
-once, on first access. This avoids conflicts on a generated hash line when teammates edit
-different parts of the same operation and commit generated Swift.
+### Generated files
 
-Choose `.codegen` to embed the identifier during generation. The client then needs no CryptoKit
-or runtime hashing. This works well when generating Swift during a build. If you commit generated
-Swift, regenerate it after merging document changes so the embedded hash stays in sync.
+Codegen writes `Schema.swift`, `Support.swift` and one `.graphql.swift` file per document.
+Only schema types used by your operations are generated.
 
-| Strategy | Runtime hashing | Codegen hashing |
-| --- | --- | --- |
-| Automatic | Retains the document for retries | Retains the document for retries |
-| Registered with fallback | Retains the document for fallback | Retains the document for fallback |
-| Registered only | Retains the document for hashing | Omits the document |
+**Reserve the `.graphql.swift` suffix for codegen.** A successful run recursively removes obsolete
+files with that suffix from the document output directory, or from the input directories when
+generating beside definitions. See [document filenames](docs/Limitations.md#document-filenames).
 
-Registered-only requests always omit the `query` field. Enabling `allowUnregisteredOperations`
-is what lets a caller opt into sending the document. For registered operations, regenerate and
-publish the manifest whenever the document bytes change. This includes changes to minification
-and the [type markers inserted by codegen](docs/Limitations.md#fragment-type-conditions).
-Runtime hashing avoids conflicts in generated Swift, but a checked-in manifest can still conflict.
+## Using generated operations
 
-For example, to omit the document from a registered-only client, use
-`.registered(operationIdentifierGeneration: .codegen)` or set `output.support.httpSupport.persistedOperations` to
+- Construct operations and input objects with their initializers. For nullable inputs, `nil` omits
+  the variable or field and `.null` sends an explicit null. List elements cannot be omitted.
+  For example, `[Int]!` accepts `[GraphQLNullable<Int>]` such as `[.value(5), .null]`.
+- Decode immutable response models from JSON. GraphQL enum results use `GraphQLEnum` so clients
+  can handle unknown values. When a selection distinguishes concrete types on an interface or union,
+  switch over those types and use `.other` for the rest.
+- Read fields selected by a named fragment through `fragment(_:)` by default.
+  See [fragments and conditional selections](docs/Selections.md) for masking, `@include`, `@skip`
+  and [restoring saved data](docs/Selections.md#restoring-saved-response-data).
 
-```json
-{
-  "strategy": "registered",
-  "operationIdentifierGeneration": "codegen"
-}
-```
+## Configuration
 
-For APQ, use `.automatic(operationIdentifierGeneration: .codegen)` or set the same JSON option
-with `"strategy": "automatic"`. See [handwritten operation requirements](docs/Limitations.md#custom-http-model-conformances).
+The [Swift configuration](Sources/GraphQLCodegen/Configuration) and
+[JSON options](Sources/graphql-codegen/ExecutableConfigurationFile.swift) control generation.
 
-### Document output ownership
-
-Every document directory must be readable. Generation stops if discovery fails. A successful run
-removes obsolete `.graphql.swift` files recursively from the document output directory, or from
-the document directories when generating beside definitions. Reserve that suffix for this generator.
-See [document naming requirements](docs/Limitations.md#document-filenames) for shared output directories.
+- [Schema sources](docs/Limitations.md#schema-sources) include SDL, introspection JSON and,
+  with the CLI or Swift API, remote introspection endpoints with custom headers.
+- [Schema types](docs/Limitations.md#swift-types) support custom scalar mappings, `Int` or `Int32`
+  for GraphQL integers, enum case conversion and mutable or immutable input objects.
+- [HTTP support](docs/HTTP.md) includes request customization, GET queries, persisted operations
+  and subscriptions over server-sent events. You can also use your own transport.
+- [Generation requirements and limitations](docs/Limitations.md) explain naming conflicts,
+  access levels and protocol conformances.
 
 ## Contributing
 
-Contributions, documentation improvements, bug reports, and feature requests are welcome through pull requests and GitHub issues.
-
+Bug reports, feature requests and pull requests are welcome.
 Run [`Scripts/check-http-clients`](Scripts/check-http-clients) from the repository root to
 generate clients for 128 HTTP configurations. The script uses Python 3 and Swift to compile
 each distinct client and check requests from a separate module.
-
-## Requirements
-
-- Swift 6.4
-- macOS 26 or later to run the generator
-- iOS 15, macOS 12, tvOS 15, watchOS 8, or visionOS 1 or later for generated HTTP support
-- macOS 26, iOS 26, tvOS 26, watchOS 26, or visionOS 26 or later for generated subscription support

@@ -1,8 +1,6 @@
 extension Configuration.Output.Schema.Enums {
-    /// Type of letter casing to convert enum cases to
-    /// For example, an enum in a GQL schema may define the option `NORTH_WEST`
-    /// If a CaseConversion is used, it must specify `from: .macro` and `to` may be any case.
-    /// If `lowerCamel` is used, this codegen would create `case northWest`
+    /// Converts GraphQL enum values to Swift case names while preserving raw values.
+    /// For example, `.conversion(from: .macro, to: .lowerCamel)` maps `NORTH_WEST` to `northWest`.
     public struct CaseConversion: Sendable {
         public static func conversion(from: Case, to: Case) -> CaseConversion {
             CaseConversion(

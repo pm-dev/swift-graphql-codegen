@@ -1,18 +1,14 @@
 extension Configuration.Output.Documents {
-    /// Options controlling generated Swift structs for operation definitions contained in `.graphql` documents.
+    /// Settings for generated operation types.
     public struct Operations: Sendable {
-        /// Call this function to create a new `Operations` instance.
+        /// Configures the document text and protocol conformances.
         ///
         /// - Parameters:
-        ///   - minifyDocument: By default, generated documents preserve source formatting. Set this to
-        ///   `true` to remove descriptions and ignored characters, reducing the size of full-document requests.
-        ///   Minification puts more text on the same line, making merge conflicts more likely in checked-in
-        ///   Swift files. It saves less bandwidth with automatic persisted queries (APQ) because cache hits
-        ///   send only the hash. Changing the document text also changes its persisted operation identifier.
+        ///   - minifyDocument: Remove descriptions and ignored characters from the document.
+        ///     The default preserves source formatting. Changing the document changes its persisted identifier.
         ///   - conformances: Protocols for the operation itself. Configure its `Data` model
         ///     with `Documents.modelConformances`.
         ///   - variables: Options controlling generated code for the variables struct.
-        /// - Returns: A new `Operations` instance to be passed to the `Documents.documents` factory function.
         public static func operations(
             minifyDocument: Bool = false,
             conformances: [String] = [],
