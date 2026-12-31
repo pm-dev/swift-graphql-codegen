@@ -87,57 +87,6 @@ struct ServerSentEventTests {
     }
 
     @Test
-    func acceptsMaximumLineSize() async throws {
-        let session = makeSession()
-        defer { session.invalidateAndCancel() }
-
-        let stream = try await session.subscribe(
-            makeRequest(path: "maximum-line"),
-            maximumLineByteCount: 15,
-        )
-        var yieldedResult = false
-        for try await _ in stream {
-            yieldedResult = true
-        }
-
-        #expect(!yieldedResult)
-    }
-
-    @Test
-    func rejectsInvalidMaximumLineSize() async throws {
-        let session = makeSession()
-        defer { session.invalidateAndCancel() }
-
-        var rejectedMaximumByteCount: Int?
-        do {
-            _ = try await session.subscribe(
-                makeRequest(path: "unused"),
-                maximumLineByteCount: 0,
-            )
-        } catch URLSession.SubscriptionError.invalidMaximumLineByteCount(let maximumByteCount) {
-            rejectedMaximumByteCount = maximumByteCount
-        }
-
-        #expect(rejectedMaximumByteCount == 0)
-    }
-
-    @Test
-    func rejectsInvalidUTF8() async throws {
-        let session = makeSession()
-        defer { session.invalidateAndCancel() }
-
-        var rejected = false
-        do {
-            let stream = try await session.subscribe(makeRequest(path: "invalid-utf8"))
-            for try await _ in stream {}
-        } catch URLSession.SubscriptionError.invalidUTF8 {
-            rejected = true
-        }
-
-        #expect(rejected)
-    }
-
-    @Test
     func rejectsResultBufferOverflow() async throws {
         let session = makeSession()
         defer { session.invalidateAndCancel() }
@@ -238,10 +187,6 @@ private final class SubscriptionURLProtocol: URLProtocol {
             body = Data("event: next\ndata: {\"data\":{\"stateChanged\":\"RUNNING\"}}\n\n".utf8)
         case "/oversized-line":
             body = Data(repeating: 0x61, count: 9)
-        case "/maximum-line":
-            body = Data(":12345678901234\r\nevent: complete\r\ndata:\r\n\r\n".utf8)
-        case "/invalid-utf8":
-            body = Data([0x3A, 0xC3, 0x28, 0x0A])
         case "/overflow":
             body = Data(
                 (

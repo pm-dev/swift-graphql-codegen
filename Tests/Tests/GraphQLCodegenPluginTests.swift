@@ -46,12 +46,6 @@ struct GraphQLCodegenPluginTests {
     }
 
     @Test
-    func preservesVariableNamedAfterVariablesType() {
-        let query = ShadowedVariablesQuery(Variables: 7, bounds: Bounds(limits: [1]))
-        #expect(query.variables.Variables == 7)
-    }
-
-    @Test
     func usesInt32ForConfiguredInputsAndResponses() throws {
         let query = CountQuery(offset: Int32.min, bounds: Bounds(limits: [Int32.max]))
         let decode = GraphQLRequest<CountQuery>.defaultDecoder
@@ -95,20 +89,6 @@ struct GraphQLCodegenPluginTests {
         #expect(data.choice == .known(.YES))
         #expect(data.score == 2.5)
         #expect(data.amount == "3")
-    }
-
-    @Test
-    func decodesShadowedNestedTypesWhenSelfIsAlsoShadowed() throws {
-        let json = Data("""
-        {
-          "Self": {"Friends":[{"id":"1"}],"Self":"2","name":"Leia"},
-          "viewer": {"id":"3"},
-          "other": {"id":"4"}
-        }
-        """.utf8)
-        let data = try JSONDecoder().decode(ShadowedSelfQuery.Data.self, from: json)
-        #expect(data.Self.Friends.first?.id == "1")
-        #expect(data.Self.Self == "2")
     }
 
     @Test

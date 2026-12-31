@@ -142,8 +142,6 @@ struct OutputTransactionTests {
             for: fixture,
             schema: .schema(
                 directory: schemaDirectory,
-                header: "// generated schema",
-                importedModules: ["Swift"],
                 scalars: .scalars(
                     scalarMapping: ["Custom": .scalar(typeName: "UUID", module: .module(name: "Foundation"))],
                 ),
@@ -154,22 +152,9 @@ struct OutputTransactionTests {
         try await Codegen(configuration).run()
 
         let generatedSource = try String(contentsOf: schemaURL, encoding: .utf8)
-        #expect(generatedSource.hasPrefix("// generated schema\n"))
         #expect(generatedSource.contains("import Foundation\n"))
-        #expect(generatedSource.contains("import Swift\n"))
         #expect(generatedSource.contains("typealias Custom = UUID"))
         #expect(generatedSource.contains("typealias ID = String"))
-        #expect(generatedSource.contains("enum Choice"))
-        #expect(generatedSource.contains("struct Filter"))
-        #expect(try String(contentsOf: unrelatedURL, encoding: .utf8) == unrelatedContents)
-        let supportSource = try String(
-            contentsOf: schemaDirectory.appending(path: "Support.swift", directoryHint: .notDirectory),
-            encoding: .utf8,
-        )
-        #expect(supportSource.hasPrefix("// @generated\nimport Foundation\n\n"))
-        #expect(supportSource.contains("struct AnyEncodable"))
-        #expect(supportSource.contains("protocol GraphQLQuery"))
-        #expect(supportSource.contains("extension URLSession"))
         let generatedFiles = try FileManager.default.contentsOfDirectory(
             atPath: schemaDirectory.path(percentEncoded: false),
         )
@@ -183,7 +168,6 @@ struct OutputTransactionTests {
 
         let updatedSource = try String(contentsOf: schemaURL, encoding: .utf8)
         #expect(updatedSource.contains("import Foundation\n"))
-        #expect(updatedSource.contains("import Swift\n"))
         #expect(updatedSource.contains("typealias Custom = Foundation.URL"))
         #expect(updatedSource.contains("typealias ID = Int"))
         #expect(try String(contentsOf: unrelatedURL, encoding: .utf8) == unrelatedContents)

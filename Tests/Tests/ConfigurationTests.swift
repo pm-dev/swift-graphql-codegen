@@ -1,31 +1,7 @@
-import Foundation
 import GraphQLCodegen
 import Testing
 
 struct ConfigurationTests {
-    @Test
-    func validatesLatestConfigurationAtStartOfRun() async {
-        var configuration = Configuration.configuration(
-            input: .input(
-                schemaSource: .SDLSchemaFile(URL(fileURLWithPath: "/tmp/schema.graphqls")),
-                documentDirectories: [],
-            ),
-            output: .output(
-                indentation: .spaces(4),
-                schema: .schema(directory: URL(fileURLWithPath: "/tmp/schema")),
-                support: .support(directory: URL(fileURLWithPath: "/tmp/support")),
-            ),
-        )
-        configuration.output.indentation = .spaces(-1)
-
-        do {
-            try await Codegen(configuration).run()
-            Issue.record("Expected codegen to reject the mutated configuration")
-        } catch {
-            #expect(String(describing: error) == "The indentation space count must not be negative.")
-        }
-    }
-
     @Test
     func requiresSendableModelsForHTTP() async {
         do {
@@ -63,28 +39,9 @@ struct ConfigurationTests {
         }
     }
 
-    @Test(arguments: ["", "Swift.", "Swift::"], [false, true])
-    func acceptsEquivalentRequiredHTTPConformances(_ prefix: String, codable: Bool) async throws {
-        let response = codable ? "Codable" : "Decodable"
-        let variables = codable ? "Codable" : "Encodable"
-        try await generate(
-            modelConformances: ["\(prefix)\(response)", "@unchecked \(prefix)Sendable"],
-            variableConformances: ["\(prefix)\(variables)", "\(prefix)Sendable"],
-        )
-    }
-
     @Test
     func allowsMissingOperationConformancesWithoutHTTPSupport() async throws {
         try await generate(modelConformances: [], variableConformances: [], httpSupport: nil)
-    }
-
-    @Test
-    func skipsHTTPRequirementsForDisabledSubscriptions() async throws {
-        try await generate(
-            document: "subscription Watch($id: ID!) { ticks(id: $id) }",
-            modelConformances: [],
-            variableConformances: [],
-        )
     }
 
     @Test

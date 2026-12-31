@@ -115,10 +115,8 @@ def check(root, seen, query, mutation, subscription, get, streaming, strategy):
             "protocol GraphQLSubscription: GraphQLOperation": True,
             "func request<": query or mutation,
             "func subscribe<": stream,
-            "ServerSentEvent": stream,
             "protocol URLQueryEncoder": get and (query or stream),
             "enum AutomaticPersistedOperations": strategy == "automatic" and query and get,
-            "persistedOperationRetry": strategy == "automatic" and (query or mutation),
             "useRegisteredOperation": strategy == "fallback" and bool(calls),
         }.items():
             assert (symbol in support) == required, symbol

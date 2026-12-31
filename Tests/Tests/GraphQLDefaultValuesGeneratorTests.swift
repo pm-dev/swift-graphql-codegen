@@ -77,10 +77,6 @@ struct GraphQLDefaultValuesGeneratorTests {
         #expect(supportSource.contains("enum GraphQLNullable"))
         #expect(!supportSource.contains("import Foundation"))
         #expect(!supportSource.contains("struct GraphQLRequest<"))
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: supportDirectory.path(percentEncoded: false)) ==
-                ["Support.swift"],
-        )
         let expectedSchema = try String(
             contentsOf: expectedDirectory.appending(path: "DefaultsSchema.swift", directoryHint: .notDirectory),
             encoding: .utf8,

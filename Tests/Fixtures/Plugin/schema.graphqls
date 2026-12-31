@@ -80,6 +80,7 @@ input Scores {
 
 input Bounds {
   limits: [Int!]!
+  parent: Bounds
   self: Int
 }
 

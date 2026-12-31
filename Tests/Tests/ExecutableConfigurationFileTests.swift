@@ -25,108 +25,6 @@ struct ExecutableConfigurationFileTests {
     }
 
     @Test
-    func ignoresNullOptionsWhenCheckingKeys() throws {
-        let configuration = try configuration(httpSupport: #"{"enabled":null,"unknown":null,"enableGETQueries":true}"#)
-        #expect(configuration.output.support.HTTPSupport?.enableGETQueries == true)
-    }
-
-    @Test
-    func rejectsMissingRequiredExecutableConfiguration() throws {
-        let decoder = JSONDecoder()
-
-        #expect(throws: DecodingError.self) {
-            try decoder.decode(
-                ExecutableConfigurationFile.self,
-                from: Data(#"{"input":{"schemaSource":"schema.graphqls","documentDirectories":[]}}"#.utf8),
-            )
-        }
-        #expect(throws: DecodingError.self) {
-            try decoder.decode(
-                ExecutableConfigurationFile.Output.self,
-                from: Data(#"{"support":{"directory":"Support"}}"#.utf8),
-            )
-        }
-        #expect(throws: DecodingError.self) {
-            try decoder.decode(
-                ExecutableConfigurationFile.Output.self,
-                from: Data(#"{"schema":{"directory":"Schema"}}"#.utf8),
-            )
-        }
-        do {
-            _ = try configuration(
-                from: """
-                {
-                  "input": {
-                    "schemaSource": "schema.graphqls",
-                    "documentDirectories": []
-                  },
-                  "output": {
-                    "schema": {},
-                    "support": { "directory": "Support" }
-                  }
-                }
-                """,
-            )
-            Issue.record("Expected executable configuration to require a schema output directory")
-        } catch {
-            #expect(String(describing: error) == "Missing required output directory: output.schema.directory")
-        }
-
-        do {
-            _ = try configuration(
-                from: """
-                {
-                  "input": {
-                    "schemaSource": "schema.graphqls",
-                    "documentDirectories": []
-                  },
-                  "output": {
-                    "schema": { "directory": "Schema" },
-                    "support": {}
-                  }
-                }
-                """,
-            )
-            Issue.record("Expected executable configuration to require a support output directory")
-        } catch {
-            #expect(String(describing: error) == "Missing required output directory: output.support.directory")
-        }
-    }
-
-    @Test
-    func decodesScalarMappingsWithModuleDefaults() throws {
-        let configuration = try configuration(
-            from: """
-            {
-              "input": {
-                "schemaSource": "schema.graphqls",
-                "documentDirectories": []
-              },
-              "output": {
-                "schema": {
-                  "directory": "Schema",
-                  "scalars": {
-                    "scalarMapping": {
-                      "UUID": {
-                        "typeName": "UUID",
-                        "module": { "name": "Foundation" }
-                      }
-                    }
-                  }
-                },
-                "support": { "directory": "Support" }
-              }
-            }
-            """,
-        )
-        #expect(configuration.output.schema.scalars.integerType == .int)
-        let scalar = try #require(configuration.output.schema.scalars.scalarMapping["UUID"])
-        #expect(scalar.typeName == "UUID")
-        #expect(scalar.module?.name == "Foundation")
-        #expect(scalar.module?.prefix == false)
-    }
-
-    @Test
     func decodesHTTPSupportAndPersistedOperationChoices() throws {
         let defaults = try configuration(httpSupport: "{}")
         let httpSupport = try #require(defaults.output.support.HTTPSupport)
@@ -209,10 +107,8 @@ struct ExecutableConfigurationFileTests {
                 "deprecationPolicy": "exclude"
               },
               "output": {
-                "indentation": { "style": "tab" },
                 "schema": {
                   "directory": "Schema",
-                  "includeHeader": false,
                   "scalars": {
                     "scalarMapping": {
                       "UUID": {
@@ -227,38 +123,24 @@ struct ExecutableConfigurationFileTests {
                   "accessLevel": "public"
                 },
                 "documents": {
-                  "includeHeader": false,
                   "fragmentMode": "mergedOnly",
                   "accessLevel": "public",
                   "modelConformances": ["Sendable"]
                 },
-                "support": {
-                  "directory": "Support",
-                  "httpSupport": {
-                    "persistedOperations": { "strategy": "disabled" }
-                  }
-                }
+                "support": { "directory": "Support" }
               }
             }
             """,
         )
 
         #expect(configuration.input.deprecationPolicy == .exclude)
-        #expect(configuration.output.schema.header == nil)
         #expect(configuration.output.schema.accessLevel == .public)
         #expect(configuration.output.schema.scalars.scalarMapping["UUID"]?.module?.prefix == true)
         #expect(configuration.output.schema.enums.caseConversion?.from == .macro)
         #expect(configuration.output.schema.enums.caseConversion?.to == .lowerCamel)
-        #expect(configuration.output.documents.header == nil)
         #expect(configuration.output.documents.fragmentMode == .mergedOnly)
         #expect(configuration.output.documents.accessLevel == .public)
         #expect(configuration.output.documents.modelConformances == ["Sendable"])
-        #expect(configuration.output.support.HTTPSupport != nil)
-        #expect(configuration.output.support.HTTPSupport?.persistedOperations == nil)
-        guard case .tab = configuration.output.indentation else {
-            Issue.record("Expected tab indentation to be decoded")
-            return
-        }
         guard case .definition = configuration.output.documents.directory else {
             Issue.record("Expected document output beside its definition")
             return

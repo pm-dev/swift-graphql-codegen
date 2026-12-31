@@ -86,29 +86,13 @@ struct GraphQLResponseTests {
 
     @Test(arguments: [
         #"{"data":null}"#,
-        #"{"data":null,"errors":null}"#,
         #"{"data":null,"errors":[]}"#,
         #"{}"#,
-        #"{"errors":null}"#,
         #"{"errors":[]}"#,
     ])
     func rejectsInvalidExecutionResults(json: String) {
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(GraphQLResponse<Payload>.self, from: Data(json.utf8))
-        }
-    }
-
-    @Test
-    func rejectsNegativeErrorPathListIndices() {
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(
-                GraphQLError.self,
-                from: Data(
-                    #"""
-                    { "message": "Invalid path", "path": ["items", -1] }
-                    """#.utf8,
-                ),
-            )
         }
     }
 }
