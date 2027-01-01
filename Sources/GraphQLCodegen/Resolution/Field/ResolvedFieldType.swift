@@ -40,13 +40,13 @@ indirect enum ResolvedFieldType: Sendable {
 
 extension ResolvedFieldType {
     enum Leaf {
-        case scalar(String, isEnum: Bool)
+        case scalar(String)
         case map(ResolvedSelectionSet)
     }
 
     var leaf: Leaf {
         switch self {
-        case .scalar(let name, let isEnum): .scalar(name, isEnum: isEnum)
+        case .scalar(let name, _): .scalar(name)
         case .map(let nested): .map(nested)
         case .list(let inner), .optional(let inner): inner.leaf
         }

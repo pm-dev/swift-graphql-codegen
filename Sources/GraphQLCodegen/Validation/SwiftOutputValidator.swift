@@ -6,10 +6,11 @@ struct SwiftOutputValidator {
         let responseKey: String?
     }
 
-    private var output: Configuration.Output
+    private let output: Configuration.Output
     private let documentPlans: [DocumentsWriter.DocumentPlan]
     private let schemaTypePlans: [SchemaWriter.TypePlan]
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
+    private let schemaTypeNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
     private var reservedNames: Set<String>
 
@@ -20,21 +21,20 @@ struct SwiftOutputValidator {
         supportWriter: SupportWriter,
     ) {
         self.output = output
-        self.output.typeNames.canUseSchema = output.documents.accessLevel == .internal || output.schema.accessLevel == .public
         self.documentPlans = documentsWriter.documentPlans
         self.schemaTypePlans = schemaWriter.typePlans
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
             + schemaWriter.topLevelDeclarations
+        self.schemaTypeNames = Set(schemaWriter.topLevelDeclarations.map(\.name))
         self.reservedNames = Set(topLevelDeclarations.map(\.name.unescaped))
     }
 
-    mutating func validateDocuments() throws -> Configuration.Output {
+    mutating func validateAndResolveFragmentAliases() throws -> [SwiftTypeIdentifier: String] {
         try validateTopLevelDeclarations()
         try validateSchemaTypes()
         try validateDocumentScopes()
-        output.typeNames.fragmentAliases = SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
-        return output
+        return SwiftTypeNames.resolveFragmentAliases(for: shadowedFragments, reserving: reservedNames)
     }
 
     private func validateTopLevelDeclarations() throws {
@@ -47,29 +47,20 @@ struct SwiftOutputValidator {
                 )
             }
             declarationByTypeName[declaration.name] = declaration
-        }
-        for (name, plan) in output.typeNames.scalarPlans.sorted(by: { $0.key < $1.key }) {
-            guard let root = plan.unqualifiedRoot, let declaration = declarationByTypeName[root] else { continue }
-            if output.typeNames.schemaTypes.contains(name), let target = plan.aliasTarget {
-                guard plan.importedModule != nil, !target.contains("::") else { continue }
-                throw scalarShadowingError(name, root: root, source: "Typealias: \(name) = \(target)")
-            }
-            // A bare mapping may intentionally name a support type or a fragment's nested type.
-            if plan.importedModule == nil {
-                if case .support = declaration.origin { continue }
-                if root.unescaped != name { continue }
-            }
-            throw scalarShadowingError(name, root: root, source: declaration.origin.description)
+            let name = declaration.name.unescaped
+            guard output.typeNames.isUnqualifiedScalar(name) else { continue }
+            // A bare mapping can intentionally name a generated support type such as JSONValue.
+            if case .support = declaration.origin, output.schema.scalars.scalarMapping[name]?.module == nil { continue }
+            throw scalarShadowingError(name, source: declaration.origin.description)
         }
     }
 
-    private func scalarShadowingError(_ name: String, root: SwiftTypeIdentifier, source: String) -> Codegen.Error {
-        let module = output.schema.scalars.scalarMapping[name]?.module.map { " from '\($0.name)'" } ?? ""
-        return Codegen.Error(description: """
-        A generated type shadows '\(root.source)'\(module) in the mapping for scalar '\(name)'.
+    private func scalarShadowingError(_ name: String, source: String) -> Codegen.Error {
+        Codegen.Error(description: """
+        A generated type shadows the unqualified mapping for scalar '\(name)'.
         \(source)
 
-        Qualify the scalar mapping with a module and prefix: true, or use a module selector.
+        Qualify the scalar mapping explicitly for a Swift type, or rename the conflicting GraphQL definition or field.
         """)
     }
 
@@ -78,15 +69,26 @@ struct SwiftOutputValidator {
             switch plan {
             case .enum(let type):
                 try validateEnum(type)
-            case .scalar(let scalar):
-                let name = scalar.ast.name
-                guard let alias = output.typeNames.scalarPlans[name]?.aliasTarget else { continue }
+            case .scalar(let builder):
+                let name = builder.scalar.ast.name
+                guard let alias = builder.target else { continue }
                 let target = alias.trimmingCharacters(in: .whitespacesAndNewlines)
                 if target == name || target == "`\(name)`" {
                     throw Codegen.Error(description: """
                     Scalar '\(name)' generates a typealias that references itself.
                     Set prefix: true on the mapping's module or use a different Swift type name.
                     """)
+                }
+                if let module = builder.importedModule, !target.contains("::") {
+                    let root = String(target.prefix { $0 != "." })
+                    if reservedNames.contains(root) {
+                        throw Codegen.Error(description: """
+                        A generated type shadows '\(root)' from '\(module)' in the mapping for scalar '\(name)'.
+                        Typealias: \(name) = \(target)
+
+                        Qualify the scalar mapping with a module and prefix: true, or use a module selector.
+                        """)
+                    }
                 }
             case .inputObject(let input) where input.ast.isOneOf && input.ast.inputFields.isEmpty:
                 throw Codegen.Error(description: """
@@ -173,11 +175,10 @@ struct SwiftOutputValidator {
                 switch definition {
                 case .operation(let operation, _):
                     try validate(operation, in: documentPlan.document)
-                case .fragment(let fragment, let declaration):
+                case .fragment(let fragment, _):
                     try validateSelectionSet(
                         fragment.resolvedSelectionSet,
                         visibleNestedTypes: [:],
-                        fragment: declaration.name,
                         in: documentPlan.document.url,
                     )
                 }
@@ -219,8 +220,8 @@ struct SwiftOutputValidator {
                 Rename the variable and its references, for example to $inputExtensions.
                 """)
             }
-            try validateReference(
-                variableDefinition.type.typeName.namedType,
+            try validateReferences(
+                generatedTypeReferences(named: variableDefinition.type.typeName.namedType),
                 shadowedBy: operationTypes,
                 source: "Operation variable: \(variableDefinition.variable.name.value)",
                 documentURL: document.url,
@@ -236,7 +237,6 @@ struct SwiftOutputValidator {
     private mutating func validateSelectionSet(
         _ selectionSet: ResolvedSelectionSet,
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
-        fragment: SwiftTypeIdentifier? = nil,
         in documentURL: URL,
     ) throws {
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
@@ -276,21 +276,10 @@ struct SwiftOutputValidator {
             case .field(let field, _):
                 // A property can hide the alias in a decoder call even when it declares no nested type.
                 if responseKey.hasPrefix("__") { reservedNames.insert(responseKey) }
-                guard case .scalar(let name, let isEnum) = field.type.leaf else { continue }
-                let source = "Response key: \(responseKey)"
-                if isEnum, let conflict = typesVisibleInScope[.graphQLEnum] {
-                    throw generatedReferenceConflictError(
-                        reference: .graphQLEnum,
-                        source: source,
-                        conflictingSource: conflict,
-                        documentURL: documentURL,
-                    )
-                }
-                try validateReference(
-                    name,
+                try validateReferences(
+                    generatedTypeReferences(in: field.type),
                     shadowedBy: typesVisibleInScope,
-                    fragment: fragment,
-                    source: source,
+                    source: "Response key: \(responseKey)",
                     documentURL: documentURL,
                 )
             case .membership: break
@@ -305,51 +294,60 @@ struct SwiftOutputValidator {
             try validateSelectionSet(
                 nested.selection,
                 visibleNestedTypes: typesVisibleInScope,
-                fragment: fragment,
                 in: documentURL,
             )
         }
     }
 
-    private mutating func validateReference(
-        _ name: String,
+    private func validateReferences(
+        _ references: Set<SwiftTypeIdentifier>,
         shadowedBy declarations: [SwiftTypeIdentifier: NestedTypeSource],
-        fragment: SwiftTypeIdentifier? = nil,
         source: String,
         documentURL: URL,
     ) throws {
-        let reference = SwiftTypeIdentifier(swiftName: name)
-        let conflict = declarations[reference]
-        if let scalar = output.typeNames.directScalar(for: name, shadowed: conflict != nil) {
-            if let module = scalar.importedModule, !output.documents.importedModules.contains(module) {
-                output.documents.importedModules.append(module)
+        for reference in references {
+            if output.documents.accessLevel == .public,
+               output.schema.accessLevel == .internal,
+               schemaTypeNames.contains(reference) {
+                throw Codegen.Error(description: """
+                \(documentURL.path)
+                Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
+                """)
             }
-            guard let root = scalar.unqualifiedRoot else { return }
-            if let conflict = declarations[root] {
+            guard let conflictingSource = declarations[reference] else { continue }
+            if output.typeNames.isUnqualifiedScalar(reference.unescaped) {
                 throw scalarShadowingError(
-                    name,
-                    root: root,
-                    source: "\(conflict.description)\nReference source: \(source)\nFile: \(documentURL)",
+                    reference.unescaped,
+                    source: "\(conflictingSource.description)\nReference source: \(source)\nFile: \(documentURL)",
                 )
             }
-            if let fragment { output.typeNames.fragmentScalarRoots[fragment, default: []].insert(root.unescaped) }
-            if root != reference { return }
-        }
-        guard output.typeNames.schemaTypes.contains(name) else { return }
-        if !output.typeNames.canUseSchema {
-            throw Codegen.Error(description: """
-            \(documentURL.path)
-            Public documents expose internal schema type '\(reference.source)'. Set schema.accessLevel to public.
-            """)
-        }
-        if let conflict {
             throw generatedReferenceConflictError(
                 reference: reference,
                 source: source,
-                conflictingSource: conflict,
+                conflictingSource: conflictingSource,
                 documentURL: documentURL,
             )
         }
+    }
+
+    private func generatedTypeReferences(in type: ResolvedFieldType) -> Set<SwiftTypeIdentifier> {
+        switch type {
+        case .scalar(let typeName, let isEnum):
+            var references = generatedTypeReferences(named: typeName)
+            if isEnum {
+                references.insert(SwiftTypeIdentifier(swiftName: "GraphQLEnum"))
+            }
+            return references
+        case .map:
+            return []
+        case .list(let innerType), .optional(let innerType):
+            return generatedTypeReferences(in: innerType)
+        }
+    }
+
+    private func generatedTypeReferences(named name: String) -> Set<SwiftTypeIdentifier> {
+        let reference = SwiftTypeIdentifier(swiftName: name)
+        return schemaTypeNames.contains(reference) || output.typeNames.isUnqualifiedScalar(name) ? [reference] : []
     }
 
     private func conflictingTopLevelDeclarationsError(

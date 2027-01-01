@@ -14,12 +14,7 @@ struct OperationBuilder {
     }
 
     private var types: SwiftTypeNames {
-        var types = configuration.output.typeNames
-        types.nested.insert(SwiftTypeIdentifier.data.unescaped)
-        if resolvedOperation.hasVariables {
-            types.nested.insert(SwiftTypeIdentifier.variables.unescaped)
-        }
-        return types
+        configuration.output.typeNames
     }
 
     private var isPublic: Bool {
@@ -217,8 +212,7 @@ struct OperationBuilder {
     }
 
     private func addDataStruct(to operationStruct: inout SwiftStructBuilder) throws {
-        var models = ResponseModelBuilder(context: context, file: document.url)
-        models.configuration.output.typeNames = types
+        let models = ResponseModelBuilder(context: context, file: document.url)
         let data = try models.build(name: SwiftTypeIdentifier.data.source, selection: resolvedOperation.resolvedSelectionSet)
         operationStruct.addNestedType(data)
     }

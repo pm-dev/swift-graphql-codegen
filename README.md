@@ -245,8 +245,8 @@ You can configure codegen [in Swift](Sources/GraphQLCodegen/Configuration) or
 - [Customize Swift types](docs/Limitations.md#swift-types). Choose `Int` or `Int32` for GraphQL
   integers, convert enum cases to lower camel case or make input objects mutable.
 - [Map custom scalars](docs/Limitations.md#custom-scalar-mappings). Generated fields use the
-  schema typealias wherever it’s visible. If a generated type hides the scalar, qualify the
-  mapping explicitly, for example with `.scalar(typeName: "Swift.Double")` for `Double`.
+  schema typealias when codegen creates one. Rename conflicting declarations to keep the alias
+  visible. For a pass-through scalar hidden by a generated type, qualify the mapping explicitly.
 - [Configure the HTTP client](docs/HTTP.md). Add headers, enable GET, use persisted operations,
   stream updates over server-sent events or use your own transport.
 

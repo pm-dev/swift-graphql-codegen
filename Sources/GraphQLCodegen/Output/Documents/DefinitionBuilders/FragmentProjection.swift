@@ -14,7 +14,7 @@ struct FragmentProjection {
         self.keyCase = identifier(name.lowercasedFirst)
         self.keyType = SwiftTypeNames.availableAlias("Key") { candidate in
             types.topLevel.contains(candidate)
-                || types.fragmentScalarRoots[declaration]?.contains(candidate) == true
+                || (types.isUnqualifiedScalar(candidate) && selection.referencesScalar(named: candidate))
                 || selection[candidate] != nil || selection[candidate.lowercased()] != nil
                 || selection.responseCases.contains { $0.typeName == candidate }
         }
@@ -30,5 +30,17 @@ struct FragmentProjection {
         model.addEmptyLine()
         model.addLine("\(access)enum \(keyType) { case \(keyCase) }")
         return model
+    }
+}
+
+extension ResolvedSelectionSet {
+    fileprivate func referencesScalar(named name: String) -> Bool {
+        values.contains { selection in
+            guard case .field(let field, _) = selection else { return false }
+            switch field.type.leaf {
+            case .scalar(let scalar): return scalar == name
+            case .map(let nested): return nested.referencesScalar(named: name)
+            }
+        }
     }
 }

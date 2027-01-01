@@ -3,8 +3,7 @@ struct CodegenOutputPlan {
     let documentsWriter: DocumentsWriter
     let schemaWriter: SchemaWriter
 
-    private let schemaConfiguration: Configuration
-    private let documentConfiguration: Configuration
+    let configuration: Configuration
 
     init(
         configuration: Configuration,
@@ -18,16 +17,17 @@ struct CodegenOutputPlan {
             resolvedDocuments: resolvedDocuments,
         )
         var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
-        var schemaWriter = SchemaWriter(
+        let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
             output: configuration.output,
             documentNames: shadowed,
         )
-        shadowed.formUnion(schemaWriter.typePlans.map(\.name))
+        shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
             topLevel: shadowed,
+            passThroughScalars: schemaWriter.passThroughScalars,
             integerType: configuration.output.schema.scalars.integerType,
         )
         let supportWriter = SupportWriter(
@@ -36,31 +36,25 @@ struct CodegenOutputPlan {
             requiresIndirectNullable: resolvedDocuments.requiresIndirectNullable,
             decodingRequirements: resolvedDocuments.decodingRequirements,
         )
-        // Removing a redundant alias leaves the same name occupied by the document or support type.
-        schemaWriter.omitConflictingAliases(reserving: documentsWriter.topLevelDeclarations + supportWriter.topLevelDeclarations)
-        configuration.output.typeNames.schemaTypes = Set(schemaWriter.typePlans.map(\.name))
-        configuration.output.typeNames.scalarPlans = schemaWriter.scalarPlans
-        self.schemaConfiguration = configuration
-
         var validator = SwiftOutputValidator(
             output: configuration.output,
             documentsWriter: documentsWriter,
             schemaWriter: schemaWriter,
             supportWriter: supportWriter,
         )
-        configuration.output = try validator.validateDocuments()
+        configuration.output.typeNames.fragmentAliases = try validator.validateAndResolveFragmentAliases()
 
         self.supportWriter = supportWriter
-        self.documentConfiguration = configuration
+        self.configuration = configuration
         self.documentsWriter = documentsWriter
         self.schemaWriter = schemaWriter
     }
 
     func write() async throws {
-        let obsolete = try documentsWriter.obsoleteFileURLs(configuration: documentConfiguration)
+        let obsolete = try documentsWriter.obsoleteFileURLs(configuration: configuration)
         try await FileOutput.transaction(removing: obsolete) { fileOutput in
-            try await documentsWriter.write(configuration: documentConfiguration, using: fileOutput)
-            try schemaWriter.write(configuration: schemaConfiguration, using: fileOutput)
+            try await documentsWriter.write(configuration: configuration, using: fileOutput)
+            try schemaWriter.write(configuration: configuration, using: fileOutput)
             try supportWriter.write(using: fileOutput)
         }
     }

@@ -1,29 +1,18 @@
 struct SwiftTypeNames: Sendable {
     var fragmentAliases: [SwiftTypeIdentifier: String] = [:]
     // Descending into a nested type should only copy local names.
-    let topLevel: Set<String>
+    var topLevel: Set<String> = []
     var nested: Set<String> = []
-    var schemaTypes: Set<String> = []
-    var scalarPlans: [String: ScalarPlan] = [:]
-    var fragmentScalarRoots: [SwiftTypeIdentifier: Set<String>] = [:]
-    var canUseSchema = true
-    let integerType: Configuration.Output.Schema.Scalars.IntegerType
-
-    /// Properties hide metatypes in decoder expressions, but leave typealiases usable.
-    private var properties: Set<String> = []
-
-    init(topLevel: Set<String> = [], integerType: Configuration.Output.Schema.Scalars.IntegerType = .int) {
-        self.topLevel = topLevel
-        self.integerType = integerType
-    }
+    var passThroughScalars: [String: String] = [:]
+    var integerType: Configuration.Output.Schema.Scalars.IntegerType = .int
 
     func isShadowed(_ name: String) -> Bool {
-        nested.contains(name) || topLevel.contains(name) || properties.contains(name)
+        nested.contains(name) || topLevel.contains(name)
     }
 
     func shadowing(_ names: some Sequence<String>) -> Self {
         var types = self
-        types.properties.formUnion(names)
+        types.nested.formUnion(names)
         return types
     }
 
@@ -32,20 +21,21 @@ struct SwiftTypeNames: Sendable {
         return isShadowed(name) ? qualifiedName(name, in: type.module) : name
     }
 
+    func qualifiedName(_ name: String) -> String {
+        guard let type = StandardLibraryType(rawValue: name) else { return name }
+        return self[type]
+    }
+
     func qualifiedName(_ name: String, in module: String) -> String {
         isShadowed(module) ? "\(module)::\(name)" : "\(module).\(name)"
     }
 
     func conformance(_ name: String) -> String {
-        if name == "@unchecked Sendable" { return "@unchecked \(self[.sendable])" }
-        guard let type = StandardLibraryType(rawValue: name) else { return name }
-        return self[type]
+        name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
     }
 
-    func directScalar(for name: String, shadowed: Bool) -> ScalarPlan? {
-        if canUseSchema, !shadowed, schemaTypes.contains(name) { return nil }
-        guard let plan = scalarPlans[name], plan.directReference != nil else { return nil }
-        return plan
+    func isUnqualifiedScalar(_ name: String) -> Bool {
+        passThroughScalars[name] == name
     }
 
     func nativeType(for name: String) -> String? {
@@ -55,8 +45,8 @@ struct SwiftTypeNames: Sendable {
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
         default:
-            let target = directScalar(for: name, shadowed: nested.contains(name))?.directReference
-            return target == name ? nil : target
+            guard let type = passThroughScalars[name], type != name else { return nil }
+            return type
         }
     }
 }

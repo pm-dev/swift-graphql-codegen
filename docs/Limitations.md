@@ -60,8 +60,7 @@ Define each fragment in one file. You can reuse it in as many operations as you 
 | Object aliases `user` and `User` both generate `User` | Change one alias to `profile`. |
 | A nested type hides a schema type or generated `CodingKeys` | Change the object alias. |
 | An operation variable or ordinary input field named `CodingKeys` prevents Swift from synthesizing encoding or decoding | Rename the variable or schema field. |
-| A schema type clashes with `Data` or `Variables` in the same scope | Rename the schema type or qualify a same-name custom scalar. |
-| A nested type named `GraphQLEnum` hides the wrapper for an enum field such as `GraphQLEnum<Status>` | Change the object alias. Qualifying a custom scalar named `GraphQLEnum` only affects fields of that scalar type. |
+| A schema type clashes with `Data`, `Variables` or `GraphQLEnum` in the same scope | Rename the schema type. |
 
 **Built-in scalars.** When a generated type shadows a Swift scalar, codegen qualifies the
 scalar reference, such as `Swift.String` or `Swift.Int`. If a type also shadows the module name,
@@ -98,57 +97,49 @@ You can keep the default `include` policy, add a non-deprecated case or stop sel
 
 ### Custom scalar mappings
 
-A bare mapping such as `.scalar(typeName: "Double")` works until a fragment or nested response
-type named `Double` hides the Swift type. Codegen then reports the conflict. Built-in GraphQL
-scalars such as `Float` still receive automatic qualification.
-
-Qualify the mapping explicitly, or rename the conflicting definition. For a nested type,
-a GraphQL field alias changes the generated name. A property alone can share the scalar's name.
+Codegen either declares a schema typealias or uses the Swift type directly. The distinction
+determines which name must be visible in generated code.
 
 ```swift
 Configuration.Output.Schema.Scalars.scalars(scalarMapping: [
+    "Date": .scalar(typeName: "Date", module: .module(name: "Foundation", prefix: true)),
+    "UserID": .scalar(typeName: "UserID", module: .module(name: "Models")),
     "Double": .scalar(typeName: "Swift.Double"),
     "Int64": .scalar(typeName: "Swift.Int64"),
-    "Date": .scalar(typeName: "Date", module: .module(name: "Foundation", prefix: true)),
-    "UserID": .scalar(typeName: "UserID", module: .module(name: "Models", prefix: true)),
 ])
 ```
 
-For the `Date` mapping above, `Schema.swift` imports Foundation and declares
-`typealias Date = Foundation::Date` at the configured schema access level. Generated inputs
-and responses use `Date` wherever the alias is visible, even inside a type named `Foundation`.
+**Schema typealiases.** The `Date` mapping imports Foundation in `Schema.swift` and declares
+`typealias Date = Foundation::Date` at the schema access level. Generated inputs and responses
+always use `Date`. A nested type named `Foundation` is harmless because only the schema uses
+the module name. A property named `Date` can also coexist with the alias.
 
-| When the alias is unavailable | How codegen refers to the scalar |
+Codegen reports the same name and access conflicts for aliases as for other schema types.
+
+| Conflict | Fix |
 | --- | --- |
-| A nested type is named `Date` | Only references in that scope use `Foundation::Date`. The schema alias stays available elsewhere. |
-| A top-level fragment is named `Date` | Codegen omits the alias and uses `Foundation::Date` directly. |
-| A public document would expose an internal alias | The public document uses `Foundation::Date`. Schema inputs can still use `Date`. |
+| `date: viewer { name }` creates a nested `Date` where a field needs the alias | Change the field alias to `dateDetails: viewer { name }`. |
+| A top-level fragment named `Date` conflicts with the alias | Rename the fragment, for example to `DateDetails`. |
+| A public document exposes an internal `Date` alias | Set `output.schema.accessLevel` to `.public` or make the document internal. |
 
-With `prefix: false`, codegen qualifies the alias target to avoid a self-reference.
-If a field cannot use that alias, set `prefix: true`, rename the conflicting type, or
-make the schema public if access is the issue. A bare `URL` mapping with Foundation
-imported into the schema keeps its existing `URL` alias.
+`prefix: true` qualifies the alias target. It cannot resolve a conflict with the alias itself.
+Codegen also qualifies same-name imported targets with the default `prefix: false` to avoid
+self-references, as in `typealias UserID = Models::UserID`.
 
-A dotted name can refer to a nested type in a generated fragment. Mapping `Payload`
-to `Profile.Details` generates `typealias Payload = Profile.Details`. This also works for
-a fragment named `Swift` or `Foundation`. Importing Foundation only in
-`output.documents.importedModules` leaves `Foundation.Details` pointing to the fragment.
+A dotted target can name a generated type such as `Profile.Details`. For an imported target
+such as `Foundation.Date`, add `Foundation` to `output.schema.importedModules`. If a generated
+type hides the module in the schema, use `Foundation::Date` or configure the module with
+`prefix: true`.
 
-For an imported type, supply `module` as shown above. If you write `Foundation.Date`
-directly in `typeName`, add `Foundation` to `output.schema.importedModules`. This works
-both for `Date` and for a differently named scalar such as `Timestamp`, which generates
-`typealias Timestamp = Foundation.Date` in `Schema.swift`. If a generated type hides
-the module name where the alias is declared, use `Foundation::Date` or `prefix: true`.
+**Pass-through scalars.** A mapping from `Double` to `Double` has no schema alias. If a fragment
+or nested type hides `Double`, qualify the mapping as `Swift.Double` or `Swift::Double`, or rename
+the conflicting declaration. Both qualified spellings emit `Swift::Double`. The same rule applies
+to `Int64`. Codegen never guesses that a bare custom type such as `UserID` belongs to Swift.
 
-For a same-name Swift mapping such as `Double` to `Swift.Double`, codegen uses
-`Swift::Double` directly. For a different scalar name, codegen keeps the spelling you
-supply in the alias. Use `Swift::Double` to select the standard library even when a
-fragment is named `Swift`.
-
-If the fragment `Details` uses an unqualified scalar named `Key`, even in a nested
-selection, codegen names its fragment key `Details.Key_` to keep the scalar visible.
-Other fragments keep their usual key names. If `Details` uses the schema alias `UserID`
-for `Key.UserID`, the fragment keeps `Details.Key` because only the schema refers to `Key`.
+A bare mapping can refer to a generated support type such as `JSONValue`. If a fragment uses
+a bare pass-through scalar named `Key`, codegen chooses a different key name such as `Key_`
+for that fragment so the scalar stays visible. Built-in GraphQL scalars such as `Float` still qualify
+automatically.
 
 ## Access levels and HTTP support
 
