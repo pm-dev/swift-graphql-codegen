@@ -217,14 +217,16 @@ struct GraphQLRequestTests {
 
     @Test(arguments: [false, true])
     func automaticPersistedOperationRetriesWithGET(startWithGET: Bool) throws {
-        var request = try GraphQLRequest(
+        let request = try GraphQLRequest(
             query: operation,
             endpoint: endpoint,
             method: startWithGET ? .get() : .post(),
             automaticPersistedOperations: .enabled(retryWith: .get()),
-        )
+        ) {
+            $0.url = endpoint.appending(queryItems: [URLQueryItem(name: "tenant", value: "b")])
+            $0.setValue("Bearer token", forHTTPHeaderField: "authorization")
+        }
         #expect(request.urlRequest.httpMethod == (startWithGET ? "GET" : "POST"))
-        request.urlRequest.setValue("Bearer token", forHTTPHeaderField: "authorization")
 
         let urlRequest = try #require(try request.persistedOperationRetry())
         #expect(urlRequest.httpMethod == "GET")
@@ -234,6 +236,8 @@ struct GraphQLRequestTests {
 
         let url = try #require(urlRequest.url)
         let queryItems = try formDecodedQueryItems(from: url)
+        #expect(queryItems.filter { $0.name == "tenant" }.map(\.value) == ["b"])
+        #expect(queryItems.count { $0.name == "extensions" } == 1)
         #expect(queryItems.first { $0.name == "operationName" }?.value == "Node")
         #expect(queryItems.first { $0.name == "query" }?.value == NodeQuery.document)
 
@@ -249,14 +253,22 @@ struct GraphQLRequestTests {
 
     @Test
     func automaticPersistedOperationDefaultsToPOSTRetry() throws {
-        var request = try GraphQLRequest(
-            query: operation,
-            endpoint: endpoint,
-        )
-        request.urlRequest.setValue("Bearer token", forHTTPHeaderField: "authorization")
+        let destination = try #require(URL(string: "https://tenant.example.com/api?region=a%2Bb"))
+        var configurations = 0
+        let request = try GraphQLRequest(query: operation, endpoint: endpoint) {
+            configurations += 1
+            $0.url = destination
+            $0.setValue("application/json", forHTTPHeaderField: "Accept")
+            $0.setValue("Bearer token", forHTTPHeaderField: "authorization")
+        }
 
         let urlRequest = try #require(try request.persistedOperationRetry())
-        #expect(urlRequest.url == endpoint)
+        #expect(configurations == 1)
+        #expect(request.urlRequest.value(forHTTPHeaderField: "Accept") == "application/json")
+        #expect(urlRequest.value(forHTTPHeaderField: "Accept") == "application/json")
+        let initialURL = try #require(request.urlRequest.url)
+        #expect(initialURL.absoluteString.hasPrefix(destination.absoluteString + "&"))
+        #expect(urlRequest.url == destination)
         #expect(urlRequest.httpMethod == "POST")
         #expect(urlRequest.value(forHTTPHeaderField: "content-type") == "application/json")
         #expect(urlRequest.value(forHTTPHeaderField: "authorization") == "Bearer token")
@@ -267,6 +279,21 @@ struct GraphQLRequestTests {
         #expect(body.variables.state == "STOPPED")
         #expect(body.extensions.persistedQuery.version == 1)
         #expect(body.extensions.persistedQuery.sha256Hash == NodeQuery.operationIdentifier)
+    }
+
+    @Test
+    func mutationRetriesAtConfiguredDestination() throws {
+        let destination = endpoint.appending(path: "tenant")
+        let request = try GraphQLRequest(operation: SetStateMutation(state: .stopped), endpoint: endpoint) {
+            $0.url = destination
+            $0.timeoutInterval = 12
+        }
+        let retry = try #require(try request.persistedOperationRetry())
+        for attempt in [request.urlRequest, retry] {
+            #expect(attempt.url == destination)
+            #expect(attempt.timeoutInterval == 12)
+            #expect(attempt.value(forHTTPHeaderField: "Accept") == "application/graphql-response+json, application/json;q=0.9")
+        }
     }
 
     @Test

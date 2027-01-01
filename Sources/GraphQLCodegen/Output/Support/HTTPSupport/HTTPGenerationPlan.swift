@@ -1,17 +1,15 @@
 /// The protocol hierarchy is fixed. Only generate transport code for executable operations.
 struct HTTPGenerationPlan: Sendable {
-    enum EntryPoint {
+    enum EntryPoint: Equatable {
         case query
         case operation(mutationOnly: Bool)
         case subscription(usesMethod: Bool)
-        case singleResponse
 
         var name: String {
             switch self {
             case .query: "query"
             case .operation: "operation"
             case .subscription: "subscription"
-            case .singleResponse: "singleResponse"
             }
         }
 
@@ -20,13 +18,13 @@ struct HTTPGenerationPlan: Sendable {
             case .query: GraphQLAST.OperationType.query.protocolName
             case .subscription: GraphQLAST.OperationType.subscription.protocolName
             case .operation(mutationOnly: true): GraphQLAST.OperationType.mutation.protocolName
-            case .operation(mutationOnly: false), .singleResponse: "GraphQLSingleResponseOperation"
+            case .operation(mutationOnly: false): "GraphQLSingleResponseOperation"
             }
         }
 
         var usesMethod: Bool {
             switch self {
-            case .query, .singleResponse: true
+            case .query: true
             case .operation: false
             case .subscription(let usesMethod): usesMethod
             }
@@ -36,25 +34,15 @@ struct HTTPGenerationPlan: Sendable {
             if case .subscription = self { return true }
             return false
         }
-
-        var isSharedInitializer: Bool {
-            if case .singleResponse = self { return true }
-            return false
-        }
     }
 
     enum Persistence: Equatable {
         case document
-        case automatic(Retry, Generation)
+        case automatic(Generation)
         case registeredOnly(Generation)
         case registeredOrDocument(Generation)
 
         typealias Generation = Configuration.Output.Support.HTTPSupport.PersistedOperations.OperationIdentifierGeneration
-
-        var retry: Retry? {
-            guard case .automatic(let retry, _) = self else { return nil }
-            return retry
-        }
     }
 
     enum Retry {
@@ -87,20 +75,18 @@ struct HTTPGenerationPlan: Sendable {
     let requiresResponseDecodingContext: Bool
 
     var usesGET: Bool { entryPoints.contains(where: \.usesMethod) }
-    var usesRequestFactory: Bool { retry == nil && entryPoints.count > 1 }
     var includesSubscriptions: Bool { kinds.contains(.subscription) }
     var includesSingleResponses: Bool { kinds.contains(.query) || kinds.contains(.mutation) }
 
-    var sharesSingleResponseInitializer: Bool {
-        entryPoints.contains(where: \.isSharedInitializer)
+    var retry: Retry? {
+        guard case .automatic = persistence else { return nil }
+        return entryPoints.contains(.query) ? .method : .post
     }
-
-    var retry: Retry? { persistence.retry }
 
     var hashesAtRuntime: Bool {
         switch persistence {
         case .document: false
-        case .automatic(_, let generation), .registeredOnly(let generation), .registeredOrDocument(let generation):
+        case .automatic(let generation), .registeredOnly(let generation), .registeredOrDocument(let generation):
             generation == .runtime
         }
     }
@@ -135,7 +121,7 @@ struct HTTPGenerationPlan: Sendable {
         let persistence: Persistence = switch http.persistedOperations {
         case .none: .document
         case .automatic(let generation):
-            hasQueries || hasMutations ? .automatic(getQueries ? .method : .post, generation) : .document
+            hasQueries || hasMutations ? .automatic(generation) : .document
         case .registered(false, let generation): .registeredOnly(generation)
         case .registered(true, let generation): .registeredOrDocument(generation)
         }
@@ -146,9 +132,6 @@ struct HTTPGenerationPlan: Sendable {
         }
         if hasMutations || (hasQueries && !getQueries) {
             entries.append(.operation(mutationOnly: getQueries))
-            if persistence.retry == .method {
-                entries.append(.singleResponse)
-            }
         }
         if kinds.contains(.subscription) {
             entries.append(.subscription(usesMethod: http.enableGETQueries))
