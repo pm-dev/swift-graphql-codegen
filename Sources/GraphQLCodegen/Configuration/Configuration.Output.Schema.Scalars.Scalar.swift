@@ -4,8 +4,8 @@ extension Configuration.Output.Schema.Scalars {
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
-        ///   - typeName: The mapped Swift type. Use `Swift.Double` to disambiguate a pass-through
-        ///     scalar named `Double`. If codegen emits a typealias, its name must remain visible.
+        ///   - typeName: The mapped Swift type. Use `Swift.Double` without a module to disambiguate
+        ///     a pass-through scalar named `Double`. A generated typealias must remain visible.
         ///   - module: The module to import into the generated `Schema.swift` file.
         public static func scalar(typeName: String, module: Module? = nil) -> Scalar {
             Scalar(typeName: typeName, module: module)
@@ -27,11 +27,11 @@ extension Configuration.Output.Schema.Scalars {
         }
 
         func passThroughType(named name: String) -> String? {
-            guard typeName[...].withoutSwiftModulePrefix == name else { return nil }
             if let module = module(for: name) {
-                guard module.name == "Swift" else { return nil }
-                if module.prefix { return "Swift::\(name)" }
+                guard module.name == "Swift", typeName == name else { return nil }
+                return module.prefix ? "Swift::\(name)" : name
             }
+            guard typeName[...].withoutSwiftModulePrefix == name else { return nil }
             return typeName == name ? name : "Swift::\(name)"
         }
     }

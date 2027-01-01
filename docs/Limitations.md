@@ -137,21 +137,33 @@ such as `Foundation::Date` or set `prefix: true` with a relative type name.
 Imports in `output.documents.importedModules` apply only to operation and fragment files.
 
 **Pass-through scalars.** A mapping from `Double` to `Double` has no schema alias. If a fragment
-or nested type hides `Double`, qualify the mapping as `Swift.Double` or `Swift::Double`, or rename
-the conflicting declaration. Both qualified spellings emit `Swift::Double`. The same rule applies
-to `Int64`. For an external type such as `UserID`, rename the conflicting field or fragment.
+or nested type hides `Double`, use `.scalar(typeName: "Swift.Double")` or rename the conflicting
+declaration. Without a `module` setting, both `Swift.Double` and `Swift::Double` emit
+`Swift::Double` directly. The same rule applies to `Int64`.
+
+With an explicit `Swift` module, only an exact type name match passes through. For example,
+mapping `Double` to `.scalar(typeName: "Swift.Double", module: .module(name: "Swift"))`
+preserves `typealias Double = Swift.Double` at the schema access level. If you set
+`prefix: true` on the `Swift` module, use `typeName: "Double"`. Codegen rejects a repeated
+`Swift` qualifier.
+
+For an external type such as `UserID`, rename the conflicting field or fragment.
 Adding the `Models` module creates a `UserID` alias that still needs to be visible.
 
 For unions and interfaces, codegen checks each case separately. A nested `Double` in
 the `Person` case can coexist with a `Double` scalar in the `Bot` case. A nested type
 declared on the enclosing enum is visible in every case.
 
-A bare mapping can refer to a generated support type such as `JSONValue`. Built-in GraphQL
-scalars such as `Float` still qualify automatically.
+Built-in GraphQL scalars such as `Float` still qualify automatically.
 
-Codegen reserves unqualified pass-through scalar names across all fragments. If an operation
-or fragment uses a scalar mapped from `Key` to `Key`, every fragment uses a key name such
-as `Key_`, even when it does not reference the scalar.
+**Generated support types.** A bare mapping can refer to the generated `JSONValue` type
+in responses. It conforms to `Decodable` and `Sendable` only. Set
+`output.documents.modelConformances = ["Sendable"]` to remove the default `Encodable`
+and `Hashable` requirements. Codegen always adds `Decodable`.
+
+**Fragment keys.** Codegen reserves unqualified pass-through scalar names across all
+fragments. If an operation or fragment uses a scalar mapped from `Key` to `Key`, every
+fragment uses a key name such as `Key_`, even when it does not reference the scalar.
 
 ## Access levels and HTTP support
 

@@ -96,6 +96,13 @@ struct SwiftOutputValidator {
 
     private func validateScalarAlias(named name: String) throws {
         guard let mapping = output.schema.scalars.scalarMapping[name] else { return }
+        let unqualifiedType = mapping.typeName[...].withoutSwiftModulePrefix
+        if let module = mapping.module, module.name == "Swift", module.prefix, unqualifiedType != mapping.typeName {
+            throw Codegen.Error(description: """
+            The mapping for scalar '\(name)' already qualifies '\(mapping.typeName)' with Swift.
+            Use typeName: "\(unqualifiedType)" with prefix: true.
+            """)
+        }
         let target = mapping.aliasTarget(for: name).trimmingCharacters(in: .whitespacesAndNewlines)
         if target == name || target == "`\(name)`" {
             throw Codegen.Error(description: """

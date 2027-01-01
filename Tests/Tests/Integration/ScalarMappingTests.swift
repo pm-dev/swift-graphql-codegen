@@ -97,6 +97,9 @@ struct ScalarMappingTests {
         await expectCodegenError(containing: ["Payload", "Swift::Double"]) {
             _ = try await generate(.scalar(typeName: "Swift.Double"))
         }
+        await expectCodegenError(containing: ["Payload", "Swift.Double", "typeName: \"Double\""]) {
+            _ = try await generate(.scalar(typeName: "Swift.Double", module: .module(name: "Swift", prefix: true)))
+        }
         await expectCodegenError(containing: ["Payload", "typeName: \"JSONValue\"", "prefix: true"]) {
             _ = try await generate(.scalar(typeName: "Models.JSONValue", module: .module(name: "Models")))
         }
@@ -187,21 +190,21 @@ struct ScalarMappingTests {
     @Test
     func preservesPublicAliasesForImportedScalars() async throws {
         let schema = try await CodegenFixture.generate(
-            document: "query Viewer { createdAt token link }",
-            schema: "scalar Date scalar Token scalar URL type Query { createdAt: Date! token: Token! link: URL! }",
+            document: "query Viewer { score token link }",
+            schema: "scalar Double scalar Token scalar URL type Query { score: Double! token: Token! link: URL! }",
             outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.accessLevel = .public
             $0.output.schema.scalars.scalarMapping = [
                 "URL": .scalar(typeName: "URL"),
-                "Date": .scalar(typeName: "Date", module: .module(name: "Foundation")),
+                "Double": .scalar(typeName: "Swift.Double", module: .module(name: "Swift")),
                 "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
             ]
         }
         #expect(schema.contains("import Foundation"))
         #expect(schema.contains("import Models"))
         #expect(schema.contains("public typealias URL = Foundation::URL"))
-        #expect(schema.contains("public typealias Date = Foundation::Date"))
+        #expect(schema.contains("public typealias Double = Swift.Double"))
         #expect(schema.contains("public typealias Token = Models::Token"))
     }
 
