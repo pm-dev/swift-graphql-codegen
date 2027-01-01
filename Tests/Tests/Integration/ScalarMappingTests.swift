@@ -108,6 +108,7 @@ struct ScalarMappingTests {
         }
         let source = try await generate(.scalar(typeName: "Models::JSONValue"))
         #expect(source.contains("import Models"))
+        #expect(source.contains("public typealias Token = Models::Token"))
         #expect(source.contains("typealias Payload = Models::JSONValue"))
 
         await expectCodegenError(containing: ["typeName: \"Swift::Double\"", "module setting unchanged"]) {
@@ -199,22 +200,19 @@ struct ScalarMappingTests {
     @Test
     func preservesPublicAliasesForImportedScalars() async throws {
         let schema = try await CodegenFixture.generate(
-            document: "query Viewer { score token link }",
-            schema: "scalar Double scalar Token scalar URL type Query { score: Double! token: Token! link: URL! }",
+            document: "query Viewer { score link }",
+            schema: "scalar Double scalar URL type Query { score: Double! link: URL! }",
             outputRelativePath: "SchemaTypes/Schema.swift",
         ) {
             $0.output.schema.accessLevel = .public
             $0.output.schema.scalars.scalarMapping = [
                 "URL": .scalar(typeName: "URL"),
                 "Double": .scalar(typeName: "Swift.Double", module: .module(name: "Swift")),
-                "Token": .scalar(typeName: "Token", module: .module(name: "Models", prefix: true)),
             ]
         }
         #expect(schema.contains("import Foundation"))
-        #expect(schema.contains("import Models"))
         #expect(schema.contains("public typealias URL = Foundation::URL"))
         #expect(schema.contains("public typealias Double = Swift.Double"))
-        #expect(schema.contains("public typealias Token = Models::Token"))
     }
 
     @Test
