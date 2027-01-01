@@ -21,6 +21,11 @@ extension Configuration.Output.Schema.Scalars {
             return .module(name: "Foundation")
         }
 
+        func aliasTarget(for name: String) -> String {
+            guard let module = module(for: name), module.prefix || typeName == name else { return typeName }
+            return "\(module.name)::\(typeName)"
+        }
+
         func passThroughType(named name: String) -> String? {
             guard typeName[...].withoutSwiftModulePrefix == name else { return nil }
             if let module = module(for: name) {

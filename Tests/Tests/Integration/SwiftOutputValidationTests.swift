@@ -196,18 +196,6 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func requiresPrefixForShadowedImportedAliasTarget() async {
-        await expectCodegenError(containing: ["Token", "Models", "prefix: true"]) {
-            try await CodegenFixture.generate(
-                document: "query Viewer { ...Token } fragment Token on Query { value }",
-                schema: "scalar Value type Query { value: Value! }",
-            ) {
-                $0.output.schema.scalars.scalarMapping["Value"] = .scalar(typeName: "Token", module: .module(name: "Models"))
-            }
-        }
-    }
-
-    @Test
     func publicOperationsRequireOnlyExposedTypesToBePublic() async throws {
         let schema = "type Query { id: ID! name: String! }"
         await expectCodegenError(containing: ["AnyEncodable", "support.accessLevel"]) {

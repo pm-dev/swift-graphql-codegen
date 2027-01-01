@@ -4,13 +4,13 @@ struct SchemaWriter {
     enum TypePlan {
         case `enum`(Schema.Enum)
         case inputObject(Schema.InputObject)
-        case scalar(SchemaScalarBuilder)
+        case scalar(Schema.Scalar)
 
         var name: String {
             switch self {
             case .enum(let `enum`): `enum`.ast.name
             case .inputObject(let inputObject): inputObject.ast.name
-            case .scalar(let builder): builder.scalar.ast.name
+            case .scalar(let scalar): scalar.ast.name
             }
         }
     }
@@ -19,16 +19,16 @@ struct SchemaWriter {
     let passThroughScalars: [String: String]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
-    init(schema: Schema, resolvedDocuments: ResolvedDocuments, output: Configuration.Output, documentNames: Set<String>) {
+    init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
         var passThroughScalars: [String: String] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                if let type = output.schema.scalars.scalarMapping[name]?.passThroughType(named: name) {
+                if let type = scalars.scalarMapping[name]?.passThroughType(named: name) {
                     passThroughScalars[name] = type
                     return nil
                 }
-                return .scalar(SchemaScalarBuilder(scalar: scalar, output: output, documentNames: documentNames))
+                return .scalar(scalar)
             }
             if let `enum` = schema.typeCache.enums[name] {
                 return `enum`.ast.isSystemType ? nil : .enum(`enum`)
@@ -51,8 +51,9 @@ struct SchemaWriter {
 
         var importedModules = schemaConfiguration.importedModules
         for type in typePlans {
-            if case .scalar(let builder) = type, let module = builder.importedModule {
-                importedModules.append(module)
+            guard case .scalar = type else { continue }
+            if let module = schemaConfiguration.scalars.scalarMapping[type.name]?.module(for: type.name) {
+                importedModules.append(module.name)
             }
         }
 
@@ -63,8 +64,8 @@ struct SchemaWriter {
                 file.addType(SchemaEnumBuilder(enum: `enum`))
             case .inputObject(let inputObject):
                 file.addType(SchemaInputObjectBuilder(inputObject: inputObject))
-            case .scalar(let builder):
-                file.addType(builder)
+            case .scalar(let scalar):
+                file.addType(SchemaScalarBuilder(scalar: scalar))
             }
         }
         try file.source(configuration: configuration).body.write(

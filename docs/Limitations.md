@@ -127,14 +127,20 @@ Codegen also qualifies same-name imported targets with the default `prefix: fals
 self-references, as in `typealias UserID = Models::UserID`.
 
 A dotted target can name a generated type such as `Profile.Details`. For an imported target
-such as `Foundation.Date`, add `Foundation` to `output.schema.importedModules`. If a generated
-type hides the module in the schema, use `Foundation::Date` or configure the module with
-`prefix: true`.
+such as `Foundation.Date`, add `Foundation` to `output.schema.importedModules` or use the
+mapping’s `module` setting as shown above. Imports in `output.documents.importedModules`
+apply only to operation and fragment files. If a generated type hides the module in
+the schema, use `Foundation::Date` or configure the module with `prefix: true`.
 
 **Pass-through scalars.** A mapping from `Double` to `Double` has no schema alias. If a fragment
 or nested type hides `Double`, qualify the mapping as `Swift.Double` or `Swift::Double`, or rename
 the conflicting declaration. Both qualified spellings emit `Swift::Double`. The same rule applies
-to `Int64`. Codegen never guesses that a bare custom type such as `UserID` belongs to Swift.
+to `Int64`. For an external type such as `UserID`, rename the conflicting field or fragment.
+Adding the `Models` module creates a `UserID` alias that still needs to be visible.
+
+For unions and interfaces, codegen checks each case separately. A nested `Double` in
+the `Person` case can coexist with a `Double` scalar in the `Bot` case. A nested type
+declared on the enclosing enum is visible in every case.
 
 A bare mapping can refer to a generated support type such as `JSONValue`. If a fragment uses
 a bare pass-through scalar named `Key`, codegen chooses a different key name such as `Key_`

@@ -60,7 +60,9 @@ struct SwiftOutputValidator {
         A generated type shadows the unqualified mapping for scalar '\(name)'.
         \(source)
 
-        Qualify the scalar mapping explicitly for a Swift type, or rename the conflicting GraphQL definition or field.
+        For a standard library type, qualify the mapping with Swift, for example Swift.Double.
+        Otherwise, rename the conflicting definition or use a different GraphQL field alias.
+        Importing an external type with the same name still creates a conflicting typealias.
         """)
     }
 
@@ -69,27 +71,8 @@ struct SwiftOutputValidator {
             switch plan {
             case .enum(let type):
                 try validateEnum(type)
-            case .scalar(let builder):
-                let name = builder.scalar.ast.name
-                guard let alias = builder.target else { continue }
-                let target = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-                if target == name || target == "`\(name)`" {
-                    throw Codegen.Error(description: """
-                    Scalar '\(name)' generates a typealias that references itself.
-                    Set prefix: true on the mapping's module or use a different Swift type name.
-                    """)
-                }
-                if let module = builder.importedModule, !target.contains("::") {
-                    let root = String(target.prefix { $0 != "." })
-                    if reservedNames.contains(root) {
-                        throw Codegen.Error(description: """
-                        A generated type shadows '\(root)' from '\(module)' in the mapping for scalar '\(name)'.
-                        Typealias: \(name) = \(target)
-
-                        Qualify the scalar mapping with a module and prefix: true, or use a module selector.
-                        """)
-                    }
-                }
+            case .scalar(let scalar):
+                try validateScalarAlias(named: scalar.ast.name)
             case .inputObject(let input) where input.ast.isOneOf && input.ast.inputFields.isEmpty:
                 throw Codegen.Error(description: """
                 @oneOf input '\(input.ast.name)' has no fields to generate.
@@ -108,6 +91,33 @@ struct SwiftOutputValidator {
                     try validatePublicInput(input)
                 }
             }
+        }
+    }
+
+    private func validateScalarAlias(named name: String) throws {
+        guard let mapping = output.schema.scalars.scalarMapping[name] else { return }
+        let target = mapping.aliasTarget(for: name).trimmingCharacters(in: .whitespacesAndNewlines)
+        if target == name || target == "`\(name)`" {
+            throw Codegen.Error(description: """
+            Scalar '\(name)' generates a typealias that references itself.
+            Set prefix: true on the mapping's module or use a different Swift type name.
+            """)
+        }
+        guard !target.contains("::") else { return }
+        let root = String(target.prefix { $0 != "." })
+        guard reservedNames.contains(root) else { return }
+        if let module = mapping.module?.name {
+            throw Codegen.Error(description: """
+            A generated type shadows '\(root)' from '\(module)' in the mapping for scalar '\(name)'.
+            Set prefix: true on the mapping's module.
+            """)
+        }
+        // A dotted target can name a generated type such as Profile.Details.
+        if root != target, output.schema.importedModules.contains(root) {
+            throw Codegen.Error(description: """
+            A generated type shadows module '\(root)' in the mapping for scalar '\(name)'.
+            Use a module selector such as \(root)::\(target.dropFirst(root.count + 1)).
+            """)
         }
     }
 
@@ -235,10 +245,14 @@ struct SwiftOutputValidator {
     }
 
     private mutating func validateSelectionSet(
-        _ selectionSet: ResolvedSelectionSet,
+        _ selection: ResolvedSelectionSet,
         visibleNestedTypes: [SwiftTypeIdentifier: NestedTypeSource],
+        payload: ResponseCase? = nil,
         in documentURL: URL,
     ) throws {
+        // Only the enum's common fields and case types are visible across all payloads.
+        let cases = payload == nil ? selection.responseCases : []
+        let selectionSet = cases.isEmpty ? selection : selection.commonSelection
         let typePlan = SelectionSetTypePlan(selectionSet: selectionSet)
         var localTypes: [SwiftTypeIdentifier: NestedTypeSource] = [:]
         for nested in typePlan.nestedTypes {
@@ -266,9 +280,9 @@ struct SwiftOutputValidator {
             )
         }
         localTypes[codingKeys] = NestedTypeSource(description: "Generated CodingKeys type", responseKey: nil)
-        for payload in selectionSet.responseCases {
-            let name = SwiftTypeIdentifier(capitalizing: payload.typeName)
-            localTypes[name] = NestedTypeSource(description: "Response case: \(payload.typeName)", responseKey: nil)
+        for responseCase in cases {
+            let name = SwiftTypeIdentifier(capitalizing: responseCase.typeName)
+            localTypes[name] = NestedTypeSource(description: "Response case: \(responseCase.typeName)", responseKey: nil)
         }
         let typesVisibleInScope = visibleNestedTypes.merging(localTypes) { _, local in local }
         for (responseKey, selection) in selectionSet {
@@ -290,7 +304,17 @@ struct SwiftOutputValidator {
                 }
             }
         }
+        for responseCase in cases {
+            try validateSelectionSet(
+                responseCase.selection,
+                visibleNestedTypes: typesVisibleInScope,
+                payload: responseCase,
+                in: documentURL,
+            )
+        }
         for nested in typePlan.nestedTypes {
+            // Payloads reference shared nested types through aliases declared on the payload.
+            if let payload, !payload.specializedFields.contains(nested.responseKey) { continue }
             try validateSelectionSet(
                 nested.selection,
                 visibleNestedTypes: typesVisibleInScope,

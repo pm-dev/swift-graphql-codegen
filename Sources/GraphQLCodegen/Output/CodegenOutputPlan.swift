@@ -16,13 +16,12 @@ struct CodegenOutputPlan {
             outputLocation: configuration.output.documents.directory,
             resolvedDocuments: resolvedDocuments,
         )
-        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
-            output: configuration.output,
-            documentNames: shadowed,
+            scalars: configuration.output.schema.scalars,
         )
+        var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))
         var configuration = configuration
         configuration.output.typeNames = SwiftTypeNames(
