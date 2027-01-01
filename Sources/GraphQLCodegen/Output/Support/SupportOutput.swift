@@ -23,8 +23,10 @@ extension SupportOutput {
         return source.split(separator: "\n", omittingEmptySubsequences: false)
             .map { line in
                 let leadingSpaces = line.prefix(while: { $0 == " " }).count
-                return String(repeating: indentation, count: leadingSpaces / 4)
-                    + String(line.dropFirst(leadingSpaces - leadingSpaces % 4))
+                let levels = leadingSpaces / 4
+                let prefix = String(repeating: indentation, count: levels)
+                let content = line.dropFirst(levels * 4)
+                return "\(prefix)\(content)"
             }
             .joined(separator: "\n")
     }

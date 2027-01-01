@@ -9,8 +9,9 @@ struct FieldResolver {
     let markers: FragmentMarkers
 
     func resolve() throws -> ResolvedField {
-        try ResolvedField(
-            type: resolveFieldType(schema.fieldType(fieldSchema)),
+        let fieldType = try schema.fieldType(fieldSchema)
+        return try ResolvedField(
+            type: resolveFieldType(fieldType),
             coordinatesByDeprecationReason: fieldSchema.deprecation.map {
                 [$0.reason: [schemaCoordinate.description]]
             } ?? [:],
@@ -50,15 +51,15 @@ struct FieldResolver {
         guard let selectionSet = fieldSelection.selectionSet else {
             throw missingSelectionSetError()
         }
-        return try .map(
-            SelectionSetResolver(
-                onType: type,
-                selectionSet: selectionSet,
-                schema: schema,
-                documents: documents,
-                markers: markers,
-            ).resolve(),
+        let resolver = SelectionSetResolver(
+            onType: type,
+            selectionSet: selectionSet,
+            schema: schema,
+            documents: documents,
+            markers: markers,
         )
+        let selections = try resolver.resolve()
+        return .map(selections)
     }
 
     private func missingSelectionSetError() -> Codegen.Error {

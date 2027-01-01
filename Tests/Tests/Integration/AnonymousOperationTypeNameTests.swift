@@ -60,8 +60,10 @@ struct AnonymousOperationTypeNameTests {
             configuration.output.documents.directory = .definition
             try await Codegen(configuration).run()
 
-            #expect(FileManager.default.fileExists(atPath: firstDocument.appendingPathExtension("swift").path))
-            #expect(FileManager.default.fileExists(atPath: secondDocument.appendingPathExtension("swift").path))
+            for document in [firstDocument, secondDocument] {
+                let output = document.appendingPathExtension("swift")
+                #expect(FileManager.default.fileExists(atPath: output.path))
+            }
         } else {
             do {
                 try await Codegen(configuration).run()

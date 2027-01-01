@@ -17,14 +17,19 @@ struct ResponseModelBuilder {
 
         var protocols = OrderedSet(configuration.output.documents.modelConformances)
         if !protocols.includesDecodable {
-            let coding = protocols.remove("Encodable") == nil ? "Decodable" : "Codable"
+            let wasEncodable = protocols.remove("Encodable") != nil
+            let coding = wasEncodable ? "Codable" : "Decodable"
             protocols.insert(coding, at: 0)
         }
         self.conformances = protocols
     }
 
     func externalProjectionFile(for path: String) -> URL? {
-        let fragment = path.hasPrefix("...") ? String(path.dropFirst(3)) : String(path.prefix { $0 != "." })
+        let fragment = if path.hasPrefix("...") {
+            String(path.dropFirst(3))
+        } else {
+            String(path.prefix { $0 != "." })
+        }
         guard let destination = context.projectionFiles[fragment], destination != file else { return nil }
         return destination
     }

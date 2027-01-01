@@ -23,7 +23,8 @@ public struct Codegen: Sendable {
     ///
     /// Operation bodies use the document formatting configured for generated operations.
     public func generatePersistedOperationManifestFile(at manifestURL: URL) async throws {
-        let manifest = try await PersistedOperationManifest(documents: prepareInput().documents)
+        let preparedInput = try await prepareInput()
+        let manifest = PersistedOperationManifest(documents: preparedInput.documents)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(manifest)

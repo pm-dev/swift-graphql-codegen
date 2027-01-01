@@ -24,7 +24,8 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func persistedQueryUsesExplicitIdentifierAndOmitsDocument() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(AnonymousQuery(), mode: .hashOnly))
+        let payload = GraphQLRequestPayload(AnonymousQuery(), mode: .hashOnly)
+        let queryItems = try DefaultURLQueryEncoder().encode(payload)
 
         #expect(!queryItems.contains { $0.name == "query" })
         let value = try #require(queryItems.first { $0.name == "extensions" }?.value)
@@ -34,7 +35,8 @@ struct DefaultURLQueryEncoderTests {
 
     @Test
     func omitsAbsentOperationName() throws {
-        let queryItems = try DefaultURLQueryEncoder().encode(GraphQLRequestPayload(AnonymousQuery(), mode: .document))
+        let payload = GraphQLRequestPayload(AnonymousQuery(), mode: .document)
+        let queryItems = try DefaultURLQueryEncoder().encode(payload)
 
         #expect(queryItems.map(\.name) == ["query"])
     }

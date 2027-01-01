@@ -1,7 +1,8 @@
 extension SelectionCondition {
     static func decodeDirectiveVariables(_ names: Set<String>) -> [String] {
         names.sorted().map { name in
-            "let __directive_\(name) = try decoder.graphQLDirectiveVariable(\(SwiftSource(value: name).singleLineStringLiteral))"
+            let key = SwiftSource(value: name).singleLineStringLiteral
+            return "let __directive_\(name) = try decoder.graphQLDirectiveVariable(\(key))"
         }
     }
 
@@ -18,9 +19,15 @@ extension SelectionCondition {
         case .include(let variable): return "__directive_\(variable)"
         case .skip(let variable): return "!__directive_\(variable)"
         case .and(let conditions):
-            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " && ") + ")"
+            let predicate = conditions
+                .map { $0.decodingSource(using: properties) }
+                .joined(separator: " && ")
+            return "(\(predicate))"
         case .or(let conditions):
-            return "(" + conditions.map { $0.decodingSource(using: properties) }.joined(separator: " || ") + ")"
+            let predicate = conditions
+                .map { $0.decodingSource(using: properties) }
+                .joined(separator: " || ")
+            return "(\(predicate))"
         }
     }
 

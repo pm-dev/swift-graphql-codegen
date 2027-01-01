@@ -57,7 +57,9 @@ extension ResponseModelBuilder {
             case .field(let original, _):
                 guard case .field(let field, let condition) = common[key] else { continue }
                 if let nested = field.type.unwrappedMap() {
-                    builder.addNestedType(try build(name: SwiftTypeIdentifier(capitalizing: key).source, selection: nested))
+                    let typeName = SwiftTypeIdentifier(capitalizing: key).source
+                    let nestedType = try build(name: typeName, selection: nested)
+                    builder.addNestedType(nestedType)
                 }
                 let direct = common[directFieldPath(key)]?.condition
                 guard !field.isMasked || direct != nil else { continue }
@@ -78,15 +80,21 @@ extension ResponseModelBuilder {
                     builder.addLine(pattern + ": nil")
                     continue
                 }
-                if let target, payload.specializedFields.contains(key), case .field(let field, let condition) = stored {
+                if let target,
+                   payload.specializedFields.contains(key),
+                   case .field(let field, let condition) = stored {
                     let selected = payload.selection[directFieldPath(key)]?.condition ?? condition
                     let expression = try projection.commonField(
                         key,
                         target: target.optional(if: selected != .always),
                         source: field.type,
                     )
-                    builder.addLine(pattern + projection.payloadBinding("value", in: expression) + ":")
-                    for line in (indent + indent + expression).split(separator: "\n") { builder.addLine(String(line)) }
+                    let binding = projection.payloadBinding("value", in: expression)
+                    builder.addLine("\(pattern)\(binding):")
+                    let body = indent + indent + expression
+                    for line in body.split(separator: "\n") {
+                        builder.addLine(String(line))
+                    }
                 } else {
                     builder.addLine(pattern + "(let value): value.\(member)")
                 }
@@ -102,12 +110,15 @@ extension ResponseModelBuilder {
         let cases = selection.responseCases
         // A conditional spread can be the only selection of the discriminator.
         let condition = selection["__typename"]?.condition ?? .always
-        let keys = (["__typename"] + Set(condition.markerKeys()).sorted()).joined(separator: ", ")
-        builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case \(keys) }"])
+        let markers = Set(condition.markerKeys()).sorted()
+        let codingKeys = ["__typename"] + markers
+        let keyNames = codingKeys.joined(separator: ", ")
+        builder.addExtensionMember(["private enum CodingKeys: \(types[.codingKey]) { case \(keyNames) }"])
         let decodingTypes = types.shadowing(selection.keys)
         var lines = ["\(access)init(from decoder: \(types[.decoder])) throws {"]
         lines.append(indent + "let container = try decoder.container(keyedBy: CodingKeys.self)")
-        lines += SelectionCondition.decodeDirectiveVariables(condition.directiveVariableNames).map { indent + $0 }
+        let variables = SelectionCondition.decodeDirectiveVariables(condition.directiveVariableNames)
+        lines += variables.map { indent + $0 }
         let decode = "try container.decode(\(decodingTypes[.string]).self, forKey: .__typename)"
         lines.append(indent + "switch \(condition.selecting(decode)) {")
         for payload in cases {

@@ -5,7 +5,10 @@ struct DocumentsValidator {
         let documentErrors: [DocumentError]
 
         var description: String {
-            "Validation Failed:\n\n\(documentErrors.map(\.description).joined(separator: "\n\n"))"
+            let details = documentErrors
+                .map(\.description)
+                .joined(separator: "\n\n")
+            return "Validation Failed:\n\n\(details)"
         }
     }
 
@@ -14,7 +17,10 @@ struct DocumentsValidator {
         let operationErrors: [OperationError]
 
         var description: String {
-            "Operation file: \(url)\n\n\(operationErrors.map(\.description).joined(separator: "\n\n"))"
+            let details = operationErrors
+                .map(\.description)
+                .joined(separator: "\n\n")
+            return "Operation file: \(url)\n\n\(details)"
         }
     }
 
@@ -23,7 +29,9 @@ struct DocumentsValidator {
         let errors: [String]
 
         var description: String {
-            "Operation: \(operationName ?? "<unnamed>")\n\n\(errors.joined(separator: "\n\n"))"
+            let name = operationName ?? "<unnamed>"
+            let details = errors.joined(separator: "\n\n")
+            return "Operation: \(name)\n\n\(details)"
         }
     }
 

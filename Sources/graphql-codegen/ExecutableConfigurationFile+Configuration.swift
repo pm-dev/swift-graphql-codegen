@@ -225,10 +225,12 @@ extension ExecutableConfigurationFile {
                 }
                 if let persistedOperations = httpSupport.persistedOperations {
                     typealias Persistence = Configuration.Output.Support.HTTPSupport.PersistedOperations
-                    let generation: Persistence.OperationIdentifierGeneration = try persistedOperations
-                        .operationIdentifierGeneration.map {
-                            try Self.option($0, name: "operationIdentifierGeneration")
-                        } ?? .runtime
+                    let generation: Persistence.OperationIdentifierGeneration
+                    if let value = persistedOperations.operationIdentifierGeneration {
+                        generation = try Self.option(value, name: "operationIdentifierGeneration")
+                    } else {
+                        generation = .runtime
+                    }
                     switch persistedOperations.strategy {
                     case .automatic:
                         configuredHTTPSupport.persistedOperations = .automatic(operationIdentifierGeneration: generation)

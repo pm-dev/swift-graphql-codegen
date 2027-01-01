@@ -51,7 +51,9 @@ final class FragmentMarkers {
 
     func insertions(for selections: ResolvedSelectionSet) -> [Insertion] {
         // Nested refinements and merged siblings can make an allocated marker redundant.
-        let used = markers.isEmpty ? [] : Set(selections.values.flatMap { $0.markerKeys(levelsUp: nil) })
-        return used.compactMap { markers[$0] } + discriminators
+        guard !markers.isEmpty else { return discriminators }
+        let keys = selections.values.flatMap { $0.markerKeys(levelsUp: nil) }
+        let usedMarkers = Set(keys).compactMap { markers[$0] }
+        return usedMarkers + discriminators
     }
 }

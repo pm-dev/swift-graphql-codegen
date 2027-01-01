@@ -40,12 +40,16 @@ extension ResolvedSelectionSet {
     }
 
     private var specializedKeys: Set<String> {
-        Set(compactMap { key, item -> String? in
+        var keys = Set<String>()
+        for (key, item) in self {
             guard case .field(let field, _) = item,
-                  let child = field.type.unwrappedMap(),
-                  TypeMatch.common.resolve(item.condition, depth: 0) == .never || child.dependsOnParent(at: 1) else { return nil }
-            return key
-        })
+                  let child = field.type.unwrappedMap() else { continue }
+            let commonCondition = TypeMatch.common.resolve(item.condition, depth: 0)
+            if commonCondition == .never || child.dependsOnParent(at: 1) {
+                keys.insert(key)
+            }
+        }
+        return keys
     }
 
     /// Plan only after merging every spread. Validation, model generation and
@@ -58,12 +62,12 @@ extension ResolvedSelectionSet {
         }
         guard case .field(var discriminator, let availability) = self["__typename"],
               !discriminator.refinements.isEmpty else { return planned }
-        let names = discriminator.refinements.keys
+        let typenames = discriminator.refinements.keys.map(Optional.some) + [nil]
         // Keep the case name independent of any nested types introduced by field aliases.
         var caseNames = Set<String>()
         var typeNames = Set(SelectionSetTypePlan(selectionSet: self).names)
         let specialized = specializedKeys
-        discriminator.responseCases = (names.map(Optional.some) + [nil]).map { typename in
+        discriminator.responseCases = typenames.map { typename in
             let match = typename.map(TypeMatch.concrete) ?? .other
             var fields = planned.specializing(match, depth: 0)
             if typename != nil {

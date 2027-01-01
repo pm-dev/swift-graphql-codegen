@@ -29,7 +29,8 @@ struct SwiftEnumBuilder: SwiftTypeBuildable {
             if let suppression = builder.deprecationSuppression {
                 builder.addLine(suppression)
             }
-            builder.addLine("\(accessLevel)static var allCases: [Self] { [\(iterableCases.joined(separator: ", "))] }")
+            let cases = iterableCases.joined(separator: ", ")
+            builder.addLine("\(accessLevel)static var allCases: [Self] { [\(cases)] }")
         }
         return builder.build(configuration: configuration)
     }

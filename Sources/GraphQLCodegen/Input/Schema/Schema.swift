@@ -116,18 +116,13 @@ struct Schema {
     }
 
     func operationType(_ operation: Document.Operation) throws -> Object {
-        switch operation.ast.operation {
-        case .query:
-            try queryType()
-        case .mutation:
-            try mutationType() ?? {
-                throw invalidOperationError(operation)
-            }()
-        case .subscription:
-            try subscriptionType() ?? {
-                throw invalidOperationError(operation)
-            }()
+        let rootType: Object? = switch operation.ast.operation {
+        case .query: try queryType()
+        case .mutation: try mutationType()
+        case .subscription: try subscriptionType()
         }
+        guard let rootType else { throw invalidOperationError(operation) }
+        return rootType
     }
 
     func fieldType(_ type: __Schema.__Field) throws -> Field {

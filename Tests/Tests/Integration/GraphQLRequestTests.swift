@@ -81,16 +81,20 @@ struct GraphQLRequestTests {
             ),
         )
         try await codegen.generatePersistedOperationManifestFile(at: manifestURL)
-        let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: Data(contentsOf: manifestURL))
+        let manifestData = try Data(contentsOf: manifestURL)
+        let manifest = try JSONDecoder().decode(PersistedOperationManifest.self, from: manifestData)
         let entry = try #require(manifest.operations.first { $0.name == NodeQuery.operationName })
-        let body = try JSONBodyEncoder().encode(GraphQLRequestPayload(operation, mode: .hashAndDocument))
+        let payload = GraphQLRequestPayload(operation, mode: .hashAndDocument)
+        let body = try JSONBodyEncoder().encode(payload)
         let encoded = try JSONDecoder().decode(EncodedRequest.self, from: body)
         let query = try #require(encoded.query)
         #expect(entry.body.utf8.elementsEqual(NodeQuery.document.utf8))
         #expect(entry.body.utf8.elementsEqual(query.utf8))
         #expect(entry.id == NodeQuery.operationIdentifier)
         #expect(entry.id == encoded.extensions.persistedQuery.sha256Hash)
-        #expect(entry.id == SHA256.hash(data: Data(query.utf8)).map { String(format: "%02x", $0) }.joined())
+        let digest = SHA256.hash(data: Data(query.utf8))
+        let expectedID = digest.map { String(format: "%02x", $0) }.joined()
+        #expect(entry.id == expectedID)
     }
 
     @Test
@@ -210,7 +214,8 @@ struct GraphQLRequestTests {
             #expect(scenario == "success")
         } catch let error as GraphQLResponse<NodeQuery.Data>.RequestError {
             #expect(scenario != "success")
-            #expect(error.errors.first?.message == (scenario == "ordinary" ? "Denied" : "PersistedQueryNotFound"))
+            let expectedMessage = scenario == "ordinary" ? "Denied" : "PersistedQueryNotFound"
+            #expect(error.errors.first?.message == expectedMessage)
         }
         #expect(retry.encodeCount == (scenario == "ordinary" ? 0 : 1))
     }
@@ -241,12 +246,12 @@ struct GraphQLRequestTests {
         #expect(queryItems.first { $0.name == "operationName" }?.value == "Node")
         #expect(queryItems.first { $0.name == "query" }?.value == NodeQuery.document)
 
-        let variablesData = try #require(queryItems.first { $0.name == "variables" }?.value.data(using: .utf8))
-        let variables = try JSONDecoder().decode(EncodedRequest.Variables.self, from: variablesData)
+        let variablesJSON = try #require(queryItems.first { $0.name == "variables" }?.value)
+        let variables = try JSONDecoder().decode(EncodedRequest.Variables.self, from: Data(variablesJSON.utf8))
         #expect(variables.state == "STOPPED")
 
-        let extensionsData = try #require(queryItems.first { $0.name == "extensions" }?.value.data(using: .utf8))
-        let extensions = try JSONDecoder().decode(EncodedExtensions.self, from: extensionsData)
+        let extensionsJSON = try #require(queryItems.first { $0.name == "extensions" }?.value)
+        let extensions = try JSONDecoder().decode(EncodedExtensions.self, from: Data(extensionsJSON.utf8))
         #expect(extensions.persistedQuery.version == 1)
         #expect(extensions.persistedQuery.sha256Hash == NodeQuery.operationIdentifier)
     }
@@ -273,7 +278,8 @@ struct GraphQLRequestTests {
         #expect(urlRequest.value(forHTTPHeaderField: "content-type") == "application/json")
         #expect(urlRequest.value(forHTTPHeaderField: "authorization") == "Bearer token")
 
-        let body = try JSONDecoder().decode(EncodedRequest.self, from: #require(urlRequest.httpBody))
+        let bodyData = try #require(urlRequest.httpBody)
+        let body = try JSONDecoder().decode(EncodedRequest.self, from: bodyData)
         #expect(body.operationName == "Node")
         #expect(body.query == NodeQuery.document)
         #expect(body.variables.state == "STOPPED")
@@ -310,7 +316,8 @@ struct GraphQLRequestTests {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         encoder.keyEncodingStrategy = .convertToSnakeCase
-        let query = NodeQuery(state: .stopped, extensions: ["timestamp": Fixtures.AnyEncodable(Date(timeIntervalSince1970: 123))])
+        let timestamp = Date(timeIntervalSince1970: 123)
+        let query = NodeQuery(state: .stopped, extensions: ["timestamp": Fixtures.AnyEncodable(timestamp)])
         let request = try GraphQLRequest(
             query: query,
             endpoint: endpoint,
@@ -325,7 +332,8 @@ struct GraphQLRequestTests {
 
         let retry = try #require(try request.persistedOperationRetry())
         #expect(retry.httpMethod == "POST")
-        let body = try JSONDecoder().decode(EncodedRequest.self, from: #require(retry.httpBody))
+        let bodyData = try #require(retry.httpBody)
+        let body = try JSONDecoder().decode(EncodedRequest.self, from: bodyData)
         #expect(body.operationName == NodeQuery.operationName)
         #expect(body.extensions.timestamp == 123)
     }
@@ -354,12 +362,17 @@ struct GraphQLRequestTests {
 }
 
 private func formDecodedQueryItems(from url: URL) throws -> [URLEncodedQueryItem] {
+    func decode(_ component: Substring) throws -> String {
+        let withSpaces = component.replacingOccurrences(of: "+", with: " ")
+        return try #require(withSpaces.removingPercentEncoding)
+    }
+
     let query = try #require(url.query(percentEncoded: true))
     return try query.split(separator: "&").map { parameter in
         let components = parameter.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-        let name = try #require(components.first?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
-        let value = try #require(components.last?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
-        return URLEncodedQueryItem(name: name, value: value)
+        let name = try #require(components.first)
+        let value = try #require(components.last)
+        return try URLEncodedQueryItem(name: decode(name), value: decode(value))
     }
 }
 

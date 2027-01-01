@@ -153,7 +153,10 @@ struct GraphQLRequestWriter: SupportOutput {
 
     private func initializer(for entry: EntryPoint) -> String {
         var parameters = ["\(entry.name): Operation", "endpoint: \(types[.url])"]
-        parameters.append(entry.usesMethod ? "method: Method = .get()" : "bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()")
+        let transport = entry.usesMethod
+            ? "method: Method = .get()"
+            : "bodyEncoder: HTTPBodyEncoder = JSONBodyEncoder()"
+        parameters.append(transport)
         if plan.retry != nil && !entry.isSubscription {
             parameters.append(
                 entry.usesMethod

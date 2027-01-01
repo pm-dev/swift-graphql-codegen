@@ -95,11 +95,10 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
         builder.addLine("\(indentation)      let field = __CodingKeys(rawValue: key.stringValue) else {")
         builder.addLine("\(indentation)\(indentation)throw \(types[.decodingError]).dataCorrupted(")
         builder.addLine("\(indentation)\(indentation)\(indentation)\(types[.decodingError]).Context(")
-        builder.addLine("\(indentation)\(indentation)\(indentation)\(indentation)codingPath: decoder.codingPath,")
-        builder.addLine(
-            "\(indentation)\(indentation)\(indentation)\(indentation)debugDescription: " +
-                SwiftSource(value: "Expected exactly one field for \(inputObject.ast.name).").singleLineStringLiteral,
-        )
+        let contextIndentation = String(repeating: indentation, count: 4)
+        let message = SwiftSource(value: "Expected exactly one field for \(inputObject.ast.name).")
+        builder.addLine("\(contextIndentation)codingPath: decoder.codingPath,")
+        builder.addLine("\(contextIndentation)debugDescription: \(message.singleLineStringLiteral)")
         builder.addLine("\(indentation)\(indentation)\(indentation))")
         builder.addLine("\(indentation)\(indentation))")
         builder.addLine("\(indentation)}")
@@ -126,19 +125,19 @@ struct SchemaInputObjectBuilder: SwiftTypeBuildable {
             conformances: configuration.output.schema.inputObjects.conformances.map(configuration.output.typeNames.conformance),
         )
         for inputField in inputObject.ast.inputFields {
+            let type = inputField.type.typeName
+            let typeName = type.inputTypeName(
+                using: configuration.output.typeNames,
+                hasDefaultValue: inputField.defaultValue != nil,
+            )
+            let defaultValue = type.inputDefaultValue(inputField.defaultValue)
             builder.addProperty(
                 description: inputField.description,
                 deprecation: inputField.deprecation,
                 isStatic: false,
                 immutable: configuration.output.schema.inputObjects.immutable,
                 name: inputField.name,
-                value: .initialized(
-                    type: inputField.type.typeName.inputTypeName(
-                        using: configuration.output.typeNames,
-                        hasDefaultValue: inputField.defaultValue != nil,
-                    ),
-                    defaultValue: inputField.type.typeName.inputDefaultValue(inputField.defaultValue),
-                ),
+                value: .initialized(type: typeName, defaultValue: defaultValue),
             )
         }
         if inputObject.ast.inputFields.isEmpty {

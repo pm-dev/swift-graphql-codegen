@@ -158,10 +158,12 @@ extension ExecutableConfigurationFile {
 
     private static func validateKeys(in input: Any, against encoded: Any, path: [String]) throws {
         guard let input = input as? [String: Any], let encoded = encoded as? [String: Any] else { return }
-        for (key, value) in input.sorted(by: { $0.key < $1.key }) where !(value is NSNull) {
+        let entries = input.sorted { $0.key < $1.key }
+        for (key, value) in entries where !(value is NSNull) {
             let keyPath = path + [key]
             guard let knownValue = encoded[key] else {
-                throw ConfigurationError(description: "Unknown configuration option: \(keyPath.joined(separator: "."))")
+                let option = keyPath.joined(separator: ".")
+                throw ConfigurationError(description: "Unknown configuration option: \(option)")
             }
             try validateKeys(in: value, against: knownValue, path: keyPath)
         }
@@ -171,11 +173,9 @@ extension ExecutableConfigurationFile {
         self = try JSONDecoder().decode(Self.self, from: json)
         // Synthesized Codable drops unknown keys on decode and omits nil properties on encode.
         let encoded = try JSONEncoder().encode(self)
-        try Self.validateKeys(
-            in: JSONSerialization.jsonObject(with: json),
-            against: JSONSerialization.jsonObject(with: encoded),
-            path: [],
-        )
+        let original = try JSONSerialization.jsonObject(with: json)
+        let recognized = try JSONSerialization.jsonObject(with: encoded)
+        try Self.validateKeys(in: original, against: recognized, path: [])
     }
 
     func resolveSchemaURL(relativeTo directory: URL) throws -> URL {

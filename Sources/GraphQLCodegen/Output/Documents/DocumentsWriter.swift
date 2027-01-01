@@ -38,9 +38,10 @@ struct DocumentsWriter {
             let type: SwiftTypeBuilder
             switch self {
             case .operation(let operation, let declaration):
+                let supportsHTTP = httpPlan?.kinds.contains(operation.kind) == true
                 type = try OperationBuilder(
                     context: context,
-                    httpPlan: httpPlan.flatMap { $0.kinds.contains(operation.kind) ? $0 : nil },
+                    httpPlan: supportsHTTP ? httpPlan : nil,
                     document: document,
                     resolvedOperation: operation,
                     typeName: declaration.name,

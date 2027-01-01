@@ -142,7 +142,8 @@ struct OperationBuilder {
             assignments.append("}")
         }
 
-        let literal = entries.isEmpty ? "[:]" : "[\(entries.joined(separator: ", "))]"
+        let variables = entries.joined(separator: ", ")
+        let literal = entries.isEmpty ? "[:]" : "[\(variables)]"
         if assignments.isEmpty {
             return "GraphQLResponseDecodingContext(directiveVariables: \(literal))"
         }
@@ -194,10 +195,11 @@ struct OperationBuilder {
                 name: name,
                 value: .unassigned(type: type),
             )
+            let defaultValue = definition.type.typeName.inputDefaultValue(definition.defaultValue)
             let local = operationStruct.addInitializerParameter(
                 name: name,
                 type: type,
-                defaultValue: definition.type.typeName.inputDefaultValue(definition.defaultValue),
+                defaultValue: defaultValue,
                 description: description,
             )
             let label = argumentLabel(name)

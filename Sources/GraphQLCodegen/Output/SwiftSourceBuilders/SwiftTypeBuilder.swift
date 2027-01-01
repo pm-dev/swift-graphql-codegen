@@ -103,9 +103,8 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
 
     mutating func addDeprecation(_ deprecationReason: String) {
         hasDeprecatedMembers = true
-        contents.append(
-            "@available(*, deprecated, message: \(SwiftSource(value: deprecationReason).singleLineStringLiteral))",
-        )
+        let message = SwiftSource(value: deprecationReason).singleLineStringLiteral
+        contents.append("@available(*, deprecated, message: \(message))")
     }
 
     mutating func addLine(_ line: String) {
@@ -159,18 +158,23 @@ struct SwiftTypeBuilder: SwiftTypeBuildable {
         if let deprecationSuppression {
             lines.append(indentation + deprecationSuppression)
         }
-        let declaration = indentation + (isPublic ? "public " : "") + "init("
+        let access = isPublic ? "public " : ""
+        let declaration = "\(indentation)\(access)init("
+        let bodyIndentation = indentation + indentation
         if initializer.arguments.count > 1 {
             lines.append(declaration)
-            for (idx, line) in initializer.arguments.enumerated() {
-                let isLast = idx == initializer.arguments.count - 1
-                lines.append(indentation + indentation + line + (isLast ? "" : ","))
+            for (index, argument) in initializer.arguments.enumerated() {
+                let comma = index == initializer.arguments.count - 1 ? "" : ","
+                lines.append("\(bodyIndentation)\(argument)\(comma)")
             }
             lines.append(indentation + ") {")
         } else {
-            lines.append(declaration + (initializer.arguments.first ?? "") + ") {")
+            let argument = initializer.arguments.first ?? ""
+            lines.append("\(declaration)\(argument)) {")
         }
-        lines.append(contentsOf: initializer.body.map { indentation + indentation + $0 })
+        for line in initializer.body {
+            lines.append(bodyIndentation + line)
+        }
         lines.append(indentation + "}")
         return lines
     }

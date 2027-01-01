@@ -51,17 +51,13 @@ struct HTTPGenerationPlan: Sendable {
     }
 
     private static func validate(_ documents: Configuration.Output.Documents, hasVariables: Bool) throws {
-        guard documents.modelConformances.contains(where: { SwiftConformanceName(source: $0).includesSendable }) else {
+        guard documents.modelConformances.includesSendable else {
             throw Codegen.Error(description: "HTTP support requires output.documents.modelConformances to include Sendable.")
         }
 
         guard hasVariables else { return }
-        let variableConformances = documents.operations.variables.conformances.map {
-            SwiftConformanceName(source: $0)
-        }
-        guard variableConformances.contains(where: { $0.includesEncodable }),
-              variableConformances.contains(where: { $0.includesSendable })
-        else {
+        let variableConformances = documents.operations.variables.conformances
+        guard variableConformances.includesEncodable, variableConformances.includesSendable else {
             throw Codegen.Error(description: """
             HTTP support requires output.documents.operations.variables.conformances to include Encodable and Sendable.
             """)
