@@ -113,19 +113,18 @@ struct SwiftOutputValidator {
         guard !target.contains("::") else { return }
         let root = String(target.prefix { $0 != "." })
         guard reservedNames.contains(root) else { return }
-        if let module = mapping.module?.name {
-            let relativeType = target.trimmingPrefix(module + ".")
+        if let module = mapping.module?.name, !target.hasPrefix(module + ".") {
             throw Codegen.Error(description: """
             A generated type shadows '\(root)' from '\(module)' in the mapping for scalar '\(name)'.
             Use a type name relative to the module with prefix: true.
-            .scalar(typeName: "\(relativeType)", module: .module(name: "\(module)", prefix: true))
+            .scalar(typeName: "\(target)", module: .module(name: "\(module)", prefix: true))
             """)
         }
         // A dotted target can name a generated type such as Profile.Details.
         if root != target, root == "Swift" || schemaWriter.importedModules.contains(root) {
             throw Codegen.Error(description: """
             A generated type shadows module '\(root)' in the mapping for scalar '\(name)'.
-            Use a module selector such as \(root)::\(target.dropFirst(root.count + 1)).
+            Use typeName: "\(root)::\(target.dropFirst(root.count + 1))" and leave the module setting unchanged.
             """)
         }
     }

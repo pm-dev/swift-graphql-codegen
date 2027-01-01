@@ -132,8 +132,8 @@ A dotted target can name a generated type such as `Profile.Details`. For an impo
 such as `Foundation.Date`, add `Foundation` to `output.schema.importedModules` or configure
 the mapping’s `module` as shown above. Codegen checks for conflicts with configured schema
 imports, modules imported by other generated scalar aliases, and the implicit `Swift`
-module. If a generated type hides the module, use a module selector
-such as `Foundation::Date` or set `prefix: true` with a relative type name.
+module. If a generated type hides a module in a dotted target, change only the separator
+after the module name, for example from `Foundation.Date` to `Foundation::Date`.
 Imports in `output.documents.importedModules` apply only to operation and fragment files.
 
 **Pass-through scalars.** A mapping from `Double` to `Double` has no schema alias. If a fragment
@@ -143,9 +143,10 @@ declaration. Without a `module` setting, both `Swift.Double` and `Swift::Double`
 
 With an explicit `Swift` module, only an exact type name match passes through. For example,
 mapping `Double` to `.scalar(typeName: "Swift.Double", module: .module(name: "Swift"))`
-preserves `typealias Double = Swift.Double` at the schema access level. If you set
-`prefix: true` on the `Swift` module, use `typeName: "Double"`. Codegen rejects a repeated
-`Swift` qualifier.
+preserves `typealias Double = Swift.Double` at the schema access level. If a fragment named
+`Swift` hides the module, use `.scalar(typeName: "Swift::Double", module: .module(name: "Swift"))`
+to keep the alias. Using `typeName: "Double"` with `prefix: true` would make the scalar
+pass through and remove the alias. Codegen rejects a repeated `Swift` qualifier.
 
 For an external type such as `UserID`, rename the conflicting field or fragment.
 Adding the `Models` module creates a `UserID` alias that still needs to be visible.

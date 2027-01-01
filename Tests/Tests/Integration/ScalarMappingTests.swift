@@ -72,20 +72,23 @@ struct ScalarMappingTests {
 
     @Test
     func importedAliasTargetsRequireQualificationWhenShadowed() async throws {
-        let schema = "scalar Payload scalar Token type Query { payload: Payload! token: Token! }"
         let document = """
         query Viewer { ...Models ...Swift }
         fragment Models on Query { payload }
         fragment Swift on Query { token }
         """
-        func generate(_ mapping: Configuration.Output.Schema.Scalars.Scalar) async throws -> String {
+        func generate(
+            _ mapping: Configuration.Output.Schema.Scalars.Scalar,
+            for scalar: String = "Payload",
+        ) async throws -> String {
             try await CodegenFixture.generate(
                 document: document,
-                schema: schema,
+                schema: "scalar \(scalar) scalar Token type Query { payload: \(scalar)! token: Token! }",
                 outputRelativePath: "SchemaTypes/Schema.swift",
             ) {
+                $0.output.schema.accessLevel = .public
                 $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Token", module: .module(name: "Models"))
-                $0.output.schema.scalars.scalarMapping["Payload"] = mapping
+                $0.output.schema.scalars.scalarMapping[scalar] = mapping
             }
         }
         await expectCodegenError(containing: ["Payload", "Models", "JSONValue", "prefix: true"]) {
@@ -100,12 +103,18 @@ struct ScalarMappingTests {
         await expectCodegenError(containing: ["Payload", "Swift.Double", "typeName: \"Double\""]) {
             _ = try await generate(.scalar(typeName: "Swift.Double", module: .module(name: "Swift", prefix: true)))
         }
-        await expectCodegenError(containing: ["Payload", "typeName: \"JSONValue\"", "prefix: true"]) {
+        await expectCodegenError(containing: ["Payload", "Models::JSONValue"]) {
             _ = try await generate(.scalar(typeName: "Models.JSONValue", module: .module(name: "Models")))
         }
         let source = try await generate(.scalar(typeName: "Models::JSONValue"))
         #expect(source.contains("import Models"))
         #expect(source.contains("typealias Payload = Models::JSONValue"))
+
+        await expectCodegenError(containing: ["typeName: \"Swift::Double\"", "module setting unchanged"]) {
+            _ = try await generate(.scalar(typeName: "Swift.Double", module: .module(name: "Swift")), for: "Double")
+        }
+        let schema = try await generate(.scalar(typeName: "Swift::Double", module: .module(name: "Swift")), for: "Double")
+        #expect(schema.contains("public typealias Double = Swift::Double"))
     }
 
     @Test(arguments: [("Double", "Swift.Double"), ("Int64", "Swift.Int64"), ("UserID", nil)])
