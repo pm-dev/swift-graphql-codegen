@@ -1,12 +1,6 @@
 struct SchemaScalarBuilder: SwiftTypeBuildable {
     let scalar: Schema.Scalar
 
-    func aliasTarget(in output: Configuration.Output) -> String {
-        let name = scalar.ast.name
-        let mapping = output.schema.scalars.scalarMapping[name]
-        return mapping?.qualifiedTypeName(for: name, using: output.typeNames) ?? output.typeNames[.string]
-    }
-
     func build(configuration: Configuration) -> [String] {
         var lines: [String] = []
         if let description = scalar.ast.description {
@@ -21,7 +15,8 @@ struct SchemaScalarBuilder: SwiftTypeBuildable {
         }
         let isPublic = configuration.output.schema.accessLevel == .public
         let typeName = SwiftTypeIdentifier(swiftName: scalar.ast.name).source
-        let mappedType = aliasTarget(in: configuration.output)
+        let mapping = configuration.output.schema.scalars.scalarMapping[scalar.ast.name]
+        let mappedType = mapping?.aliasTarget(for: scalar.ast.name) ?? configuration.output.typeNames[.string]
         lines.append("\(isPublic ? "public " : "")typealias \(typeName) = \(mappedType)")
         return lines
     }

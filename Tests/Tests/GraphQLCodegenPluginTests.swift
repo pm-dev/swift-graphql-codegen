@@ -71,7 +71,8 @@ struct GraphQLCodegenPluginTests {
         """.utf8)
         let data = try JSONDecoder().decode(ShadowedScalarPropertiesQuery.Data.self, from: json)
         #expect(data.viewer.ID == "1")
-        #expect(data.UUID.uuidString == "DEADBEEF-0000-4000-8000-000000000000")
+        let uuid: PluginFixtures.UUID = data.UUID
+        #expect(uuid.uuidString == "DEADBEEF-0000-4000-8000-000000000000")
     }
 
     @Test

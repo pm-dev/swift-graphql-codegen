@@ -242,8 +242,11 @@ You can configure codegen [in Swift](Sources/GraphQLCodegen/Configuration) or
 
 - [Choose a schema source](docs/Limitations.md#schema-sources). All three integrations accept
   SDL and introspection JSON files. The CLI and Swift API can also fetch a schema from a remote endpoint.
-- [Customize Swift types](docs/Limitations.md#swift-types). Map scalars to your own types, choose
-  `Int` or `Int32` for GraphQL integers, convert enum cases to lower camel case or make input objects mutable.
+- [Customize Swift types](docs/Limitations.md#swift-types). Choose `Int` or `Int32` for GraphQL
+  integers, convert enum cases to lower camel case or make input objects mutable.
+- [Map custom scalars](docs/Limitations.md#custom-scalar-mappings). Generated fields use the
+  schema typealias when codegen creates one. Rename conflicting declarations to keep the alias
+  visible. For a shadowed standard library scalar, qualify the mapping explicitly, as in `Swift.Double`.
 - [Configure the HTTP client](docs/HTTP.md). Add headers, enable GET, use persisted operations,
   stream updates over server-sent events or use your own transport.
 

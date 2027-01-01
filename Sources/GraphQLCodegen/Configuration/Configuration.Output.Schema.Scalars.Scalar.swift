@@ -4,7 +4,8 @@ extension Configuration.Output.Schema.Scalars {
         /// Creates a Swift type mapping for a GraphQL scalar.
         ///
         /// - Parameters:
-        ///   - typeName: The Swift type used to represent this scalar.
+        ///   - typeName: The mapped Swift type. Use `Swift.Double` without a module to disambiguate
+        ///     a pass-through scalar named `Double`. A generated typealias must remain visible.
         ///   - module: The module to import into the generated `Schema.swift` file.
         public static func scalar(typeName: String, module: Module? = nil) -> Scalar {
             Scalar(typeName: typeName, module: module)
@@ -13,23 +14,25 @@ extension Configuration.Output.Schema.Scalars {
         public var typeName: String
         public var module: Module?
 
-        func passesThroughSwiftType(named name: String) -> Bool {
-            if let module {
-                return module.name == "Swift" && typeName == name
-            }
-            if typeName == name {
-                return StandardLibraryType(rawValue: name)?.module != "Foundation"
-            }
-            return typeName[...].withoutSwiftModulePrefix == name
+        func module(for name: String) -> Module? {
+            if let module { return module }
+            // Preserve the existing schema aliases for Foundation types such as URL.
+            guard typeName == name, StandardLibraryType(rawValue: name)?.module == "Foundation" else { return nil }
+            return .module(name: "Foundation")
         }
 
-        func qualifiedTypeName(for scalarName: String, using types: SwiftTypeNames) -> String {
-            guard let module else {
-                return typeName == scalarName ? types.qualifiedName(typeName) : typeName
+        func aliasTarget(for name: String) -> String {
+            guard let module = module(for: name), module.prefix || typeName == name else { return typeName }
+            return "\(module.name)::\(typeName)"
+        }
+
+        func passThroughType(named name: String) -> String? {
+            if let module = module(for: name) {
+                guard module.name == "Swift", typeName == name else { return nil }
+                return module.prefix ? "Swift::\(name)" : name
             }
-            let isStandardType = module.name == "Swift" || module.name == "Foundation"
-            guard module.prefix || (isStandardType && types.isShadowed(typeName)) else { return typeName }
-            return types.qualifiedName(typeName, in: module.name)
+            guard typeName[...].withoutSwiftModulePrefix == name else { return nil }
+            return typeName == name ? name : "Swift::\(name)"
         }
     }
 }

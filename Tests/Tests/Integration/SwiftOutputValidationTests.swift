@@ -196,28 +196,6 @@ struct SwiftOutputValidationTests {
     }
 
     @Test
-    func requiresPrefixForSelfReferencingAlias() async throws {
-        let schema = "scalar Token type Query { token: Token! }"
-        let document = "query Viewer { token }"
-        await expectCodegenError(containing: ["Token", "references itself", "prefix: true"]) {
-            try await CodegenFixture.generate(document: document, schema: schema) {
-                $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Token", module: .module(name: "Models"))
-            }
-        }
-        let output = try await CodegenFixture.generate(
-            document: document,
-            schema: schema,
-            outputRelativePath: "SchemaTypes/Schema.swift",
-        ) {
-            $0.output.schema.scalars.scalarMapping["Token"] = .scalar(
-                typeName: "Token",
-                module: .module(name: "Models", prefix: true),
-            )
-        }
-        #expect(output.contains("typealias Token = Models.Token"))
-    }
-
-    @Test
     func publicOperationsRequireOnlyExposedTypesToBePublic() async throws {
         let schema = "type Query { id: ID! name: String! }"
         await expectCodegenError(containing: ["AnyEncodable", "support.accessLevel"]) {

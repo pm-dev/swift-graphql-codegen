@@ -34,18 +34,19 @@ struct SwiftTypeNames: Sendable {
         name == "@unchecked Sendable" ? "@unchecked \(self[.sendable])" : qualifiedName(name)
     }
 
+    func isUnqualifiedScalar(_ name: String) -> Bool {
+        passThroughScalars[name] == name
+    }
+
     func nativeType(for name: String) -> String? {
         switch name {
         case "Boolean": return self[.bool]
         case "Float": return self[.double]
         case "Int": return integerType == .int32 ? self[.int32] : self[.int]
         case "String": return self[.string]
-        case "ID": return name
         default:
-            guard let spelling = passThroughScalars[name] else { return nil }
-            if spelling == name, !isShadowed(name) { return name }
-            if spelling.hasPrefix("Swift::") { return spelling }
-            return qualifiedName(name, in: "Swift")
+            guard let type = passThroughScalars[name], type != name else { return nil }
+            return type
         }
     }
 }
