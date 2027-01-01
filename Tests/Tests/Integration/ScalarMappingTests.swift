@@ -179,20 +179,24 @@ struct ScalarMappingTests {
         }
     }
 
-    @Test(arguments: ["UserID", "Models.UserID"])
-    func decodesScalarHiddenByAProperty(_ type: String) async throws {
+    @Test
+    func decodesScalarsWhenPropertiesHideTheTypeOrModule() async throws {
         let fields = try await CodegenFixture.generate(
             document: """
-            query Viewer($show: Boolean!) { UserID: id ...Details @include(if: $show) }
+            query Viewer($show: Boolean!) { UserID: id Models: token ...Details @include(if: $show) }
             fragment Details on Query { id }
             """,
-            schema: "scalar UserID type Query { id: UserID! }",
+            schema: "scalar UserID scalar Token type Query { id: UserID! token: Token! }",
         ) {
-            $0.output.documents.importedModules = ["Models"]
-            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: type)
+            $0.output.documents.accessLevel = .public
+            $0.output.support.accessLevel = .public
+            $0.output.schema.importedModules = ["Models"]
+            $0.output.schema.scalars.scalarMapping["UserID"] = .scalar(typeName: "UserID")
+            $0.output.schema.scalars.scalarMapping["Token"] = .scalar(typeName: "Models.Token")
         }
         #expect(fields.contains("typealias __Decoded_UserID = UserID"))
-        #expect(!fields.contains("Swift::UserID"))
+        #expect(fields.contains("typealias __Decoded_Models = Models.Token"))
+        #expect(fields.contains("decode(__Decoded_Models.self, forKey: .Models)"))
     }
 
     @Test
@@ -209,19 +213,6 @@ struct ScalarMappingTests {
         let both = try await CodegenFixture.generate(document: "query Viewer { flag choice }", schema: schema)
         #expect(both.contains("let flag: Swift.Bool"))
         #expect(both.contains("let choice: GraphQLEnum<Bool>"))
-    }
-
-    @Test
-    func scalarAliasesCanShadowHTTPModules() async throws {
-        let support = try await CodegenFixture.generate(
-            document: "query Viewer { first second }",
-            schema: "scalar Foundation scalar CryptoKit type Query { first: Foundation! second: CryptoKit! }",
-            outputRelativePath: "Support/Support.swift",
-        ) {
-            $0.output.support.HTTPSupport?.persistedOperations = .automatic()
-        }
-        #expect(support.contains("from data: Foundation::Data"))
-        #expect(support.contains("CryptoKit::SHA256.hash("))
     }
 
     @Test

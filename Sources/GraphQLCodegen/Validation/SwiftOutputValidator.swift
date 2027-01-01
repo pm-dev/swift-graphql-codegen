@@ -20,7 +20,7 @@ struct SwiftOutputValidator {
         supportWriter: SupportWriter,
     ) {
         self.output = output
-        self.output.typeNames.canUseSchema = output.documentsCanUseSchema
+        self.output.typeNames.canUseSchema = output.documents.accessLevel == .internal || output.schema.accessLevel == .public
         self.documentPlans = documentsWriter.documentPlans
         self.schemaTypePlans = schemaWriter.typePlans
         self.topLevelDeclarations = supportWriter.topLevelDeclarations

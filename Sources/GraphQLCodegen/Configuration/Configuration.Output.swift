@@ -23,9 +23,5 @@ extension Configuration {
         public var schema: Schema
         public var documents: Documents
         public var support: Support
-
-        var documentsCanUseSchema: Bool {
-            documents.accessLevel == .internal || schema.accessLevel == .public
-        }
     }
 }

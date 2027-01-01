@@ -11,8 +11,7 @@
           "UUID": {
             "typeName": "UUID",
             "module": {
-              "name": "Foundation",
-              "prefix": true
+              "name": "Foundation"
             }
           }
         }
