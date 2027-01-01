@@ -8,7 +8,7 @@ struct SwiftOutputValidator {
 
     private let output: Configuration.Output
     private let documentPlans: [DocumentsWriter.DocumentPlan]
-    private let schemaTypePlans: [SchemaWriter.TypePlan]
+    private let schemaWriter: SchemaWriter
     private let topLevelDeclarations: [GeneratedTypeDeclaration]
     private let schemaTypeNames: Set<SwiftTypeIdentifier>
     private var shadowedFragments: Set<SwiftTypeIdentifier> = []
@@ -22,7 +22,7 @@ struct SwiftOutputValidator {
     ) {
         self.output = output
         self.documentPlans = documentsWriter.documentPlans
-        self.schemaTypePlans = schemaWriter.typePlans
+        self.schemaWriter = schemaWriter
         self.topLevelDeclarations = supportWriter.topLevelDeclarations
             + documentsWriter.topLevelDeclarations
             + schemaWriter.topLevelDeclarations
@@ -67,7 +67,7 @@ struct SwiftOutputValidator {
     }
 
     private func validateSchemaTypes() throws {
-        for plan in schemaTypePlans {
+        for plan in schemaWriter.typePlans {
             switch plan {
             case .enum(let type):
                 try validateEnum(type)
@@ -107,13 +107,15 @@ struct SwiftOutputValidator {
         let root = String(target.prefix { $0 != "." })
         guard reservedNames.contains(root) else { return }
         if let module = mapping.module?.name {
+            let relativeType = target.trimmingPrefix(module + ".")
             throw Codegen.Error(description: """
             A generated type shadows '\(root)' from '\(module)' in the mapping for scalar '\(name)'.
-            Set prefix: true on the mapping's module.
+            Use a type name relative to the module with prefix: true.
+            .scalar(typeName: "\(relativeType)", module: .module(name: "\(module)", prefix: true))
             """)
         }
         // A dotted target can name a generated type such as Profile.Details.
-        if root != target, output.schema.importedModules.contains(root) {
+        if root != target, root == "Swift" || schemaWriter.importedModules.contains(root) {
             throw Codegen.Error(description: """
             A generated type shadows module '\(root)' in the mapping for scalar '\(name)'.
             Use a module selector such as \(root)::\(target.dropFirst(root.count + 1)).

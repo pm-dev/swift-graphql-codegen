@@ -19,7 +19,7 @@ struct CodegenOutputPlan {
         let schemaWriter = SchemaWriter(
             schema: schema,
             resolvedDocuments: resolvedDocuments,
-            scalars: configuration.output.schema.scalars,
+            configuration: configuration.output.schema,
         )
         var shadowed = Set(documentsWriter.topLevelDeclarations.map(\.name.unescaped))
         shadowed.formUnion(schemaWriter.topLevelDeclarations.map(\.name.unescaped))

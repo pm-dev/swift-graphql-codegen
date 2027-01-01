@@ -16,17 +16,23 @@ struct SchemaWriter {
     }
 
     let typePlans: [TypePlan]
+    let importedModules: [String]
     let passThroughScalars: [String: String]
     let topLevelDeclarations: [GeneratedTypeDeclaration]
 
-    init(schema: Schema, resolvedDocuments: ResolvedDocuments, scalars: Configuration.Output.Schema.Scalars) {
+    init(schema: Schema, resolvedDocuments: ResolvedDocuments, configuration: Configuration.Output.Schema) {
+        var importedModules = configuration.importedModules
         var passThroughScalars: [String: String] = [:]
         self.typePlans = resolvedDocuments.usedTypes.sorted().compactMap { name -> TypePlan? in
             if let scalar = schema.typeCache.scalars[name] {
                 guard scalar.ast.requiresGeneratedTypeDefinition else { return nil }
-                if let type = scalars.scalarMapping[name]?.passThroughType(named: name) {
+                let mapping = configuration.scalars.scalarMapping[name]
+                if let type = mapping?.passThroughType(named: name) {
                     passThroughScalars[name] = type
                     return nil
+                }
+                if let module = mapping?.module(for: name) {
+                    importedModules.append(module.name)
                 }
                 return .scalar(scalar)
             }
@@ -35,6 +41,7 @@ struct SchemaWriter {
             }
             return schema.typeCache.inputObjects[name].map(TypePlan.inputObject)
         }
+        self.importedModules = importedModules
         self.passThroughScalars = passThroughScalars
         self.topLevelDeclarations = typePlans.map { type in
             GeneratedTypeDeclaration(
@@ -48,14 +55,6 @@ struct SchemaWriter {
         let schemaConfiguration = configuration.output.schema
         let schemaDirectory = schemaConfiguration.directory
         fileOutput.createDirectory(at: schemaDirectory)
-
-        var importedModules = schemaConfiguration.importedModules
-        for type in typePlans {
-            guard case .scalar = type else { continue }
-            if let module = schemaConfiguration.scalars.scalarMapping[type.name]?.module(for: type.name) {
-                importedModules.append(module.name)
-            }
-        }
 
         var file = SwiftFileWriter(header: schemaConfiguration.header, importedModules: importedModules)
         for type in typePlans {
